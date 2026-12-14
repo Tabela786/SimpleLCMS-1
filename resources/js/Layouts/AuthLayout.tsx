@@ -31,14 +31,14 @@ export default function AuthLayout({ children, title, description, split = false
 
     const logo = (
         <div className="flex items-center justify-center">
-            <img src="/images/brand/logo-12.png" alt="SIMPLE Case Management" className="h-44 w-44 object-contain drop-shadow-lg sm:h-52 sm:w-52" />
+            <img src="/images/brand/logo-12.png" alt="SIMPLE Case Management" className="h-auto w-40 object-contain drop-shadow-lg sm:w-52" />
         </div>
     );
 
     const formCard = (
-        <div className="rounded-xl border border-border/70 bg-card p-8">
+        <div className="rounded-xl border border-border/70 bg-card p-5 sm:p-8">
             <div className="mb-6">
-                <h1 className="text-xl font-semibold tracking-tight text-foreground">{title}</h1>
+                <h1 className="text-lg font-semibold tracking-tight text-foreground sm:text-xl">{title}</h1>
                 {description && (
                     <p className="mt-1.5 text-sm text-muted-foreground">{description}</p>
                 )}
@@ -125,13 +125,17 @@ export default function AuthLayout({ children, title, description, split = false
                     </div>
                 </div>
 
-                {/* Right form panel */}
-                <div className="relative flex w-1/2 items-center justify-center p-8 lg:p-12">
+                {/* Right form panel — full width on mobile, half on desktop */}
+                <div className="relative flex w-full flex-1 items-center justify-center p-4 sm:p-8 lg:w-1/2 lg:flex-none lg:p-12">
                     <div className="pointer-events-none absolute inset-0">
                         <div className="absolute top-1/3 right-0 h-[360px] w-[360px] rounded-full bg-primary/[0.04] blur-3xl" />
                         <div className="absolute bottom-0 left-0 h-[300px] w-[300px] rounded-full bg-accent/[0.03] blur-3xl" />
                     </div>
                     <div className="relative z-10 w-full max-w-md">
+                        {/* Brand mark on mobile (the photo panel is desktop-only) */}
+                        <div className="mb-5 flex justify-center lg:hidden">
+                            <img src="/images/brand/logo-12.png" alt="SIMPLE Case Management" className="h-auto w-44 max-w-[240px] object-contain sm:w-52" />
+                        </div>
                         {formCard}
                         <p className="mt-6 text-center text-xs text-muted-foreground">
                             © {new Date().getFullYear()} Simple Case Management. All rights reserved.
@@ -152,7 +156,7 @@ export default function AuthLayout({ children, title, description, split = false
             </div>
 
             <div className="relative z-10 w-full max-w-md">
-                <div className="mb-8 flex justify-center">
+                <div className="mb-5 flex justify-center sm:mb-8">
                     {logo}
                 </div>
 

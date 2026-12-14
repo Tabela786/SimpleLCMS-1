@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
 import {
     LayoutDashboard, Briefcase, Users, FileText, Clock, PoundSterling,
-    Calendar, CheckSquare, LogOut, Menu, Search, Radio, ChevronDown, UserRound,
+    Calendar, CheckSquare, LogOut, Menu, Search, Radio, ChevronDown, UserRound, X,
     Building2, Shield, ShieldCheck, Activity, BarChart2, Landmark, CreditCard, Database, ScrollText, Scale, Settings,
 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -147,13 +147,22 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
         <div className="flex h-full flex-col">
             {/* Logo */}
             <div className="flex h-20 items-center px-6">
-                <Link href={isSuperAdmin ? '/superadmin/dashboard' : '/dashboard'} className="flex items-center gap-3">
+                <Link href={isSuperAdmin ? '/superadmin/dashboard' : '/dashboard'} className="flex min-w-0 flex-1 items-center gap-3" onClick={() => setSidebarOpen(false)}>
                     <img src="/images/brand/new-logo-2.png" alt="SIMPLE Case Management" className="h-12 w-12 shrink-0 object-contain" />
                     <div className="leading-none min-w-0 flex-1 font-system">
                         <p className="text-[26px] font-semibold text-white tracking-[0.1em] whitespace-nowrap">SIMPLE</p>
                         <p className="mt-0.5 truncate text-[11px] uppercase tracking-[0.18em] text-white/60 font-medium">Case Management</p>
                     </div>
                 </Link>
+                {/* Close button — mobile drawer only */}
+                <button
+                    type="button"
+                    aria-label="Close menu"
+                    onClick={() => setSidebarOpen(false)}
+                    className="ml-2 shrink-0 rounded-lg p-2 text-white/80 transition-colors hover:bg-white/10 hover:text-white lg:hidden"
+                >
+                    <X className="h-5 w-5" />
+                </button>
             </div>
 
              <Separator className="bg-white/15" />
@@ -180,6 +189,7 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
                                 <Link
                                     href={item.href}
                                     onClick={() => {
+                                        setSidebarOpen(false);
                                         if (hasChildren) setOpenMenus((m) => ({ ...m, [item.routeName]: true }));
                                     }}
                                     className={cn(
@@ -221,6 +231,7 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
                                                 <Link
                                                     key={child.routeName}
                                                     href={child.href}
+                                                    onClick={() => setSidebarOpen(false)}
                                                     className={cn(
                                                         'group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors',
                                                         isActive(child)
@@ -270,7 +281,7 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
                                     <div className="relative">
                                         <Link
                                             href={item.href}
-                                            onClick={() => setOpenMenus((m) => ({ ...m, [item.routeName]: true }))}
+                                            onClick={() => { setSidebarOpen(false); setOpenMenus((m) => ({ ...m, [item.routeName]: true })); }}
                                             className={cn(
                                                 'group flex items-center gap-3 rounded-xl px-3 py-2.5 pr-12 text-sm font-medium transition-colors',
                                                 sectionActive
@@ -303,6 +314,7 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
                                                     <Link
                                                         key={child.routeName}
                                                         href={child.href}
+                                                        onClick={() => setSidebarOpen(false)}
                                                         className={cn(
                                                             'group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors',
                                                             childActive(child)
@@ -351,19 +363,29 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
             {/* Main content */}
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
                 {/* Topbar */}
-                <header className="flex h-[64px] lg:h-[72px] items-center justify-between border-b border-border/70 bg-card px-5 lg:px-8 shrink-0">
-                    <div className="flex items-center gap-4">
-                        <Button variant="ghost" size="icon" className="lg:hidden h-10 w-10" onClick={() => setSidebarOpen(true)}
+                <header className="flex h-[64px] lg:h-[72px] items-center justify-between border-b border-border/70 bg-card px-3 sm:px-5 lg:px-8 shrink-0">
+                    <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
+                        <Button variant="ghost" size="icon" className="lg:hidden h-10 w-10 shrink-0" onClick={() => setSidebarOpen(true)}
                         >
                             <Menu className="h-6 w-6" />
                         </Button>
                         {title && (
-                            <h1 className="text-xl lg:text-2xl font-bold tracking-tight text-foreground leading-tight truncate max-w-[42rem]" title={title}>{title}</h1>
+                            <h1 className="text-lg sm:text-xl lg:text-2xl font-bold tracking-tight text-foreground leading-tight truncate max-w-[42rem]" title={title}>{title}</h1>
                         )}
                     </div>
 
-                    <div className="flex items-center gap-3">
+                    <div className="flex shrink-0 items-center gap-2 sm:gap-3">
                         <TimerPill />
+                        {/* Search icon for small screens (full button needs the room) */}
+                        <Button
+                            variant="outline"
+                            size="icon"
+                            className="h-9 w-9 md:hidden"
+                            aria-label="Search"
+                            onClick={() => setSearchOpen(true)}
+                        >
+                            <Search className="h-4 w-4" />
+                        </Button>
                         <Button
                             variant="outline"
                             size="sm"
@@ -465,7 +487,7 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
                 )}
 
                 {/* Page content */}
-                <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-background p-5 lg:p-10">
+                <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-background p-3 sm:p-5 lg:p-10">
                     <div className="mx-auto w-full max-w-7xl">
                         {children}
                     </div>

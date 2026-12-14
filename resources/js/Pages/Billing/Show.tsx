@@ -239,7 +239,7 @@ export default function ShowInvoice({ invoice }: Props) {
 
             <div className="max-w-4xl mx-auto">
                 {/* Topbar */}
-                <div className="mb-6 flex items-center justify-between">
+                <div className="mb-6 flex flex-wrap items-center justify-between gap-2">
                     <Button asChild variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground">
                         <Link href="/billing">
                             <ArrowLeft className="h-4 w-4 mr-2" />

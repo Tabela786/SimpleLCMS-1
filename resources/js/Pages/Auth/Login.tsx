@@ -50,7 +50,7 @@ export default function Login({ canResetPassword, status }: Props) {
                         value={data.email}
                         onChange={(e) => setData('email', e.target.value)}
                         placeholder="you@lawfirm.co.uk"
-                        className="h-10 rounded-md border-border bg-background px-3 text-sm text-foreground shadow-none focus-visible:ring-1 focus-visible:ring-ring"
+                        className="rounded-md border-border bg-background px-3 text-foreground shadow-none focus-visible:ring-1 focus-visible:ring-ring"
                     />
                     {errors.email && <p className="text-xs text-destructive">{errors.email}</p>}
                 </div>
@@ -72,7 +72,7 @@ export default function Login({ canResetPassword, status }: Props) {
                         autoComplete="current-password"
                         value={data.password}
                         onChange={(e) => setData('password', e.target.value)}
-                        className="h-10 rounded-md border-border bg-background px-3 text-sm text-foreground shadow-none focus-visible:ring-1 focus-visible:ring-ring"
+                        className="rounded-md border-border bg-background px-3 text-foreground shadow-none focus-visible:ring-1 focus-visible:ring-ring"
                     />
                     {errors.password && <p className="text-xs text-destructive">{errors.password}</p>}
                 </div>
@@ -82,15 +82,15 @@ export default function Login({ canResetPassword, status }: Props) {
                         <input
                             id="remember"
                             type="checkbox"
-                            className="h-4 w-4 rounded-sm border-border bg-background text-primary accent-primary"
+                            className="h-5 w-5 sm:h-4 sm:w-4 rounded-sm border-border bg-background text-primary accent-primary"
                             checked={data.remember}
                             onChange={(e) => setData('remember', e.target.checked)}
                         />
-                        <span className="text-xs text-muted-foreground">Keep me signed in</span>
+                        <span className="text-sm sm:text-xs text-muted-foreground">Keep me signed in</span>
                     </label>
                 </div>
 
-                <Button type="submit" className="w-full" disabled={processing}>
+                <Button type="submit" className="h-11 w-full sm:h-10" disabled={processing}>
                     {processing ? 'Signing in…' : 'Sign in'}
                 </Button>
 
