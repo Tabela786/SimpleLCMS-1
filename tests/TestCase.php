@@ -2,6 +2,8 @@
 
 namespace Tests;
 
+use App\Models\ConflictCheck;
+use App\Models\Contact;
 use App\Models\Firm;
 use App\Models\Matter;
 use App\Models\User;
@@ -47,7 +49,7 @@ abstract class TestCase extends BaseTestCase
             'view_calendar', 'create_events', 'edit_events',
             'view_tasks', 'create_tasks', 'edit_tasks',
             'post_ledger',
-        ], ['view_finances', 'manage_finances']) as $permission) {
+        ], ['view_finances', 'manage_finances', 'conflicts.clear']) as $permission) {
             Permission::firstOrCreate(['name' => $permission, 'guard_name' => 'web']);
         }
 
@@ -119,6 +121,35 @@ abstract class TestCase extends BaseTestCase
     protected function grantFinances(User $user, bool $manage = false): void
     {
         $user->givePermissionTo($manage ? ['view_finances', 'manage_finances'] : ['view_finances']);
+    }
+
+    /**
+     * A clear check covering one client, so older tests can still open a
+     * matter. The check is recorded; it does not search again.
+     */
+    protected function clearedConflictCheckId(User $user, Contact $contact): string
+    {
+        $check = ConflictCheck::create([
+            'firm_id' => $user->firm_id,
+            'contact_id' => $contact->id,
+            'performed_by_id' => $user->id,
+            'search_term' => $contact->name,
+            'search_terms' => [
+                'subjects' => [[
+                    'name' => $contact->name,
+                    'role' => 'client',
+                    'contact_id' => $contact->id,
+                    'email' => $contact->email,
+                    'phone' => $contact->phone,
+                ]],
+                'contact_ids' => [$contact->id],
+            ],
+            'matches' => [],
+            'result' => 'clear',
+            'performed_at' => now(),
+        ]);
+
+        return $check->id;
     }
 
     protected function actingAsUser(User $user): static

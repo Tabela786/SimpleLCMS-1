@@ -45,6 +45,7 @@ class HandleInertiaRequests extends Middleware
                 'success' => session('success'),
                 'error' => session('error'),
                 'warning' => session('warning'),
+                'conflict_check' => session('conflict_check'),
             ],
             // A cheap single COUNT so the bell's badge is correct on every
             // page load without an extra request. The bell itself still

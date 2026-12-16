@@ -21,10 +21,12 @@ import {
     ArrowLeft, Clock, Receipt, Wallet, FileText, CheckSquare, Users, Edit, Plus, Download,
     Gavel, Calendar, TrendingUp, AlertTriangle, ChevronRight, ChevronDown, MessageSquare, Timer,
     Paperclip, ExternalLink, PoundSterling, Eye, X, Pencil, Trash2, Upload, Search,
-    Landmark, CalendarClock, Flag, Folder, FolderOpen, CircleCheck, RotateCcw, BookOpenText, Lock, Copy, Check,
+    Landmark, CalendarClock, Flag, Folder, FolderOpen, CircleCheck, RotateCcw, BookOpenText, Lock, Copy, Check, ShieldCheck,
 } from 'lucide-react';
 import type { Matter, Expense, Document, TrustEntry, User, PageProps } from '@/types';
 import { useUploadQueue } from '@/hooks/useUploadQueue';
+import MatterConflicts from '@/components/conflicts/MatterConflicts';
+import type { ConflictCheckView, OtherPartyView } from '@/types';
 import { UploadQueueList } from '@/components/documents/UploadQueueList';
 
 // Mirrors the enum on expenses.category -- anything else is rejected by the
@@ -78,9 +80,12 @@ interface Props {
         paused_at?: string | null;
         total_paused_seconds?: number;
     } | null;
+    conflictChecks?: ConflictCheckView[];
+    otherParties?: OtherPartyView[];
+    canClearConflicts?: boolean;
 }
 
-export default function ShowMatter({ matter, users, viewFinancial, activeTimer: serverTimer, ledgerBalances }: Props) {
+export default function ShowMatter({ matter, users, viewFinancial, activeTimer: serverTimer, ledgerBalances, conflictChecks = [], otherParties = [], canClearConflicts = false }: Props) {
     const { auth } = usePage<PageProps>().props;
     // Page access enforces assignment, the can* flags below mirror the
     // backend gates exactly (module permission + closed-file freeze). Money
@@ -1494,6 +1499,13 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                 </CardContent>
             </Card>
 
+            {conflictChecks.length === 0 && (
+                <div className="mb-5 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
+                    <ShieldCheck className="h-4 w-4 shrink-0" />
+                    <span>No conflict check recorded</span>
+                </div>
+            )}
+
             <PageTabs
                 value={tab}
                 onChange={setTab}
@@ -1517,6 +1529,13 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
             {tab === 'dashboard' && (
                 <div className="space-y-6">
                     <div className="space-y-6">
+                        <MatterConflicts
+                            matterId={matter.id}
+                            checks={conflictChecks}
+                            parties={otherParties}
+                            canClear={canClearConflicts}
+                            canEdit={canEditMatter}
+                        />
                         <Card className="rounded-2xl border border-border/60 bg-card shadow-sm overflow-hidden">
                             <CardHeader className="flex flex-row items-center justify-between py-4 px-6 border-b border-border/60 bg-muted/[0.12]">
                                 <CardTitle className="text-sm font-bold tracking-tight flex items-center gap-2">

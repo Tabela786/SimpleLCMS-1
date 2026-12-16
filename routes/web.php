@@ -10,6 +10,7 @@ use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\Auth\TwoFactorController;
 use App\Http\Controllers\CalendarController;
+use App\Http\Controllers\ConflictCheckController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\ContactNoteController;
 use App\Http\Controllers\DashboardController;
@@ -20,6 +21,7 @@ use App\Http\Controllers\LedgerController;
 use App\Http\Controllers\MatterController;
 use App\Http\Controllers\MatterExpenseController;
 use App\Http\Controllers\MatterNoteController;
+use App\Http\Controllers\MatterOtherPartyController;
 use App\Http\Controllers\MatterTimeEntryController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ProfileController;
@@ -149,6 +151,7 @@ Route::middleware(['auth', 'verified', 'set.tenant', 'requires.two.factor', 'red
     Route::put('/matters/{matter}/notes/{note}', [MatterNoteController::class, 'update'])->name('matters.notes.update');
     Route::delete('/matters/{matter}/notes/{note}', [MatterNoteController::class, 'destroy'])->name('matters.notes.destroy');
     Route::post('/matters/{matter}/time-entries', [MatterTimeEntryController::class, 'store'])->name('matters.time-entries.store');
+    Route::post('/matters/{matter}/other-parties', [MatterOtherPartyController::class, 'store'])->name('matters.other-parties.store');
     Route::post('/matters/{matter}/expenses', [MatterExpenseController::class, 'store'])->name('matters.expenses.store');
     Route::put('/matters/{matter}/expenses/{expense}', [MatterExpenseController::class, 'update'])->name('matters.expenses.update');
     Route::delete('/matters/{matter}/expenses/{expense}', [MatterExpenseController::class, 'destroy'])->name('matters.expenses.destroy');
@@ -158,6 +161,12 @@ Route::middleware(['auth', 'verified', 'set.tenant', 'requires.two.factor', 'red
     Route::post('/contacts/{contact}/notes', [ContactNoteController::class, 'store'])->name('contacts.notes.store');
     Route::put('/contacts/{contact}/notes/{note}', [ContactNoteController::class, 'update'])->name('contacts.notes.update');
     Route::delete('/contacts/{contact}/notes/{note}', [ContactNoteController::class, 'destroy'])->name('contacts.notes.destroy');
+
+    // Conflict checks are kept permanently: there is no delete route.
+    Route::get('/conflict-checks', [ConflictCheckController::class, 'index'])->name('conflict-checks.index');
+    Route::post('/conflict-checks', [ConflictCheckController::class, 'store'])->name('conflict-checks.store');
+    Route::get('/conflict-checks/{conflictCheck}', [ConflictCheckController::class, 'show'])->name('conflict-checks.show');
+    Route::post('/conflict-checks/{conflictCheck}/review', [ConflictCheckController::class, 'review'])->name('conflict-checks.review');
 
     // Billing
     Route::get('/billing', [InvoiceController::class, 'index'])->name('billing.index');

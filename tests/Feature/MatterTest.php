@@ -35,6 +35,7 @@ class MatterTest extends TestCase
             'fee_arrangement' => 'hourly_rate',
             'responsible_user_id' => $admin->id,
             'contact_ids' => [$contact->id],
+            'conflict_check_id' => $this->clearedConflictCheckId($admin, $contact),
         ])->assertRedirect();
 
         $this->assertDatabaseHas('matters', [
@@ -54,6 +55,7 @@ class MatterTest extends TestCase
             'fee_arrangement' => 'hourly_rate',
             'responsible_user_id' => $admin->id,
             'contact_ids' => [$contact->id],
+            'conflict_check_id' => $this->clearedConflictCheckId($admin, $contact),
         ])->assertRedirect();
 
         $number = Matter::where('firm_id', $firm->id)->value('matter_number');
