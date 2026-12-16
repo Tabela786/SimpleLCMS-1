@@ -96,13 +96,6 @@ export default function Login({ canResetPassword, status }: Props) {
 
                 {/* Social login buttons removed to enforce simple email/password login */}
             </form>
-
-            <p className="mt-6 text-center text-sm text-muted-foreground">
-                New to Simple Lawyer?{' '}
-                <Link href="/register" className="font-medium text-primary hover:underline">
-                    Create a firm account
-                </Link>
-            </p>
         </AuthLayout>
     );
 }

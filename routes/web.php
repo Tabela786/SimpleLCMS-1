@@ -7,7 +7,6 @@ use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\PasswordResetController;
-use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\Auth\TwoFactorController;
 use App\Http\Controllers\CalendarController;
 use App\Http\Controllers\ContactController;
@@ -36,6 +35,7 @@ use App\Http\Controllers\TimeController;
 use App\Http\Controllers\TransactionController;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Foundation\Auth\EmailVerificationRequest;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -51,8 +51,14 @@ Route::get('/', function () {
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'create'])->name('login');
     Route::post('/login', [LoginController::class, 'store'])->name('login.store');
-    Route::get('/register', [RegisterController::class, 'create'])->name('register');
-    Route::post('/register', [RegisterController::class, 'store'])->name('register.store');
+
+    // Public self-registration is closed. Only the platform super admin
+    // creates firms, from Super Admin > Firms. Old links land on the login
+    // page and create nothing. RegisterController and the Register page are
+    // kept, but they are not routed.
+    Route::match(['get', 'post'], '/register', function () {
+        return redirect()->route('login');
+    })->withoutMiddleware(PreventRequestForgery::class);
 
     Route::get('/forgot-password', [PasswordResetController::class, 'create'])->name('password.request');
     Route::post('/forgot-password', [PasswordResetController::class, 'store'])
