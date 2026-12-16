@@ -8,6 +8,7 @@ use App\Models\Payment;
 use App\Models\Task;
 use App\Models\TimeEntry;
 use App\Models\TrustEntry;
+use App\Services\Compliance\HealthCheckVisibility;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -157,6 +158,7 @@ class DashboardController extends Controller
             'viewFinancial' => $viewFinancial,
             'recentMatters' => $recentMatters,
             'upcomingTasks' => $upcomingTasks,
+            'healthAttention' => app(HealthCheckVisibility::class)->openCount($user),
         ]);
     }
 }

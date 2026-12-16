@@ -3,7 +3,8 @@ import { Link, router, usePage } from '@inertiajs/react';
 import {
     LayoutDashboard, Briefcase, Users, FileText, Clock, PoundSterling,
     Calendar, CheckSquare, LogOut, Menu, Search, Radio, ChevronDown, UserRound, X,
-    Building2, Shield, ShieldCheck, Activity, BarChart2, Landmark, CreditCard, Database, ScrollText, Scale, Settings,
+    Building2, Shield, ShieldCheck, ShieldAlert, Activity, BarChart2, Landmark, CreditCard, Database, ScrollText, Scale, Settings,
+    ClipboardList,
 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -28,6 +29,8 @@ interface NavItem {
     permission?: string | string[];
     /** Visible with financial access (firm admins always pass). */
     requiresFinances?: boolean;
+    /** Monthly report: firm admins and the people named as partners or the COFA. */
+    requiresReport?: boolean;
     children?: NavItem[];
 }
 
@@ -53,6 +56,16 @@ const navItems: NavItem[] = [
     { label: 'Tasks',      href: '/tasks',        icon: CheckSquare,     routeName: 'tasks.index',      permission: 'view_tasks' },
     { label: 'Activities', href: '/activities',   icon: Activity,        routeName: 'activities.index', adminOnly: true },
     { label: 'Reports',    href: '/reports',      icon: BarChart2,       routeName: 'reports.index',   permission: 'view_reports' },
+    // Own dropdown, added at the end of the list, so a regrouping of the
+    // items above (Finance, Diary, Insights) can keep this group intact.
+    { label: 'Compliance', href: '/compliance', icon: ShieldAlert, routeName: 'compliance.index',
+        permission: ['view_matters', 'view_tasks', 'view_calendar', 'view_finances'],
+        children: [
+            { label: 'Health check', href: '/compliance', icon: ClipboardList, routeName: 'compliance.health',
+                permission: ['view_matters', 'view_tasks', 'view_calendar', 'view_finances'] },
+            { label: 'Monthly report', href: '/compliance/report', icon: BarChart2, routeName: 'compliance.report',
+                requiresReport: true },
+        ] },
 ];
 
 // All settings live in one place: the Admin section's Settings submenu.
@@ -63,6 +76,7 @@ const adminItems: NavItem[] = [
             { label: 'Users',      href: '/settings?section=users',     icon: Users,      routeName: 'settings.users', permission: ['view_users', 'manage_users'] },
             { label: 'Roles',      href: '/settings?section=roles',     icon: Shield,      routeName: 'settings.roles', adminOnly: true },
             { label: 'Firm Setup', href: '/settings?section=company',   icon: Building2,  routeName: 'settings.company', adminOnly: true },
+            { label: 'Health check', href: '/settings?section=health', icon: ShieldAlert, routeName: 'settings.health', adminOnly: true },
         ] },
 ];
 
@@ -121,6 +135,7 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
             if (!hasAnyPermission(user.permissions, needed)) return false;
         }
         if (item.requiresFinances && !isFirmAdmin && !hasPermission(user.permissions, 'view_finances')) return false;
+        if (item.requiresReport && !user.can_view_health_report) return false;
         return true;
     };
 

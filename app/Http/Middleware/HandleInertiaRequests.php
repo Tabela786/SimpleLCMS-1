@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\TimeSession;
+use App\Services\Compliance\HealthCheckSettings;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 use Tighten\Ziggy\Ziggy;
@@ -31,6 +32,9 @@ class HandleInertiaRequests extends Middleware
                     'permissions' => $user->getAllPermissions()->pluck('name'),
                     'avatar_url' => $user->avatar_url,
                     'totp_enabled' => $user->totp_enabled,
+                    'can_view_health_report' => $user->firm
+                        ? app(HealthCheckSettings::class)->canViewReport($user)
+                        : false,
                     'firm' => $user->firm ? [
                         'id' => $user->firm->id,
                         'name' => $user->firm->name,

@@ -49,6 +49,7 @@ export interface User {
     last_login_at: string | null;
     avatar_url: string | null;
     firm?: Pick<Firm, 'id' | 'name' | 'logo_path' | 'plan' | 'vat_rate' | 'invoice_prefix'>;
+    can_view_health_report?: boolean;
 }
 
 export interface Contact {

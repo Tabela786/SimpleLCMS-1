@@ -14,6 +14,14 @@ Artisan::command('inspire', function () {
 // when to fire this. See app/Console/Commands/SendDeadlineNotifications.php.
 Schedule::command('app:send-deadline-notifications')->dailyAt('07:00');
 
+// Compliance health check. Serious problems are emailed on the hour.
+// The weekly summary is every Monday morning. The monthly report, with a
+// PDF, goes to the firm's partners and COFA on the 1st. All three only
+// email the firm's own staff. The server still needs schedule:run each minute.
+Schedule::command('app:health-check-scan')->hourlyAt(20)->withoutOverlapping();
+Schedule::command('app:health-check-weekly')->weeklyOn(1, '07:30')->withoutOverlapping();
+Schedule::command('app:health-check-monthly')->monthlyOn(1, '07:45')->withoutOverlapping();
+
 // Client payment reminders (due soon / due today / 7, 14 and 30 days
 // overdue). Opt-in per firm under Settings -> Company. See
 // app/Console/Commands/SendInvoiceReminders.php.
