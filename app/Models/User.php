@@ -140,6 +140,15 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->is_active && ($this->isFirmAdmin() || $this->hasPermissionTo('manage_finances'));
     }
 
+    /**
+     * May approve a payment out of the client account. Firm admins always
+     * hold this; other people only when a role grants it.
+     */
+    public function canApproveClientAccountPayments(): bool
+    {
+        return $this->is_active && ($this->isFirmAdmin() || $this->hasPermissionTo('approve_client_account_payments'));
+    }
+
     public function canAccessFinancials(): bool
     {
         return $this->canViewFinances();

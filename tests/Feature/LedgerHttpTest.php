@@ -108,6 +108,17 @@ class LedgerHttpTest extends TestCase
             ->post('/ledger/entries', $this->entryPayload($matter->id, 'client_to_office_transfer', '200.00'))
             ->assertRedirect()->assertSessionHasNoErrors();
 
+        // A transfer out of the client account waits for a second person.
+        $transfer = FinancialTransaction::where('transaction_type', 'client_to_office_transfer')->firstOrFail();
+        $this->assertSame('awaiting_approval', $transfer->approval_status);
+        $this->assertSame(0, $transfer->postings()->count());
+
+        $approver = User::factory()->firmAdmin()->forFirm($firm)->create();
+        $approver->assignRole('firm_admin');
+        $this->actingAsUser($approver)
+            ->post("/ledger/awaiting-approval/{$transfer->id}/approve")
+            ->assertRedirect()->assertSessionHasNoErrors();
+
         $txnId = FinancialTransaction::where('transaction_type', 'client_receipt')->first()->id;
         $this->actingAsUser($admin)
             ->post("/ledger/reversals/{$txnId}", ['narrative' => 'Should fail: only 300 left'])

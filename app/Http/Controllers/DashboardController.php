@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\FinancialTransaction;
 use App\Models\Invoice;
 use App\Models\Matter;
 use App\Models\Payment;
@@ -152,9 +153,15 @@ class DashboardController extends Controller
             $stats['trust_balance'] = $trustReceipts - $trustDisbursements;
         }
 
+        $awaitingClientPayments = 0;
+        if ($user->is_active && ($viewFinancial || $user->canApproveClientAccountPayments())) {
+            $awaitingClientPayments = FinancialTransaction::awaitingFor($user)->count();
+        }
+
         return Inertia::render('Dashboard', [
             'stats' => $stats,
             'viewFinancial' => $viewFinancial,
+            'awaitingClientPayments' => $awaitingClientPayments,
             'recentMatters' => $recentMatters,
             'upcomingTasks' => $upcomingTasks,
         ]);

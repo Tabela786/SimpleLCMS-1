@@ -32,6 +32,9 @@ export interface Firm {
     bank_iban: string | null;
     bank_swift_code: string | null;
     payment_instructions: string | null;
+    settings?: {
+        allow_client_payment_self_approval?: boolean;
+    } | null;
 }
 
 export interface User {
@@ -283,6 +286,18 @@ export interface FinancialTransaction {
     transaction_type: 'client_receipt' | 'client_payment' | 'client_to_office_transfer' | 'reversal';
     reversal_of_id: string | null;
     created_by: string;
+    amount?: string | null;
+    approval_status?: 'posted' | 'awaiting_approval' | 'rejected';
+    payee_kind?: 'client' | 'third_party' | 'refund' | null;
+    created_at?: string | null;
+    approved_at?: string | null;
+    self_approved?: boolean;
+    self_approval_reason?: string | null;
+    rejected_at?: string | null;
+    rejection_reason?: string | null;
+    creator?: Pick<User, 'id' | 'full_name'> | null;
+    approver?: Pick<User, 'id' | 'full_name'> | null;
+    rejector?: Pick<User, 'id' | 'full_name'> | null;
 }
 
 export interface LedgerPosting {
@@ -295,7 +310,7 @@ export interface LedgerPosting {
     amount: string;
     value_date: string;
     balance_after: string | null;
-    transaction?: Pick<FinancialTransaction, 'id' | 'transaction_date' | 'reference' | 'narrative' | 'transaction_type'>;
+    transaction?: FinancialTransaction;
     matter?: Pick<Matter, 'id' | 'name' | 'matter_number'>;
 }
 

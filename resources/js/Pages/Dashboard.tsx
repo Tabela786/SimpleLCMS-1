@@ -32,6 +32,7 @@ interface Stats {
 interface Props {
     stats: Stats;
     viewFinancial: boolean;
+    awaitingClientPayments?: number;
     recentMatters: Matter[];
     upcomingTasks: Task[];
 }
@@ -167,7 +168,7 @@ function getGreeting(): string {
     return 'Good evening';
 }
 
-export default function Dashboard({ stats, viewFinancial, recentMatters, upcomingTasks }: Props) {
+export default function Dashboard({ stats, viewFinancial, awaitingClientPayments = 0, recentMatters, upcomingTasks }: Props) {
     const { auth } = usePage<PageProps>().props;
     const canCreateMatter = hasPermission(auth.user?.permissions, 'create_matters');
     const greeting = getGreeting();
@@ -199,6 +200,15 @@ export default function Dashboard({ stats, viewFinancial, recentMatters, upcomin
                 <div>
                     <h1 className="text-[1.65rem] font-bold tracking-[-0.03em] text-foreground">{greeting}</h1>
                     <p className="mt-1 text-sm text-muted-foreground">Here's what's happening across your matters today.</p>
+                    {awaitingClientPayments > 0 && (
+                        <p className="mt-2 text-sm">
+                            <Link href="/ledger/awaiting-approval" className="font-medium text-primary hover:underline">
+                                {awaitingClientPayments === 1
+                                    ? '1 client account payment is waiting for approval.'
+                                    : `${awaitingClientPayments} client account payments are waiting for approval.`}
+                            </Link>
+                        </p>
+                    )}
                 </div>
                 {canCreateMatter && (
                 <Button asChild className="h-10 rounded-xl px-5 shadow-sm bg-primary hover:bg-primary-hover text-white font-medium">

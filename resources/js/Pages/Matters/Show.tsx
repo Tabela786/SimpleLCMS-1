@@ -17,6 +17,7 @@ import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
 import { cn, daysUntilDate, formatCurrency, formatDate, formatDateTime, formatTime, formatHearingRange, hasPermission, hasAnyPermission, isOverdueDate, splitDateTime, sanitizeUploadFilename, MATTER_STATUS_LABELS, MATTER_PRIORITY_LABELS, MATTER_PRIORITY_STYLES, PRACTICE_AREA_LABELS, shortName } from '@/lib/utils';
 import { UserAvatar } from '@/components/ui/user-avatar';
+import { AccountBadges } from '@/components/AccountBadge';
 import {
     ArrowLeft, Clock, Receipt, Wallet, FileText, CheckSquare, Users, Edit, Plus, Download,
     Gavel, Calendar, TrendingUp, AlertTriangle, ChevronRight, ChevronDown, MessageSquare, Timer,
@@ -2607,8 +2608,9 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                 <Card className="surface-card">
                     <CardHeader className="flex flex-row items-center justify-between pb-3">
                         <div>
-                            <CardTitle className="text-base tracking-tight flex items-center gap-2">
+                            <CardTitle className="text-base tracking-tight flex flex-wrap items-center gap-2">
                                 <Wallet className="h-4 w-4" /> Client Account
+                                <AccountBadges accounts={['client', 'office']} />
                             </CardTitle>
                             <p className="text-xs text-muted-foreground mt-0.5">
                                 Current balance: <span className={cn('font-semibold', trustBalance >= 0 ? 'text-success' : 'text-destructive')}>

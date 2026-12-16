@@ -17,6 +17,7 @@ import {
     Trash2, Copy, Ban, RefreshCw, AlertTriangle, History,
 } from 'lucide-react';
 import { cn, formatCurrency, formatDate, formatDateTime, isOverdueDate, hasPermission, shortName } from '@/lib/utils';
+import { AccountBadge } from '@/components/AccountBadge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import type { Invoice, InvoiceEmail, PageProps } from '@/types';
 
@@ -281,7 +282,10 @@ export default function ShowInvoice({ invoice }: Props) {
                 <Card className="surface-card mb-6">
                     <CardHeader className="flex flex-row items-start justify-between pb-4">
                         <div>
-                            <p className="text-xs text-muted-foreground uppercase tracking-wide mb-1">Invoice</p>
+                            <div className="mb-1 flex flex-wrap items-center gap-2">
+                                <p className="text-xs text-muted-foreground uppercase tracking-wide">Invoice</p>
+                                <AccountBadge account="office" />
+                            </div>
                             <h1 className="text-2xl font-bold tracking-tight">{invoice.invoice_number}</h1>
                             <p className="text-sm text-muted-foreground mt-1">
                                 Issued {formatDate(invoice.created_at)}
@@ -602,6 +606,7 @@ export default function ShowInvoice({ invoice }: Props) {
                                 Payment History
                             </DialogTitle>
                             <DialogDescription>
+                                <span className="mr-2 inline-flex align-middle"><AccountBadge account="office" /></span>
                                 Payments recorded against invoice {invoice.invoice_number}
                                 {payments.length > 0 && (
                                     <> · Total paid {formatCurrency(totalPaid)} · Outstanding {formatCurrency(outstanding)}</>

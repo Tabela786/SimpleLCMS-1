@@ -11,6 +11,7 @@ use App\Models\FinancialTransaction;
 use App\Models\LedgerPosting;
 use App\Models\Matter;
 use App\Services\Accounting\LedgerService;
+use App\Support\ClientPaymentAudit;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -42,7 +43,18 @@ class LedgerController extends Controller
         $postings = LedgerPosting::where('firm_id', $request->user()->firm_id)
             ->where('matter_id', $record->id)
             ->whereIn('account_type', ['matter_client', 'matter_business'])
-            ->with('transaction:id,transaction_date,reference,narrative,transaction_type')
+            ->with(['transaction' => function ($query) {
+                $query->select([
+                    'id', 'transaction_date', 'reference', 'narrative', 'transaction_type',
+                    'payee_kind', 'amount', 'approval_status', 'created_by', 'created_at',
+                    'approved_by', 'approved_at', 'self_approved', 'self_approval_reason',
+                    'rejected_by', 'rejected_at', 'rejection_reason',
+                ])->with([
+                    'creator:id,full_name',
+                    'approver:id,full_name',
+                    'rejector:id,full_name',
+                ]);
+            }])
             ->orderBy('value_date')
             ->orderBy('created_at')
             ->orderBy('id')
@@ -55,6 +67,22 @@ class LedgerController extends Controller
                 'client' => $svc->clientBalance($record->id),
                 'office' => $svc->officeBalance($record->id),
             ],
+            'awaiting' => FinancialTransaction::where('firm_id', $request->user()->firm_id)
+                ->where('matter_id', $record->id)
+                ->where('approval_status', 'awaiting_approval')
+                ->with('creator:id,full_name')
+                ->orderBy('created_at')
+                ->get()
+                ->map(fn (FinancialTransaction $txn) => [
+                    'id' => $txn->id,
+                    'label' => $txn->outflowLabel(),
+                    'amount' => $txn->amount,
+                    'narrative' => $txn->narrative,
+                    'transaction_date' => $txn->transaction_date?->toDateString(),
+                    'creator' => $txn->creator?->full_name,
+                    'created_at' => $txn->created_at?->toIso8601String(),
+                ])
+                ->values(),
         ]);
     }
 
@@ -74,7 +102,16 @@ class LedgerController extends Controller
         $query = LedgerPosting::where('firm_id', $request->user()->firm_id)
             ->where('account_type', $account === 'business' ? 'cash_sheet_business' : 'cash_sheet_client')
             ->when(! $request->user()->isFirmAdmin(), fn ($q) => $q->whereHas('matter', fn ($qq) => $qq->visibleTo($request->user())))
-            ->with(['transaction:id,transaction_date,reference,narrative,transaction_type', 'matter:id,name,matter_number'])
+            ->with([
+                'transaction' => function ($query) {
+                    $query->select([
+                        'id', 'transaction_date', 'reference', 'narrative', 'transaction_type',
+                        'payee_kind', 'approved_by', 'approved_at', 'self_approved', 'self_approval_reason',
+                        'created_by', 'created_at',
+                    ])->with(['creator:id,full_name', 'approver:id,full_name']);
+                },
+                'matter:id,name,matter_number',
+            ])
             ->orderBy('value_date', 'desc')
             ->orderBy('created_at', 'desc');
 
@@ -93,7 +130,7 @@ class LedgerController extends Controller
 
         return Inertia::render('Ledger/CashSheet', [
             'postings' => $postings,
-            'balance' => $svc->cashSheetBalance(),
+            'balance' => $account === 'business' ? $svc->officeCashBalance() : $svc->cashSheetBalance(),
             'matters' => Matter::where('firm_id', $request->user()->firm_id)
                 ->visibleTo($request->user())
                 ->orderBy('name')
@@ -134,11 +171,18 @@ class LedgerController extends Controller
 
         $svc = $this->service($request);
 
-        $transaction = match ($data['transaction_type']) {
-            'client_receipt' => $svc->recordClientReceipt($data),
-            'client_payment' => $svc->recordClientPayment($data),
-            'client_to_office_transfer' => $svc->recordTransfer($data),
-        };
+        if (in_array($data['transaction_type'], FinancialTransaction::CLIENT_OUTFLOW_TYPES, true)) {
+            $transaction = $svc->queueOutflow($data);
+            ClientPaymentAudit::log(
+                'Submitted a client account payment for approval',
+                $transaction,
+                $request->user(),
+            );
+
+            return back()->with('success', 'Saved. This will not leave the client account until a second authorised person approves it.');
+        }
+
+        $transaction = $svc->recordClientReceipt($data);
 
         activity()->causedBy($request->user())->performedOn($transaction)->log('ledger_entry_posted');
 

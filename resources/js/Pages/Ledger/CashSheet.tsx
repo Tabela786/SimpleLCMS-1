@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Combobox } from '@/components/ui/combobox';
 import { cn, formatCurrency, formatDate, matterComboboxOptions } from '@/lib/utils';
 import { ArrowLeft } from 'lucide-react';
+import { AccountBadge, ApprovalTrail } from '@/components/AccountBadge';
 import type { LedgerPosting, PaginatedData } from '@/types';
 
 interface Props {
@@ -40,11 +41,14 @@ export default function CashSheet({ postings, balance, matters, filters }: Props
         }, { preserveState: true, replace: true });
     }
 
-    const isClient = account !== 'business';
+    // Title and badge follow the account already loaded, not the dropdown,
+    // until Apply is clicked. Otherwise the label would change while the
+    // rows were still the other account.
+    const isClient = (filters.account ?? 'client') !== 'business';
 
     return (
-        <AppLayout title={isClient ? 'Client Cash Sheet' : 'Business Cash Sheet'}>
-            <Head title={isClient ? 'Client Cash Sheet' : 'Business Cash Sheet'} />
+        <AppLayout title={isClient ? 'Client Cash Sheet' : 'Office Cash Sheet'}>
+            <Head title={isClient ? 'Client Cash Sheet' : 'Office Cash Sheet'} />
 
             <div className="mb-6 flex flex-col gap-3">
                 <div className="flex items-center justify-between">
@@ -56,8 +60,9 @@ export default function CashSheet({ postings, balance, matters, filters }: Props
                             </Link>
                         </Button>
                         <h1 className="text-2xl font-extrabold tracking-tight">
-                            {isClient ? 'Client Cash Sheet' : 'Business Cash Sheet'}
+                            {isClient ? 'Client Cash Sheet' : 'Office Cash Sheet'}
                         </h1>
+                        <AccountBadge account={isClient ? 'client' : 'office'} />
                     </div>
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-xs font-semibold tabular-nums">
                         Balance {gbp(balance)}
@@ -70,7 +75,7 @@ export default function CashSheet({ postings, balance, matters, filters }: Props
                             <SelectTrigger className="h-9 w-44 text-sm"><SelectValue /></SelectTrigger>
                             <SelectContent>
                                 <SelectItem value="client">Client account</SelectItem>
-                                <SelectItem value="business">Business account</SelectItem>
+                                <SelectItem value="business">Office account</SelectItem>
                             </SelectContent>
                         </Select>
                     </div>
@@ -137,6 +142,17 @@ export default function CashSheet({ postings, balance, matters, filters }: Props
                                             </TableCell>
                                             <TableCell className="max-w-[260px]">
                                                 <p className="truncate text-sm text-foreground" title={posting.transaction?.narrative}>{posting.transaction?.narrative ?? '—'}</p>
+                                                {posting.transaction?.approver && (
+                                                    <ApprovalTrail
+                                                        paymentDate={posting.transaction.transaction_date}
+                                                        creator={posting.transaction.creator?.full_name}
+                                                        createdAt={posting.transaction.created_at}
+                                                        approver={posting.transaction.approver.full_name}
+                                                        approvedAt={posting.transaction.approved_at}
+                                                        selfApproved={posting.transaction.self_approved}
+                                                        selfApprovalReason={posting.transaction.self_approval_reason}
+                                                    />
+                                                )}
                                             </TableCell>
                                             <TableCell className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">{posting.transaction?.reference ?? '—'}</TableCell>
                                             <TableCell className={cn('text-right tabular-nums', posting.entry_type === 'debit' ? 'text-emerald-700 font-medium' : 'text-muted-foreground/40')}>
