@@ -51,21 +51,68 @@ class InvoiceNumberGenerator
         $prefix = self::prefix($firm, $date);
 
         // Start from the stored sequence, but never below the highest number
-        // already issued for this prefix (the sequence can lag after imports,
-        // manual edits or deletions).
+        // already issued for this prefix (the sequence can lag after imports
+        // or manual edits). Soft-deleted numbers still count, so a deletion
+        // can never free a number for reuse.
         $sequence = (int) ($firm?->invoice_sequence ?? 0);
         $highest = self::highestIssued($firmId, $prefix);
-        if ($highest >= $sequence) {
+        $everIssued = self::numberedQuery($firmId)->exists();
+
+        if (! $everIssued) {
+            // A new firm stores 1 meaning "start at 1", not "1 already used".
+            $sequence = 0;
+        } elseif ($highest >= $sequence) {
             $sequence = $highest;
         }
 
         $candidate = $prefix.self::format($sequence + 1);
-        while (Invoice::where('firm_id', $firmId)->where('invoice_number', $candidate)->exists()) {
+        while (self::numberedQuery($firmId)->where('invoice_number', $candidate)->exists()) {
             $sequence++;
             $candidate = $prefix.self::format($sequence + 1);
         }
 
         return $candidate;
+    }
+
+    /**
+     * Credit notes have their own sequence so they never open a gap in the
+     * invoice numbers.
+     */
+    public static function claimCreditNote(string $firmId, ?CarbonInterface $date = null): string
+    {
+        return DB::transaction(function () use ($firmId, $date) {
+            $firm = Firm::whereKey($firmId)->lockForUpdate()->first();
+            $year = ($date ?? now())->year;
+            $prefix = "CN-{$year}-";
+            $sequence = (int) ($firm?->credit_note_sequence ?? 0);
+
+            $highest = Invoice::acrossAllFirms()
+                ->withTrashed()
+                ->where('firm_id', $firmId)
+                ->where('credit_note_number', 'like', $prefix.'%')
+                ->pluck('credit_note_number')
+                ->map(function (string $number) use ($prefix) {
+                    $suffix = substr($number, strlen($prefix));
+
+                    return ctype_digit($suffix) ? (int) $suffix : 0;
+                })
+                ->max() ?? 0;
+
+            if ($highest >= $sequence) {
+                $sequence = $highest;
+            }
+
+            $sequence++;
+            $candidate = $prefix.self::format($sequence);
+            while (Invoice::acrossAllFirms()->withTrashed()->where('firm_id', $firmId)->where('credit_note_number', $candidate)->exists()) {
+                $sequence++;
+                $candidate = $prefix.self::format($sequence);
+            }
+
+            $firm?->update(['credit_note_sequence' => $sequence]);
+
+            return $candidate;
+        });
     }
 
     private static function prefix(?Firm $firm, ?CarbonInterface $date): string
@@ -75,9 +122,14 @@ class InvoiceNumberGenerator
         return ($firm?->invoice_prefix ?: 'INV')."-{$year}-";
     }
 
+    private static function numberedQuery(string $firmId)
+    {
+        return Invoice::acrossAllFirms()->withTrashed()->where('firm_id', $firmId)->whereNotNull('invoice_number');
+    }
+
     private static function highestIssued(string $firmId, string $prefix): int
     {
-        return Invoice::where('firm_id', $firmId)
+        return self::numberedQuery($firmId)
             ->where('invoice_number', 'like', $prefix.'%')
             ->pluck('invoice_number')
             ->map(function (string $number) use ($prefix) {

@@ -44,12 +44,14 @@ class InvoiceReminderMail extends Mailable
             InvoiceEmail::TYPE_REMINDER_OVERDUE_7,
             InvoiceEmail::TYPE_REMINDER_OVERDUE_14,
             InvoiceEmail::TYPE_REMINDER_OVERDUE_30 => "Overdue invoice {$this->invoice->invoice_number} — payment required",
+            InvoiceEmail::TYPE_CHASER_1,
+            InvoiceEmail::TYPE_CHASER_2 => "Chaser: invoice {$this->invoice->invoice_number} is overdue",
             default => "Payment reminder: invoice {$this->invoice->invoice_number}",
         };
 
         return new Envelope(
             from: new Address(
-                config('mail.from.address'),
+                $this->firm->invoiceSendingAddress(),
                 $this->firm->name,
             ),
             replyTo: $replyTo,

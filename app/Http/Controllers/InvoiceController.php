@@ -12,6 +12,7 @@ use App\Models\Matter;
 use App\Models\Payment;
 use App\Models\TimeEntry;
 use App\Models\User;
+use App\Services\Billing\InvoiceWorkflow;
 use App\Services\InvoiceEmailService;
 use App\Support\InvoiceNumberGenerator;
 use App\Support\InvoicePdf;
@@ -42,7 +43,7 @@ class InvoiceController extends Controller
             'date_field' => 'nullable|in:created_at,due_date,sent_at,paid_at',
             'matter_id' => ['nullable', 'uuid', Rule::exists('matters', 'id')->where(fn ($q) => $q->where('firm_id', $firmId))],
             'user_id' => ['nullable', 'uuid', Rule::exists('users', 'id')->where(fn ($q) => $q->where('firm_id', $firmId))],
-            'status' => 'nullable|in:draft,sent,partial,paid,written_off,cancelled,outstanding,overdue',
+            'status' => 'nullable|in:draft,approved,sent,partial,paid,written_off,cancelled,credited,outstanding,overdue',
             'search' => 'nullable|string|max:255',
         ]);
 
@@ -71,7 +72,7 @@ class InvoiceController extends Controller
             // off/cancelled) by recency. Dateless invoices sink via COALESCE
             // so MySQL and PgSQL agree (MySQL sorts NULLs first on ASC).
             $query
-                ->orderByRaw("CASE WHEN status IN ('sent', 'partial') THEN 0 WHEN status = 'draft' THEN 1 ELSE 2 END")
+                ->orderByRaw("CASE WHEN status IN ('approved', 'sent', 'partial') THEN 0 WHEN status = 'draft' THEN 1 ELSE 2 END")
                 ->orderByRaw("COALESCE(due_date, '9999-12-31') ASC")
                 ->orderBy('created_at', 'desc');
         } else {
@@ -118,7 +119,7 @@ class InvoiceController extends Controller
             ->when($dateFrom && $dateTo && $dateField !== 'paid_at', fn ($q) => $q->whereBetween($dateField, [$dateFrom, $dateTo]));
 
         $outstandingInvoices = (clone $statsBase)
-            ->whereIn('status', ['draft', 'sent', 'partial'])
+            ->whereIn('status', ['draft', 'approved', 'sent', 'partial'])
             ->get(['id', 'total']);
         $paidPerInvoice = Payment::where('firm_id', $firmId)
             ->whereIn('invoice_id', $outstandingInvoices->pluck('id'))
@@ -166,7 +167,7 @@ class InvoiceController extends Controller
     private function applyStatusFilter(mixed $query, string $status): mixed
     {
         if ($status === 'outstanding') {
-            return $query->whereIn('status', ['draft', 'sent', 'partial']);
+            return $query->whereIn('status', ['draft', 'approved', 'sent', 'partial']);
         }
 
         if ($status === 'overdue') {
@@ -196,6 +197,7 @@ class InvoiceController extends Controller
         $unbilledTime = TimeEntry::where('firm_id', $firmId)
             ->where('billed', false)
             ->where('billable', true)
+            ->whereNull('invoice_id')
             ->when(! $user->isFirmAdmin(), fn ($q) => $q->whereHas('matter', fn ($qq) => $qq->visibleTo($user)))
             ->with(['matter', 'user'])
             ->orderBy('date', 'desc')
@@ -203,12 +205,13 @@ class InvoiceController extends Controller
 
         $unbilledExpenses = Expense::where('firm_id', $firmId)
             ->where('billed', false)
+            ->whereNull('invoice_id')
             ->when(! $user->isFirmAdmin(), fn ($q) => $q->whereHas('matter', fn ($qq) => $qq->visibleTo($user)))
             ->with('matter')
             ->orderBy('date', 'desc')
             ->get();
 
-        $firmVatRate = (float) ($user->firm->vat_rate ?? 0);
+        $firmVatRate = $user->firm->effectiveVatRate();
         $paymentTermsDays = (int) ($user->firm->payment_terms_days ?? 30);
 
         return Inertia::render('Billing/Create', [
@@ -241,6 +244,7 @@ class InvoiceController extends Controller
             'line_items.*.quantity' => 'required|numeric|min:0|max:100000',
             'line_items.*.unit_rate' => 'required|numeric|min:0|max:10000000',
             'line_items.*.type' => 'nullable|in:time,expense,fixed,fixed_fee',
+            'line_items.*.vatable' => 'nullable|boolean',
             'vat_rate' => 'required|numeric|min:0|max:100',
             'discount_amount' => 'nullable|numeric|min:0',
             'discount_reason' => 'nullable|string|max:500',
@@ -255,16 +259,6 @@ class InvoiceController extends Controller
         abort_unless($targetMatter, 403);
         $targetMatter->ensureMutableBy($request->user());
 
-        $action = $validated['action'] ?? 'draft';
-
-        // "Create & Send" must never silently become "created as sent with
-        // nowhere to send it". Check the client address before any write.
-        if ($action === 'send' && ! $targetMatter->emailableClientContact()) {
-            throw ValidationException::withMessages([
-                'matter_id' => 'This matter has no client contact with an email address. Add one before sending the invoice.',
-            ]);
-        }
-
         // Linked unbilled records must belong to this firm + matter and not already be billed.
         foreach (['bill_time_entry_ids' => [TimeEntry::class, 'time entries'], 'bill_expense_ids' => [Expense::class, 'expenses']] as $field => [$model, $label]) {
             $ids = array_values(array_filter((array) $request->input($field, [])));
@@ -276,6 +270,7 @@ class InvoiceController extends Controller
                 ->where('firm_id', $firmId)
                 ->where('matter_id', $validated['matter_id'])
                 ->where('billed', false)
+                ->whereNull('invoice_id')
                 ->count();
 
             abort_unless($validCount === count($ids), 422, "Some selected {$label} are invalid, already billed, or belong to another matter.");
@@ -288,12 +283,12 @@ class InvoiceController extends Controller
                 ? Carbon::parse($validated['issue_date'])
                 : now();
 
-            // Invoice number is not editable — always auto-generate next free (handles
-            // race/belated form). Ignore client-supplied value.
-            $invoiceNumber = InvoiceNumberGenerator::claim($firmId, $issueDate);
+            // A draft is not numbered. The number is claimed when the invoice
+            // is approved, so deleting a draft cannot open a gap.
+            $firm = Firm::find($firmId);
 
             // Recalculate all money server-side; never trust client-computed amounts.
-            $vatRate = (float) $validated['vat_rate'];
+            $vatRate = ($firm && ! $firm->chargesVat()) ? 0.0 : (float) $validated['vat_rate'];
             $subtotal = 0;
             $vatAmount = 0;
             $lineItems = [];
@@ -302,7 +297,8 @@ class InvoiceController extends Controller
                 $qty = round((float) $item['quantity'], 2);
                 $rate = round((float) $item['unit_rate'], 2);
                 $amount = round($qty * $rate, 2);
-                $vat = round($amount * $vatRate / 100, 2);
+                $vatable = filter_var($item['vatable'] ?? true, FILTER_VALIDATE_BOOLEAN);
+                $vat = ($vatable && $vatRate > 0) ? round($amount * $vatRate / 100, 2) : 0.0;
 
                 $subtotal += $amount;
                 $vatAmount += $vat;
@@ -313,6 +309,7 @@ class InvoiceController extends Controller
                     'unit_rate' => $rate,
                     'amount' => $amount,
                     'vat_amount' => $vat,
+                    'vatable' => $vatable && $vatRate > 0,
                     'type' => in_array($item['type'] ?? null, ['time', 'expense'], true) ? $item['type'] : 'fixed_fee',
                 ];
             }
@@ -325,11 +322,7 @@ class InvoiceController extends Controller
             $invoice = Invoice::create([
                 'firm_id' => $firmId,
                 'matter_id' => $validated['matter_id'],
-                'invoice_number' => $invoiceNumber,
-                // Created as a draft even for "Create & Send": the invoice is
-                // promoted to sent only when the mailer accepts the email, so
-                // a failed send never leaves a client-facing invoice marked
-                // as delivered.
+                'invoice_number' => null,
                 'status' => 'draft',
                 'subtotal' => $subtotal,
                 'vat_amount' => $vatAmount,
@@ -355,46 +348,25 @@ class InvoiceController extends Controller
                 $invoice->lineItems()->create($item);
             }
 
-            // Mark validated time entries as billed if selected
+            // Reserve the work on this draft. It is marked billed only when
+            // the invoice is approved.
             $timeEntryIds = array_values(array_filter((array) $request->input('bill_time_entry_ids', [])));
             if (! empty($timeEntryIds)) {
                 TimeEntry::whereIn('id', $timeEntryIds)
-                    ->update(['billed' => true, 'invoice_id' => $invoice->id]);
+                    ->update(['billed' => false, 'invoice_id' => $invoice->id]);
             }
 
-            // Mark validated expenses as billed if selected
             $expenseIds = array_values(array_filter((array) $request->input('bill_expense_ids', [])));
             if (! empty($expenseIds)) {
                 Expense::whereIn('id', $expenseIds)
-                    ->update(['billed' => true, 'invoice_id' => $invoice->id]);
+                    ->update(['billed' => false, 'invoice_id' => $invoice->id]);
             }
 
             $invoiceId = $invoice->id;
         });
 
-        // The invoice exists before the email is queued, so a mail failure can
-        // never roll back the billing record.
-        if ($action === 'send' && $invoiceId) {
-            $invoice = Invoice::with(['matter.contacts', 'lineItems'])->findOrFail($invoiceId);
-            $contact = $invoice->emailableClientContact();
-
-            if ($contact) {
-                $email = $this->dispatchInvoiceEmail(
-                    $invoice,
-                    InvoiceEmail::TYPE_INVOICE,
-                    $contact->invoiceEmail(),
-                    $contact->invoiceName(),
-                    $user,
-                    $validated['message'] ?? null,
-                );
-
-                return redirect()->route('billing.show', $invoiceId)
-                    ->with(...$this->emailFlash($email, 'Invoice created'));
-            }
-        }
-
         return redirect()->route('billing.show', $invoiceId)
-            ->with('success', 'Invoice created successfully.');
+            ->with('success', 'Draft invoice prepared. Nothing is numbered or emailed until it is approved and you click Send.');
     }
 
     public function show(Invoice $invoice)
@@ -403,6 +375,7 @@ class InvoiceController extends Controller
 
         $invoice->load([
             'matter', 'matter.responsibleUser', 'matter.contacts', 'lineItems', 'payments',
+            'approver:id,full_name', 'sender:id,full_name', 'creditor:id,full_name',
             'emails' => fn ($query) => $query->latest()->limit(20),
         ]);
 
@@ -432,6 +405,18 @@ class InvoiceController extends Controller
         // works.
         $changingStatus = array_key_exists('status', $validated);
 
+        if ($changingStatus && in_array($validated['status'], ['approved', 'sent'], true)) {
+            $message = $validated['status'] === 'approved'
+                ? 'Use Approve. Only someone with invoice approval can approve a draft.'
+                : 'Use Send to give the invoice to the client. Nothing is emailed until then.';
+
+            return redirect()->back()->with('error', $message);
+        }
+
+        if ($changingStatus && ($validated['status'] ?? null) === 'cancelled' && $invoice->ledger_transaction_id) {
+            return redirect()->back()->with('error', 'This bill has been posted to the ledger. Issue a credit note instead of cancelling it.');
+        }
+
         if ($changingStatus && $invoice->status === 'cancelled' && $validated['status'] !== 'cancelled') {
             return redirect()->back()->with('error', 'A cancelled invoice cannot be reopened. Duplicate it instead.');
         }
@@ -448,10 +433,6 @@ class InvoiceController extends Controller
         if (($validated['status'] ?? null) === 'cancelled' && $invoice->status !== 'cancelled') {
             TimeEntry::where('invoice_id', $invoice->id)->update(['billed' => false, 'invoice_id' => null]);
             Expense::where('invoice_id', $invoice->id)->update(['billed' => false, 'invoice_id' => null]);
-        }
-
-        if ($request->input('status') === 'sent' && $invoice->status === 'draft') {
-            $validated['sent_at'] = now();
         }
 
         if ($request->input('status') === 'paid') {
@@ -520,10 +501,11 @@ class InvoiceController extends Controller
     {
         $this->authorize('delete', $invoice);
 
-        // Never delete invoices that carry money records or settled statuses.
-        if ($invoice->payments()->exists() || in_array($invoice->status, ['paid', 'partial', 'written_off'], true)) {
+        // Numbered invoices stay on the record. A credit note reverses them.
+        // Only an unapproved draft (which has no number) can be deleted.
+        if ($invoice->status !== 'draft' || $invoice->invoice_number) {
             return redirect()->route('billing.index')
-                ->with('error', 'Invoices with recorded payments or settled statuses cannot be deleted. Cancel the invoice instead.');
+                ->with('error', 'An approved invoice cannot be deleted. Issue a credit note so the number is kept and the bill is reversed.');
         }
 
         // Unlink time entries and expenses so they return to the unbilled pool
@@ -543,10 +525,15 @@ class InvoiceController extends Controller
 
     public function sendEmail(Request $request, Invoice $invoice)
     {
-        $this->authorize('update', $invoice);
+        $this->authorize('view', $invoice);
+        abort_unless($request->user()->canManageFinances() || $request->user()->canApproveInvoices(), 403);
 
-        if (in_array($invoice->status, ['cancelled', 'written_off'], true)) {
-            return back()->with('error', 'A cancelled or written-off invoice cannot be emailed. Duplicate it first.');
+        if ($invoice->status === 'draft') {
+            return back()->with('error', 'Approve the invoice before sending it. Nothing is emailed until you click Send.');
+        }
+
+        if (! in_array($invoice->status, ['approved', 'sent', 'partial', 'paid'], true)) {
+            return back()->with('error', 'This invoice cannot be emailed.');
         }
 
         $validated = $request->validate([
@@ -579,7 +566,7 @@ class InvoiceController extends Controller
                 || strtolower(trim((string) $contact->contact_person_email)) === $recipient;
         });
 
-        $clientName = $validated['recipient_name']
+        $clientName = ($validated['recipient_name'] ?? null)
             ?: $contact?->invoiceName()
             ?: 'Valued Client';
 
@@ -676,13 +663,12 @@ class InvoiceController extends Controller
 
         $copy = DB::transaction(function () use ($invoice) {
             $firm = Firm::find($invoice->firm_id);
-            $number = InvoiceNumberGenerator::claim($invoice->firm_id);
             $dueDate = now()->addDays((int) ($firm?->payment_terms_days ?? 30));
 
             $copy = Invoice::create([
                 'firm_id' => $invoice->firm_id,
                 'matter_id' => $invoice->matter_id,
-                'invoice_number' => $number,
+                'invoice_number' => null,
                 'status' => 'draft',
                 'subtotal' => $invoice->subtotal,
                 'vat_amount' => $invoice->vat_amount,
@@ -701,6 +687,7 @@ class InvoiceController extends Controller
                     'unit_rate' => $item->unit_rate,
                     'amount' => $item->amount,
                     'vat_amount' => $item->vat_amount,
+                    'vatable' => $item->vatable,
                     'type' => $item->type,
                 ]);
             }
@@ -726,7 +713,7 @@ class InvoiceController extends Controller
     {
         $this->authorize('update', $invoice);
 
-        if (in_array($invoice->status, ['paid', 'cancelled', 'written_off'], true)) {
+        if (in_array($invoice->status, ['paid', 'cancelled', 'written_off', 'credited'], true)) {
             return back()->with('error', 'This invoice cannot be written off in its current state.');
         }
 
@@ -756,8 +743,206 @@ class InvoiceController extends Controller
 
         $invoice->load(['matter', 'matter.contacts', 'lineItems']);
 
+        $name = $invoice->invoice_number ?: 'draft';
+
         return InvoicePdf::make($invoice, $invoice->firm)
-            ->download("invoice-{$invoice->invoice_number}.pdf");
+            ->download("invoice-{$name}.pdf");
+    }
+
+    public function prepareForMatter(Request $request, Matter $matter, InvoiceWorkflow $workflow)
+    {
+        abort_unless($request->user()->canManageFinances(), 403);
+        abort_unless($matter->firm_id === $request->user()->firm_id, 404);
+        abort_unless(Matter::whereKey($matter->id)->visibleTo($request->user())->exists(), 403);
+        $matter->ensureMutableBy($request->user());
+
+        $invoice = $workflow->prepareDraft($matter, $request->user());
+
+        if (! $invoice) {
+            return back()->with('error', 'There is no unbilled time or disbursements on this matter to put on an invoice.');
+        }
+
+        return redirect()->route('billing.show', $invoice)
+            ->with('success', 'Draft invoice prepared from unbilled time and disbursements. It is not numbered or sent until it is approved and you click Send.');
+    }
+
+    public function monthEnd(Request $request)
+    {
+        abort_unless($request->user()->canViewFinances(), 403);
+
+        $user = $request->user();
+        $matters = $this->mattersWithUnbilledWork($user);
+
+        return Inertia::render('Billing/MonthEnd', [
+            'matters' => $matters,
+            'canPrepare' => $user->canManageFinances(),
+        ]);
+    }
+
+    public function prepareMonthEnd(Request $request, InvoiceWorkflow $workflow)
+    {
+        abort_unless($request->user()->canManageFinances(), 403);
+
+        $firmId = $request->user()->firm_id;
+        $validated = $request->validate([
+            'matter_ids' => ['required', 'array', 'min:1'],
+            'matter_ids.*' => ['uuid'],
+        ]);
+
+        $matters = Matter::where('firm_id', $firmId)
+            ->visibleTo($request->user())
+            ->whereIn('id', $validated['matter_ids'])
+            ->get();
+
+        if ($matters->count() !== count(array_unique($validated['matter_ids']))) {
+            return back()->with('error', 'One or more matters could not be invoiced.');
+        }
+
+        $prepared = 0;
+        foreach ($matters as $matter) {
+            if ($matter->isClosed() && ! $request->user()->isFirmAdmin()) {
+                continue;
+            }
+            if ($workflow->prepareDraft($matter, $request->user())) {
+                $prepared++;
+            }
+        }
+
+        if ($prepared === 0) {
+            return back()->with('error', 'None of those matters had unbilled time or disbursements.');
+        }
+
+        return redirect()->route('billing.index')
+            ->with('success', $prepared === 1
+                ? '1 draft invoice prepared. Nothing has been sent.'
+                : "{$prepared} draft invoices prepared. Nothing has been sent.");
+    }
+
+    public function chasers(Request $request)
+    {
+        abort_unless($request->user()->canViewFinances(), 403);
+
+        $invoices = Invoice::with(['matter:id,name,matter_number'])
+            ->withSum('payments as amount_paid', 'amount')
+            ->where('firm_id', $request->user()->firm_id)
+            ->visibleTo($request->user())
+            ->whereIn('status', ['sent', 'partial'])
+            ->where('chasers_sent', '<', Invoice::CHASER_LIMIT)
+            ->whereNotNull('due_date')
+            ->orderBy('due_date')
+            ->get()
+            ->filter(fn (Invoice $invoice) => $invoice->isChaserReady())
+            ->values();
+
+        return Inertia::render('Billing/Chasers', [
+            'invoices' => $invoices,
+            'canSend' => $request->user()->canManageFinances() || $request->user()->canApproveInvoices(),
+        ]);
+    }
+
+    public function approve(Request $request, Invoice $invoice, InvoiceWorkflow $workflow)
+    {
+        $this->authorize('view', $invoice);
+        abort_unless($request->user()->canApproveInvoices(), 403);
+
+        try {
+            $workflow->approve($invoice, $request->user());
+        } catch (ValidationException $e) {
+            return back()->with('error', collect($e->errors())->flatten()->first());
+        }
+
+        return back()->with('success', 'Invoice approved. It now has its number and the bill is on the office ledger. It has not been sent.');
+    }
+
+    public function creditNote(Request $request, Invoice $invoice, InvoiceWorkflow $workflow)
+    {
+        $this->authorize('view', $invoice);
+        abort_unless($request->user()->canManageFinances(), 403);
+
+        try {
+            $credited = $workflow->creditNote($invoice, $request->user());
+        } catch (ValidationException $e) {
+            return back()->with('error', collect($e->errors())->flatten()->first());
+        }
+
+        return back()->with('success', "Credit note {$credited->credit_note_number} issued. The bill has been reversed and the invoice number kept.");
+    }
+
+    public function sendChaser(Request $request, Invoice $invoice)
+    {
+        $this->authorize('view', $invoice);
+        abort_unless($request->user()->canManageFinances() || $request->user()->canApproveInvoices(), 403);
+
+        $invoice->loadMissing(['matter.contacts', 'payments']);
+
+        if (! $invoice->isChaserReady()) {
+            return back()->with('error', 'This invoice is not ready for a chaser. A chaser can be sent 7 days after the due date, and a second one 7 days after the first, up to two in total.');
+        }
+
+        $contact = $invoice->emailableClientContact();
+        if (! $contact) {
+            return back()->with('error', 'Add an email address to a contact on this matter before sending a chaser.');
+        }
+
+        $which = ((int) $invoice->chasers_sent) + 1;
+        $type = $which === 1 ? InvoiceEmail::TYPE_CHASER_1 : InvoiceEmail::TYPE_CHASER_2;
+
+        $email = $this->dispatchInvoiceEmail(
+            $invoice,
+            $type,
+            $contact->invoiceEmail(),
+            $contact->invoiceName(),
+            $request->user(),
+        );
+
+        if ($email->status === InvoiceEmail::STATUS_FAILED) {
+            return back()->with('warning', "Chaser {$which} could not be sent. It has not been counted. Try again from this page.");
+        }
+
+        $invoice->update([
+            'chasers_sent' => $which,
+            'last_chaser_at' => now(),
+        ]);
+
+        activity()->causedBy($request->user())->performedOn($invoice)->withProperties([
+            'chaser' => $which,
+            'sent_to' => $email->recipient_email,
+        ])->log('invoice_chaser_sent');
+
+        return back()->with(...$this->emailFlash($email, "Chaser {$which}"));
+    }
+
+    /**
+     * @return \Illuminate\Support\Collection<int, Matter>
+     */
+    private function mattersWithUnbilledWork(User $user)
+    {
+        return Matter::query()
+            ->where('firm_id', $user->firm_id)
+            ->visibleTo($user)
+            ->whereIn('status', Matter::ACTIVE_STATUSES)
+            ->where(function ($query) {
+                $query->whereHas('timeEntries', fn ($q) => $q->where('billable', true)->where('billed', false)->whereNull('invoice_id'))
+                    ->orWhereHas('expenses', fn ($q) => $q->where('billable', true)->where('billed', false)->whereNull('invoice_id'));
+            })
+            ->withSum(['timeEntries as unbilled_time' => fn ($q) => $q->where('billable', true)->where('billed', false)->whereNull('invoice_id')], 'amount')
+            ->withSum(['expenses as unbilled_disbursements' => fn ($q) => $q->where('billable', true)->where('billed', false)->whereNull('invoice_id')], 'amount')
+            ->withCount([
+                'timeEntries as unbilled_time_count' => fn ($q) => $q->where('billable', true)->where('billed', false)->whereNull('invoice_id'),
+                'expenses as unbilled_disbursement_count' => fn ($q) => $q->where('billable', true)->where('billed', false)->whereNull('invoice_id'),
+            ])
+            ->orderBy('name')
+            ->get()
+            ->map(fn (Matter $matter) => [
+                'id' => $matter->id,
+                'name' => $matter->name,
+                'matter_number' => $matter->matter_number,
+                'unbilled_time' => round((float) $matter->unbilled_time, 2),
+                'unbilled_disbursements' => round((float) $matter->unbilled_disbursements, 2),
+                'unbilled_time_count' => (int) $matter->unbilled_time_count,
+                'unbilled_disbursement_count' => (int) $matter->unbilled_disbursement_count,
+            ])
+            ->values();
     }
 
     /**

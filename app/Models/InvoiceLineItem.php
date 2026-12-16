@@ -15,7 +15,7 @@ class InvoiceLineItem extends Model
     public $incrementing = false;
 
     protected $fillable = [
-        'invoice_id', 'description', 'quantity', 'unit_rate', 'amount', 'vat_amount', 'type',
+        'invoice_id', 'description', 'quantity', 'unit_rate', 'amount', 'vat_amount', 'vatable', 'type',
     ];
 
     protected function casts(): array
@@ -25,6 +25,7 @@ class InvoiceLineItem extends Model
             'unit_rate' => 'decimal:2',
             'amount' => 'decimal:2',
             'vat_amount' => 'decimal:2',
+            'vatable' => 'boolean',
         ];
     }
 

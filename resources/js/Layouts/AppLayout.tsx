@@ -3,7 +3,7 @@ import { Link, router, usePage } from '@inertiajs/react';
 import {
     LayoutDashboard, Briefcase, Users, FileText, Clock, PoundSterling,
     Calendar, CheckSquare, LogOut, Menu, Search, Radio, ChevronDown, UserRound, X,
-    Building2, Shield, ShieldCheck, Activity, BarChart2, Landmark, CreditCard, Database, ScrollText, Scale, Settings,
+    Building2, Shield, ShieldCheck, Activity, BarChart2, Landmark, CreditCard, Database, ScrollText, Scale, Settings, Mail,
 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -44,7 +44,11 @@ const navItems: NavItem[] = [
         children: [
             { label: 'Active', href: '/time/sessions', icon: Radio, routeName: 'time.sessions', adminOnly: true },
         ] },
-    { label: 'Billing',      href: '/billing',      icon: PoundSterling, routeName: 'billing.index',    requiresFinances: true },
+    { label: 'Billing',      href: '/billing',      icon: PoundSterling, routeName: 'billing.index',    requiresFinances: true,
+        children: [
+            { label: 'Month-end', href: '/billing/month-end', icon: Calendar, routeName: 'billing.month-end', requiresFinances: true },
+            { label: 'Chasers', href: '/billing/chasers', icon: Mail, routeName: 'billing.chasers', requiresFinances: true },
+        ] },
     { label: 'Transactions', href: '/transactions', icon: CreditCard,  routeName: 'transactions.index', requiresFinances: true },
     { label: 'Accounts',           href: '/accounts',               icon: Landmark,   routeName: 'accounts.index',              requiresFinances: true },
     { label: 'Client Cash Sheet',  href: '/ledger/cash-sheet',      icon: ScrollText, routeName: 'ledger.cash-sheet',          requiresFinances: true },

@@ -28,9 +28,11 @@ export default function FirmSetupForm({ firm, isSuperAdmin }: FirmSetupFormProps
         postcode: firm.postcode ?? '',
         default_hourly_rate: firm.default_hourly_rate ?? 250,
         vat_rate: firm.vat_rate ?? 20,
+        vat_registered: firm.vat_registered ?? true,
         invoice_prefix: firm.invoice_prefix ?? 'INV',
         payment_terms_days: firm.payment_terms_days ?? 30,
         invoice_reminders_enabled: firm.invoice_reminders_enabled ?? false,
+        invoice_from_email: firm.invoice_from_email ?? '',
         bank_name: firm.bank_name ?? '',
         bank_sort_code: firm.bank_sort_code ?? '',
         bank_account_number: firm.bank_account_number ?? '',
@@ -160,6 +162,21 @@ export default function FirmSetupForm({ firm, isSuperAdmin }: FirmSetupFormProps
                             <CardTitle>Billing Defaults</CardTitle>
                         </CardHeader>
                         <CardContent className="space-y-4">
+                            <div className="flex items-start gap-3 rounded-lg border p-4">
+                                <input
+                                    id="vat_registered"
+                                    type="checkbox"
+                                    className="mt-0.5 h-4 w-4 rounded accent-primary"
+                                    checked={data.vat_registered}
+                                    onChange={(e) => setData('vat_registered', e.target.checked)}
+                                />
+                                <div>
+                                    <Label htmlFor="vat_registered">VAT registered</Label>
+                                    <p className="mt-1 text-xs text-muted-foreground">
+                                        When this is on, VAT is added at the rate below. The VAT number, if you enter one, is printed on invoices. Leave the number blank until you have it.
+                                    </p>
+                                </div>
+                            </div>
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="space-y-2">
                                     <Label htmlFor="default_hourly_rate">Default hourly rate (£)</Label>
@@ -208,6 +225,19 @@ export default function FirmSetupForm({ firm, isSuperAdmin }: FirmSetupFormProps
                                 </div>
                             </div>
 
+                            <div className="space-y-2">
+                                <Label htmlFor="invoice_from_email">Sending address</Label>
+                                <Input
+                                    id="invoice_from_email"
+                                    type="email"
+                                    value={data.invoice_from_email}
+                                    onChange={(e) => setData('invoice_from_email', e.target.value)}
+                                    placeholder="accounts@yourfirm.co.uk"
+                                />
+                                <p className="text-xs text-muted-foreground">Invoices and chasers are sent from this address. If it is left blank, the application's usual mail-from address is used.</p>
+                                {errors.invoice_from_email && <p className="text-xs text-destructive">{errors.invoice_from_email}</p>}
+                            </div>
+
                             <div className="flex items-start gap-3 rounded-lg border p-4">
                                 <input
                                     id="invoice_reminders_enabled"
@@ -219,8 +249,7 @@ export default function FirmSetupForm({ firm, isSuperAdmin }: FirmSetupFormProps
                                 <div>
                                     <Label htmlFor="invoice_reminders_enabled">Automatic payment reminders</Label>
                                     <p className="mt-1 text-xs text-muted-foreground">
-                                        Email clients when an invoice is due in 7 days, due today, and 7, 14 and 30 days overdue.
-                                        Each reminder is sent once per invoice. Off by default.
+                                        Leave this off. Chasers are listed under Billing and are only emailed when someone clicks Send. This older switch, if turned on, still emails on its own.
                                     </p>
                                 </div>
                             </div>

@@ -23,8 +23,10 @@ export interface Firm {
     invoice_prefix: string;
     invoice_sequence: number;
     vat_rate: number;
+    vat_registered?: boolean;
     payment_terms_days: number;
     invoice_reminders_enabled: boolean;
+    invoice_from_email?: string | null;
     bank_name: string | null;
     bank_sort_code: string | null;
     bank_account_number: string | null;
@@ -143,8 +145,8 @@ export interface Invoice {
     id: string;
     firm_id: string;
     matter_id: string;
-    invoice_number: string;
-    status: 'draft' | 'sent' | 'partial' | 'paid' | 'written_off' | 'cancelled';
+    invoice_number: string | null;
+    status: 'draft' | 'approved' | 'sent' | 'partial' | 'paid' | 'written_off' | 'cancelled' | 'credited';
     subtotal: number;
     vat_amount: number;
     vat_rate: number;
@@ -234,6 +236,7 @@ export interface Expense {
     description: string;
     amount: number;
     vat_amount?: number | null;
+    vatable?: boolean;
     category?: string | null;
     billable: boolean;
     billed: boolean;
