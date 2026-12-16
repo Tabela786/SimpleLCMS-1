@@ -52,6 +52,7 @@ const ENTITY_LABELS: Record<string, string> = {
     trust: 'Trust',
     expenses: 'Expenses',
     data: 'Data Export',
+    conflicts: 'Conflict checks',
 };
 
 function actionFromPerm(perm: string): string {
@@ -64,6 +65,7 @@ function actionLabel(action: string): string {
         view: 'View', create: 'Create', edit: 'Edit', delete: 'Delete',
         manage: 'Manage', upload: 'Upload', export: 'Export',
         post: 'Post', transfer: 'Transfer',
+        'conflicts.clear': 'Review and clear',
     };
     return map[action] || action;
 }

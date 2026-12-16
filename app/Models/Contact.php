@@ -124,4 +124,9 @@ class Contact extends Model
     {
         return $this->hasMany(Note::class)->latest('logged_at');
     }
+
+    public function conflictChecks(): HasMany
+    {
+        return $this->hasMany(ConflictCheck::class);
+    }
 }

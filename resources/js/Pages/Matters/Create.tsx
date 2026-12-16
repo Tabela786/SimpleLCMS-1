@@ -13,12 +13,23 @@ import { Separator } from '@/components/ui/separator';
 import { ArrowLeft, Plus, Info } from 'lucide-react';
 import type { User, Contact, PageProps } from '@/types';
 import { PREFIX_OPTIONS, hasAnyPermission } from '@/lib/utils';
+import ConflictCheckPanel from '@/components/conflicts/ConflictCheckPanel';
+import type { ConflictSubjectInput } from '@/components/conflicts/ConflictCheckPanel';
+
+interface OtherPartyInput {
+    name: string;
+    type: 'individual' | 'company';
+    role: string;
+    company_number: string;
+    notes: string;
+}
 
 interface Props {
     users: User[];
     contacts: Contact[];
     prefill_contact_id?: string | null;
     viewFinancial: boolean;
+    canClearConflicts?: boolean;
 }
 
 const FEE_ARRANGEMENT_HINTS: Record<string, string> = {
@@ -28,7 +39,7 @@ const FEE_ARRANGEMENT_HINTS: Record<string, string> = {
     retainer:    'Client pays an upfront amount held on account, topped up as required.',
 };
 
-export default function CreateMatter({ users, contacts, prefill_contact_id, viewFinancial }: Props) {
+export default function CreateMatter({ users, contacts, prefill_contact_id, viewFinancial, canClearConflicts = false }: Props) {
     const { auth } = usePage<PageProps>().props;
     // Only firm admins may staff others at creation (backend enforces the
     // same): everyone else opens the matter for themselves, and the admin
@@ -42,6 +53,8 @@ export default function CreateMatter({ users, contacts, prefill_contact_id, view
     const [contactModalOpen, setContactModalOpen] = useState(false);
     const [contactSaving, setContactSaving] = useState(false);
     const [contactModalError, setContactModalError] = useState<string | null>(null);
+    const [contactConflict, setContactConflict] = useState<{ id: string; result: string; result_label: string; matches: { label: string; reasons: string[] }[] } | null>(null);
+    const [contactConflictReason, setContactConflictReason] = useState('');
 
     const [newContact, setNewContact] = useState({
         type: 'individual' as 'individual' | 'company' | 'other_party',
@@ -69,6 +82,8 @@ export default function CreateMatter({ users, contacts, prefill_contact_id, view
         contact_ids: (prefill_contact_id ? [prefill_contact_id] : []) as string[],
         court: '',
         court_reference: '',
+        conflict_check_id: '',
+        other_parties: [] as OtherPartyInput[],
         custom_fields: {
             hourly_rate: '',
             fixed_amount: '',
@@ -99,6 +114,8 @@ export default function CreateMatter({ users, contacts, prefill_contact_id, view
 
     const openContactModal = () => {
         setContactModalError(null);
+        setContactConflict(null);
+        setContactConflictReason('');
         setNewContact({ type: 'individual', prefix: '', first_name: '', middle_name: '', last_name: '', name: '', email: '', email_secondary: '', phone: '', phone_secondary: '', address: { line1: '', line2: '', city: '', county: '', postcode: '', country: '' } });
         setContactModalOpen(true);
     };
@@ -108,7 +125,7 @@ export default function CreateMatter({ users, contacts, prefill_contact_id, view
         return [prefix, first, middle, last].filter(Boolean).join(' ');
     };
 
-    const saveNewContact = async () => {
+    const saveNewContact = async (conflictCheckId?: string) => {
         setContactSaving(true);
         setContactModalError(null);
         try {
@@ -136,11 +153,15 @@ export default function CreateMatter({ users, contacts, prefill_contact_id, view
                     phone: newContact.phone || null,
                     phone_secondary: newContact.phone_secondary || null,
                     address: newContact.address,
+                    conflict_check_id: conflictCheckId || null,
                 }),
             });
 
             if (!res.ok) {
                 const payload = await res.json().catch(() => null);
+                if (payload?.conflict_check) {
+                    setContactConflict(payload.conflict_check);
+                }
                 const validationMsg = payload?.errors
                     ? Object.values(payload.errors as Record<string, string[]>)?.[0]?.[0]
                     : null;
@@ -153,6 +174,7 @@ export default function CreateMatter({ users, contacts, prefill_contact_id, view
             const created: Contact = payload.contact;
             setContactList((prev) => [created, ...prev]);
             setData('contact_ids', [created.id]);
+            setContactConflict(null);
             setContactModalOpen(false);
         } catch {
             setContactModalError('Unable to create contact. Please try again.');
@@ -555,11 +577,111 @@ export default function CreateMatter({ users, contacts, prefill_contact_id, view
                                 </div>
                             </div>
 
+                            <Separator />
+
+                            <div className="space-y-4">
+                                <h3 className="text-sm font-semibold text-foreground">Other parties <span className="font-normal text-muted-foreground">(optional)</span></h3>
+                                <p className="text-xs text-muted-foreground">Opponents, respondents, employers and the other side’s solicitor. They are included in the conflict check.</p>
+                                {data.other_parties.map((party, index) => (
+                                    <div key={index} className="grid grid-cols-1 gap-3 sm:grid-cols-2 rounded-lg border border-border/60 p-3">
+                                        <div className="space-y-2 sm:col-span-2">
+                                            <Label className="text-sm font-medium">Name</Label>
+                                            <Input value={party.name} onChange={(e) => {
+                                                const next = [...data.other_parties];
+                                                next[index] = { ...party, name: e.target.value };
+                                                setData('other_parties', next);
+                                            }} className="h-10" />
+                                        </div>
+                                        <div className="space-y-2">
+                                            <Label className="text-sm font-medium">Type</Label>
+                                            <Select value={party.type} onValueChange={(v) => {
+                                                const next = [...data.other_parties];
+                                                next[index] = { ...party, type: v as 'individual' | 'company' };
+                                                setData('other_parties', next);
+                                            }}>
+                                                <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
+                                                <SelectContent>
+                                                    <SelectItem value="individual">Individual</SelectItem>
+                                                    <SelectItem value="company">Company</SelectItem>
+                                                </SelectContent>
+                                            </Select>
+                                        </div>
+                                        <div className="space-y-2">
+                                            <Label className="text-sm font-medium">Role</Label>
+                                            <Select value={party.role} onValueChange={(v) => {
+                                                const next = [...data.other_parties];
+                                                next[index] = { ...party, role: v };
+                                                setData('other_parties', next);
+                                            }}>
+                                                <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
+                                                <SelectContent>
+                                                    <SelectItem value="opponent">Opponent</SelectItem>
+                                                    <SelectItem value="respondent">Respondent</SelectItem>
+                                                    <SelectItem value="employer">Employer</SelectItem>
+                                                    <SelectItem value="other_side_solicitor">Other side’s solicitor</SelectItem>
+                                                    <SelectItem value="related_party">Related party</SelectItem>
+                                                    <SelectItem value="other">Other</SelectItem>
+                                                </SelectContent>
+                                            </Select>
+                                        </div>
+                                        <div className="space-y-2">
+                                            <Label className="text-sm font-medium">Company number</Label>
+                                            <Input value={party.company_number} onChange={(e) => {
+                                                const next = [...data.other_parties];
+                                                next[index] = { ...party, company_number: e.target.value };
+                                                setData('other_parties', next);
+                                            }} className="h-10" />
+                                        </div>
+                                        <div className="space-y-2 sm:col-span-2">
+                                            <Label className="text-sm font-medium">Notes</Label>
+                                            <Textarea value={party.notes} rows={2} onChange={(e) => {
+                                                const next = [...data.other_parties];
+                                                next[index] = { ...party, notes: e.target.value };
+                                                setData('other_parties', next);
+                                            }} className="text-sm" />
+                                        </div>
+                                        <Button type="button" variant="ghost" size="sm" className="justify-self-start" onClick={() => setData('other_parties', data.other_parties.filter((_, i) => i !== index))}>
+                                            Remove
+                                        </Button>
+                                    </div>
+                                ))}
+                                <Button type="button" variant="outline" size="sm" onClick={() => setData('other_parties', [...data.other_parties, { name: '', type: 'individual', role: 'opponent', company_number: '', notes: '' }])}>
+                                    <Plus className="h-4 w-4 mr-1" />
+                                    Add other party
+                                </Button>
+                            </div>
+
+                            <ConflictCheckPanel
+                                subjects={([
+                                    selectedClient ? {
+                                        name: selectedClient.full_name || selectedClient.name,
+                                        role: 'client',
+                                        type: selectedClient.type === 'company' ? 'company' : 'individual',
+                                        email: selectedClient.email ?? '',
+                                        phone: selectedClient.phone ?? '',
+                                        company_number: selectedClient.company_number ?? '',
+                                        postcode: selectedClient.address?.postcode ?? '',
+                                        date_of_birth: selectedClient.dob ?? '',
+                                        contact_id: selectedClient.id,
+                                    } : { name: '', role: 'client' },
+                                    ...data.other_parties.filter((party) => party.name.trim() !== '').map((party) => ({
+                                        name: party.name,
+                                        role: party.role,
+                                        type: party.type,
+                                        company_number: party.company_number,
+                                    })),
+                                ] as ConflictSubjectInput[])}
+                                contactId={selectedClient?.id}
+                                canClear={canClearConflicts}
+                                onResolved={(check) => setData('conflict_check_id', check?.id ?? '')}
+                            />
+                            {errors.conflict_check_id && <p className="text-xs text-destructive">{errors.conflict_check_id}</p>}
+
                             <div className="flex gap-3 justify-end pt-4">
                                 <Button type="button" variant="outline" asChild>
                                     <Link href="/matters">Cancel</Link>
                                 </Button>
-                                <Button type="submit" disabled={processing}>
+                                <Button type="submit" disabled={processing || !data.conflict_check_id}>
                                     {processing ? 'Creating…' : 'Create matter'}
                                 </Button>
                             </div>
@@ -737,6 +859,35 @@ export default function CreateMatter({ users, contacts, prefill_contact_id, view
                                 />
                             </div>
 
+                        {contactConflict && (
+                            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950 space-y-2">
+                                <p className="font-medium">{contactConflict.result_label}</p>
+                                {contactConflict.matches?.map((match) => (
+                                    <p key={match.label}>{match.label}: {match.reasons.join('. ')}</p>
+                                ))}
+                                {canClearConflicts && contactConflict.result === 'conflict_found' && (
+                                    <div className="space-y-2">
+                                        <Textarea value={contactConflictReason} onChange={(e) => setContactConflictReason(e.target.value)} rows={2} placeholder="Written reason" className="bg-background text-sm" />
+                                        <Button type="button" size="sm" disabled={contactSaving || contactConflictReason.trim().length < 10} onClick={async () => {
+                                            const token = (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement | null)?.content;
+                                            const res = await fetch(`/conflict-checks/${contactConflict.id}/review`, {
+                                                method: 'POST',
+                                                headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(token ? { 'X-CSRF-TOKEN': token } : {}) },
+                                                body: JSON.stringify({ decision: 'reviewed_and_cleared', reason: contactConflictReason.trim() }),
+                                            });
+                                            if (res.ok) {
+                                                await saveNewContact(contactConflict.id);
+                                            }
+                                        }}>
+                                            Reviewed and cleared — save contact
+                                        </Button>
+                                    </div>
+                                )}
+                                {contactConflict.result === 'conflict_found' && !canClearConflicts && (
+                                    <p>A partner must review this before the client can be added.</p>
+                                )}
+                            </div>
+                        )}
                         {contactModalError && <p className="text-sm text-destructive">{contactModalError}</p>}
                     </div>
 
@@ -744,7 +895,7 @@ export default function CreateMatter({ users, contacts, prefill_contact_id, view
                         <Button type="button" variant="outline" onClick={() => setContactModalOpen(false)} disabled={contactSaving}>
                             Cancel
                         </Button>
-                        <Button type="button" onClick={saveNewContact} disabled={contactSaving || (newContact.type === 'company' ? !newContact.name.trim() : !newContact.first_name.trim() || !newContact.last_name.trim())}>
+                        <Button type="button" onClick={() => saveNewContact()} disabled={contactSaving || (newContact.type === 'company' ? !newContact.name.trim() : !newContact.first_name.trim() || !newContact.last_name.trim())}>
                             {contactSaving ? 'Saving…' : 'Save contact'}
                         </Button>
                     </DialogFooter>

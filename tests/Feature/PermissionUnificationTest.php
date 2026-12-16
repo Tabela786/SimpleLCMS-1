@@ -70,6 +70,7 @@ class PermissionUnificationTest extends TestCase
             'fee_arrangement' => 'hourly_rate',
             'responsible_user_id' => $lawyer->id,
             'contact_ids' => [$contact->id],
+            'conflict_check_id' => $this->clearedConflictCheckId($lawyer, $contact),
         ])->assertRedirect();
 
         $matter = Matter::where('name', 'Lawyer matter')->firstOrFail();
