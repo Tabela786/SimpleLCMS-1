@@ -10,6 +10,7 @@ use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\Auth\TwoFactorController;
 use App\Http\Controllers\CalendarController;
+use App\Http\Controllers\ClientAccountReconciliationController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\ContactNoteController;
 use App\Http\Controllers\DashboardController;
@@ -243,6 +244,28 @@ Route::middleware(['auth', 'verified', 'set.tenant', 'requires.two.factor', 'red
     Route::post('/ledger/reversals/{transaction}', [LedgerController::class, 'reverse'])->name('ledger.reversals.store');
     Route::get('/ledger/reconciliations', [LedgerController::class, 'reconciliations'])->name('ledger.reconciliations.index');
     Route::post('/ledger/reconciliations', [LedgerController::class, 'reconcile'])->name('ledger.reconciliations.store');
+    Route::get('/ledger/reconciliations/sample-csv', [ClientAccountReconciliationController::class, 'sampleCsv'])->name('ledger.reconciliations.sample');
+    Route::post('/ledger/reconciliations/prepare', [ClientAccountReconciliationController::class, 'prepare'])->name('ledger.reconciliations.prepare');
+    Route::get('/ledger/reconciliations/{reconciliation}', [ClientAccountReconciliationController::class, 'show'])->whereUuid('reconciliation')->name('ledger.reconciliations.show');
+    Route::put('/ledger/reconciliations/{reconciliation}', [ClientAccountReconciliationController::class, 'update'])->whereUuid('reconciliation')->name('ledger.reconciliations.update');
+    Route::post('/ledger/reconciliations/{reconciliation}/refresh', [ClientAccountReconciliationController::class, 'refresh'])->whereUuid('reconciliation')->name('ledger.reconciliations.refresh');
+    Route::post('/ledger/reconciliations/{reconciliation}/tick-all', [ClientAccountReconciliationController::class, 'tickAll'])->whereUuid('reconciliation')->name('ledger.reconciliations.tick-all');
+    Route::post('/ledger/reconciliations/{reconciliation}/items/{item}/tick', [ClientAccountReconciliationController::class, 'tick'])->whereUuid(['reconciliation', 'item'])->name('ledger.reconciliations.items.tick');
+    Route::put('/ledger/reconciliations/{reconciliation}/items/{item}/explanation', [ClientAccountReconciliationController::class, 'explainItem'])->whereUuid(['reconciliation', 'item'])->name('ledger.reconciliations.items.explain');
+    Route::post('/ledger/reconciliations/{reconciliation}/statement', [ClientAccountReconciliationController::class, 'upload'])->whereUuid('reconciliation')->name('ledger.reconciliations.statement.store');
+    Route::put('/ledger/reconciliations/{reconciliation}/mapping', [ClientAccountReconciliationController::class, 'applyMapping'])->whereUuid('reconciliation')->name('ledger.reconciliations.mapping');
+    Route::delete('/ledger/reconciliations/{reconciliation}/statement', [ClientAccountReconciliationController::class, 'removeStatement'])->whereUuid('reconciliation')->name('ledger.reconciliations.statement.destroy');
+    Route::get('/ledger/reconciliations/{reconciliation}/statement', [ClientAccountReconciliationController::class, 'downloadStatement'])->whereUuid('reconciliation')->name('ledger.reconciliations.statement.download');
+    Route::post('/ledger/reconciliations/{reconciliation}/suggest', [ClientAccountReconciliationController::class, 'suggest'])->whereUuid('reconciliation')->name('ledger.reconciliations.suggest');
+    Route::post('/ledger/reconciliations/{reconciliation}/matches', [ClientAccountReconciliationController::class, 'match'])->whereUuid('reconciliation')->name('ledger.reconciliations.matches.store');
+    Route::delete('/ledger/reconciliations/{reconciliation}/matches/{match}', [ClientAccountReconciliationController::class, 'unmatch'])->whereUuid('reconciliation')->name('ledger.reconciliations.matches.destroy');
+    Route::post('/ledger/reconciliations/{reconciliation}/lines/{line}/confirm', [ClientAccountReconciliationController::class, 'confirmSuggestion'])->whereUuid(['reconciliation', 'line'])->name('ledger.reconciliations.lines.confirm');
+    Route::post('/ledger/reconciliations/{reconciliation}/lines/{line}/dismiss', [ClientAccountReconciliationController::class, 'dismissSuggestion'])->whereUuid(['reconciliation', 'line'])->name('ledger.reconciliations.lines.dismiss');
+    Route::put('/ledger/reconciliations/{reconciliation}/lines/{line}/explanation', [ClientAccountReconciliationController::class, 'explainLine'])->whereUuid(['reconciliation', 'line'])->name('ledger.reconciliations.lines.explain');
+    Route::put('/ledger/reconciliations/{reconciliation}/ledgers/{flag}/explanation', [ClientAccountReconciliationController::class, 'explainLedger'])->whereUuid(['reconciliation', 'flag'])->name('ledger.reconciliations.ledgers.explain');
+    Route::put('/ledger/reconciliations/{reconciliation}/differences', [ClientAccountReconciliationController::class, 'explainDifferences'])->whereUuid('reconciliation')->name('ledger.reconciliations.differences');
+    Route::post('/ledger/reconciliations/{reconciliation}/sign-off', [ClientAccountReconciliationController::class, 'signOff'])->whereUuid('reconciliation')->name('ledger.reconciliations.sign-off');
+    Route::get('/ledger/reconciliations/{reconciliation}/pdf', [ClientAccountReconciliationController::class, 'pdf'])->whereUuid('reconciliation')->name('ledger.reconciliations.pdf');
 
     // Profile — every signed-in user can manage their own picture.
     Route::get('/profile', [ProfileController::class, 'show'])->name('profile.show');

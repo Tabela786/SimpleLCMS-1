@@ -64,6 +64,47 @@ class LedgerService
         return bcsub((string) (clone $q)->where('entry_type', 'debit')->sum('amount'), (string) (clone $q)->where('entry_type', 'credit')->sum('amount'), 2);
     }
 
+    /**
+     * Per-matter client balances as at a value date. A negative balance is
+     * an overdrawn client ledger. Zero balances are left out.
+     *
+     * @return list<array{matter_id: string, matter_number: string, matter_name: string, balance: string}>
+     */
+    public function clientLedgerLines(?string $asAtDate = null): array
+    {
+        $matterIds = LedgerPosting::where('firm_id', $this->firmId)
+            ->where('account_type', 'matter_client')
+            ->when($asAtDate !== null, fn ($q) => $q->where('value_date', '<=', $asAtDate))
+            ->distinct()
+            ->pluck('matter_id');
+
+        $matters = Matter::where('firm_id', $this->firmId)
+            ->whereIn('id', $matterIds)
+            ->get(['id', 'name', 'matter_number'])
+            ->keyBy('id');
+
+        $lines = [];
+        foreach ($matterIds as $matterId) {
+            $balance = $asAtDate === null
+                ? $this->clientBalance($matterId)
+                : $this->clientBalanceAsAt($matterId, $asAtDate);
+            if (bccomp($balance, '0', 2) === 0) {
+                continue;
+            }
+            $matter = $matters->get($matterId);
+            $lines[] = [
+                'matter_id' => (string) $matterId,
+                'matter_number' => (string) ($matter->matter_number ?? ''),
+                'matter_name' => (string) ($matter->name ?? ''),
+                'balance' => $balance,
+            ];
+        }
+
+        usort($lines, fn ($a, $b) => strcmp($a['matter_name'], $b['matter_name']));
+
+        return $lines;
+    }
+
     /** Sum of every matter client balance as a decimal string. */
     public function aggregateClientLedgerBalance(?string $asAtDate = null): string
     {
