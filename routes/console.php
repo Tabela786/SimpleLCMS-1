@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\BackupSettings;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -34,3 +35,12 @@ Schedule::command('queue:work --stop-when-empty --tries=3 --max-time=50')
 // server still counts. This hourly job auto-checks out anything older than
 // 12h. See app/Console/Commands/AutoCheckoutStaleSessions.php.
 Schedule::command('app:auto-checkout-stale-sessions')->hourly();
+
+// Nightly encrypted backup. Nothing is copied off the server yet, and the
+// settings file (.env) is not included. The server needs `php artisan
+// schedule:run` every minute for this to fire. A missing backup key makes
+// the run fail and email the super admin, rather than writing an unencrypted file.
+Schedule::command('app:backup --cleanup --scheduled')
+    ->dailyAt(BackupSettings::scheduleTime())
+    ->timezone(BackupSettings::timezone())
+    ->withoutOverlapping();

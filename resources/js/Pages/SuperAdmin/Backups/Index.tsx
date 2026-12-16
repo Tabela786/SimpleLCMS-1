@@ -15,6 +15,7 @@ import { useState } from 'react';
 interface Backup {
     filename: string;
     verified: boolean;
+    encrypted: boolean;
     has_database: boolean;
     has_files: boolean;
     size: number;
@@ -23,9 +24,23 @@ interface Backup {
     size_formatted: string;
 }
 
+interface LastAutomatic {
+    ran_at: string;
+    ran_at_display: string;
+    succeeded: boolean;
+    encrypted: boolean | null;
+    message: string | null;
+    filename: string | null;
+}
+
 interface Props {
     backups: Backup[];
     uploadLimit: number;
+    scheduleLabel: string;
+    retentionDays: number;
+    offServerCopy: string;
+    lastAutomatic: LastAutomatic | null;
+    encryptionKeySet: boolean;
 }
 
 
@@ -59,7 +74,9 @@ const Choice = ({ id, checked, onChange, disabled, label, hint }: {
     </label>
 );
 
-export default function BackupsIndex({ backups, uploadLimit }: Props) {
+export default function BackupsIndex({
+    backups, uploadLimit, scheduleLabel, retentionDays, offServerCopy, lastAutomatic, encryptionKeySet,
+}: Props) {
     const [creating, setCreating] = useState(false);
     const [restoreProcessing, setRestoreProcessing] = useState(false);
 
@@ -226,6 +243,40 @@ export default function BackupsIndex({ backups, uploadLimit }: Props) {
                     </p>
                 </div>
 
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Automatic backups</CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-2 text-sm">
+                        <p><span className="font-semibold">Automatic backups:</span> {scheduleLabel}</p>
+                        <p>
+                            <span className="font-semibold">Last automatic backup:</span>{' '}
+                            {lastAutomatic ? (
+                                <>
+                                    {lastAutomatic.ran_at_display}{' '}
+                                    {lastAutomatic.succeeded ? 'Succeeded' : 'Failed'}
+                                    {lastAutomatic.succeeded && lastAutomatic.encrypted ? ' — Encrypted' : ''}
+                                    {!lastAutomatic.succeeded && lastAutomatic.message
+                                        ? ` — ${lastAutomatic.message}`
+                                        : ''}
+                                </>
+                            ) : (
+                                'None yet'
+                            )}
+                        </p>
+                        <p><span className="font-semibold">Keep backups for:</span> {retentionDays} days</p>
+                        <p>{offServerCopy}</p>
+                        <p className="text-xs text-muted-foreground">
+                            Firm logos and user photos are included. The settings file (.env) is not. A copy kept off this server is not set up yet.
+                        </p>
+                        {!encryptionKeySet && (
+                            <div className="rounded-md bg-destructive/10 border border-destructive/20 p-3 text-destructive">
+                                The backup encryption key is not set on the server. A new backup will not be created until it is.
+                            </div>
+                        )}
+                    </CardContent>
+                </Card>
+
                 <div className="grid gap-6 md:grid-cols-2">
                     {/* Create Backup Card */}
                     <Card>
@@ -249,7 +300,7 @@ export default function BackupsIndex({ backups, uploadLimit }: Props) {
                                         checked={includeFiles}
                                         onChange={setIncludeFiles}
                                         label="Documents"
-                                        hint="Uploaded client files on disk"
+                                        hint="Uploaded client files. Logos and photos are always included."
                                     />
                                 </div>
 
@@ -259,7 +310,7 @@ export default function BackupsIndex({ backups, uploadLimit }: Props) {
                                         <div>
                                             <p className="text-sm font-medium text-warning">Important</p>
                                             <p className="text-sm text-warning/80">
-                                                Backup process may take several minutes. Do not interrupt.
+                                                Backup process may take several minutes. Do not interrupt. The file is encrypted before it is stored.
                                             </p>
                                         </div>
                                     </div>
@@ -326,7 +377,7 @@ export default function BackupsIndex({ backups, uploadLimit }: Props) {
                                         label="Documents"
                                         hint={chosen && !chosen.has_files
                                             ? 'Not included in this backup'
-                                            : 'Replaces the current document store'}
+                                            : 'Replaces documents, and logos or photos when the backup contains them'}
                                     />
                                 </div>
 
@@ -511,6 +562,15 @@ export default function BackupsIndex({ backups, uploadLimit }: Props) {
                                                         ) : (
                                                             <Badge variant="outline" className="border-warning/40 text-warning">
                                                                 Uploaded · unverified
+                                                            </Badge>
+                                                        )}
+                                                        {backup.encrypted ? (
+                                                            <Badge variant="outline" className="border-success/40 text-success">
+                                                                Encrypted
+                                                            </Badge>
+                                                        ) : (
+                                                            <Badge variant="outline" className="border-warning/40 text-warning">
+                                                                Not encrypted
                                                             </Badge>
                                                         )}
                                                     </div>

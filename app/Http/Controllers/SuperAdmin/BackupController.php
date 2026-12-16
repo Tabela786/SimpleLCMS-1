@@ -4,6 +4,10 @@ namespace App\Http\Controllers\SuperAdmin;
 
 use App\Http\Controllers\Controller;
 use App\Support\BackupArchive;
+use App\Support\BackupCipher;
+use App\Support\BackupCipherException;
+use App\Support\BackupSettings;
+use App\Support\BackupStatus;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
@@ -23,6 +27,11 @@ class BackupController extends Controller
         return Inertia::render('SuperAdmin/Backups/Index', [
             'backups' => $backups,
             'uploadLimit' => $this->uploadLimit(),
+            'scheduleLabel' => BackupSettings::label(),
+            'retentionDays' => BackupSettings::retentionDays(),
+            'offServerCopy' => 'Off-server copy: not set up yet (planned with UK hosting)',
+            'lastAutomatic' => BackupStatus::lastAutomatic(),
+            'encryptionKeySet' => BackupCipher::hasKey(),
         ]);
     }
 
@@ -54,9 +63,10 @@ class BackupController extends Controller
 
         try {
             $exitCode = Artisan::call('app:backup', $options);
+            $output = trim(Artisan::output());
 
             if ($exitCode !== 0) {
-                return back()->with('error', 'Backup failed to create.');
+                return back()->with('error', $this->lastOutputLine($output) ?: 'Backup failed to create.');
             }
 
             activity()->causedBy($request->user())
@@ -116,7 +126,19 @@ class BackupController extends Controller
             return back()->with('error', 'That backup no longer exists.');
         }
 
-        if (! BackupArchive::verify($backupPath)) {
+        if (BackupCipher::isEncrypted($backupPath)) {
+            try {
+                BackupCipher::assertKey();
+            } catch (BackupCipherException $e) {
+                return back()->with('error', $e->getMessage());
+            }
+
+            $intact = BackupArchive::ciphertextMacMatches($backupPath);
+        } else {
+            $intact = BackupArchive::verify($backupPath);
+        }
+
+        if (! $intact) {
             activity()->causedBy($request->user())
                 ->withProperties(['filename' => basename($backupPath)])
                 ->log('backup_restore_rejected_unverified');
@@ -126,7 +148,7 @@ class BackupController extends Controller
 
         $contents = BackupArchive::contents($backupPath);
         $database = $request->boolean('restore_database', true) && $contents['database'];
-        $files = $request->boolean('restore_files', true) && $contents['files'];
+        $files = $request->boolean('restore_files', true) && $this->hasFilePayload($contents);
 
         if (! $database && ! $files) {
             return back()->with('error', 'Choose at least one thing to restore that this backup actually contains.');
@@ -167,15 +189,7 @@ class BackupController extends Controller
                 'output' => $output,
             ]);
 
-            $reason = collect(preg_split('/\R/', $output) ?: [])
-                ->map(fn (string $line) => trim($line))
-                ->filter()
-                ->last();
-
-            return back()->with(
-                'error',
-                'Restore failed: '.mb_strimwidth($reason ?: 'the restore command exited with an error. See the application log.', 0, 500, '…')
-            );
+            return back()->with('error', 'Restore failed: '.$this->failureReason($output));
         }
 
         activity()->causedBy($request->user())->log('backup_restore_completed');
@@ -338,10 +352,34 @@ class BackupController extends Controller
      */
     private function restoreUploadedArchive(Request $request, string $temporaryPath, string $originalName)
     {
+        $decrypted = null;
+        $inspectPath = $temporaryPath;
+
+        // A downloaded backup is still encrypted. Decrypt a private copy so
+        // the existing structure check can read the archive, then delete it.
+        if (BackupCipher::isEncrypted($temporaryPath)) {
+            try {
+                BackupCipher::assertKey();
+                $decrypted = $this->backupDirectory().'/inspect-'.bin2hex(random_bytes(8)).'.tmp';
+                BackupCipher::decrypt($temporaryPath, $decrypted);
+                $inspectPath = $decrypted;
+            } catch (BackupCipherException $e) {
+                @unlink($temporaryPath);
+                if ($decrypted !== null) {
+                    @unlink($decrypted);
+                }
+
+                return back()->with('error', $e->getMessage());
+            }
+        }
+
         try {
-            $contents = BackupArchive::inspect($temporaryPath);
+            $contents = BackupArchive::inspect($inspectPath);
         } catch (\RuntimeException $e) {
             @unlink($temporaryPath);
+            if ($decrypted !== null) {
+                @unlink($decrypted);
+            }
 
             activity()->causedBy($request->user())
                 ->withProperties([
@@ -351,10 +389,14 @@ class BackupController extends Controller
                 ->log('backup_upload_rejected');
 
             return back()->with('error', 'That file is not a valid backup: '.$e->getMessage());
+        } finally {
+            if ($decrypted !== null && is_file($decrypted)) {
+                @unlink($decrypted);
+            }
         }
 
         $database = $request->boolean('restore_database', true) && $contents['database'];
-        $files = $request->boolean('restore_files', true) && $contents['files'];
+        $files = $request->boolean('restore_files', true) && $this->hasFilePayload($contents);
 
         if (! $database && ! $files) {
             @unlink($temporaryPath);
@@ -382,7 +424,15 @@ class BackupController extends Controller
         }
 
         @chmod($backupPath, 0600);
-        BackupArchive::writeMeta($backupPath, $contents['database'], $contents['files'], $contents['created_at']);
+        BackupArchive::writeMeta(
+            $backupPath,
+            $contents['database'],
+            $contents['files'],
+            $contents['created_at'],
+            BackupCipher::isEncrypted($backupPath),
+            (bool) ($contents['logos'] ?? false),
+            (bool) ($contents['avatars'] ?? false),
+        );
 
         activity()->causedBy($request->user())
             ->withProperties([
@@ -486,9 +536,7 @@ class BackupController extends Controller
         }
 
         if (is_file($backupPath)) {
-            unlink($backupPath);
-            @unlink(BackupArchive::signaturePathFor($backupPath));
-            @unlink(BackupArchive::metaPathFor($backupPath));
+            BackupArchive::deleteArchive($backupPath);
 
             activity()->causedBy($request->user())
                 ->withProperties(['filename' => basename($backupPath)])
@@ -520,11 +568,16 @@ class BackupController extends Controller
             $filename = basename($file);
             $contents = BackupArchive::contents($file);
 
+            $encrypted = BackupCipher::isEncrypted($file);
+
             $backups[] = [
                 'filename' => $filename,
-                'verified' => BackupArchive::verify($file),
+                'verified' => $encrypted
+                    ? BackupArchive::ciphertextMacMatches($file)
+                    : BackupArchive::verify($file),
+                'encrypted' => $encrypted,
                 'has_database' => $contents['database'],
-                'has_files' => $contents['files'],
+                'has_files' => $this->hasFilePayload($contents),
                 'size' => filesize($file),
                 'created_at' => filemtime($file),
                 'created_at_formatted' => date('Y-m-d H:i:s', filemtime($file)),
@@ -536,6 +589,38 @@ class BackupController extends Controller
         usort($backups, fn ($a, $b) => $b['created_at'] <=> $a['created_at']);
 
         return $backups;
+    }
+
+    /**
+     * @param  array<string, mixed>  $contents
+     */
+    private function hasFilePayload(array $contents): bool
+    {
+        return (bool) ($contents['files'] ?? false)
+            || (bool) ($contents['logos'] ?? false)
+            || (bool) ($contents['avatars'] ?? false);
+    }
+
+    private function lastOutputLine(string $output): string
+    {
+        $line = collect(preg_split('/\R/', $output) ?: [])
+            ->map(fn (string $row) => trim($row))
+            ->filter()
+            ->last();
+
+        return is_string($line) ? $line : '';
+    }
+
+    private function failureReason(string $output): string
+    {
+        $reason = $this->lastOutputLine($output);
+
+        return mb_strimwidth(
+            $reason !== '' ? $reason : 'the restore command exited with an error. See the application log.',
+            0,
+            500,
+            '…'
+        );
     }
 
     private function formatBytes(int $size, int $precision = 2): string

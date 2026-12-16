@@ -3,8 +3,10 @@
 namespace App\Console\Commands;
 
 use App\Support\BackupArchive;
+use App\Support\BackupCipher;
+use App\Support\BackupCipherException;
+use App\Support\BackupSettings;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Storage;
 use Symfony\Component\Process\Process;
 
 class RestoreCommand extends Command
@@ -34,10 +36,41 @@ class RestoreCommand extends Command
             return Command::FAILURE;
         }
 
+        // Encrypted backups are decrypted first. The signature check below
+        // then runs on the plaintext, which is how archives have always been
+        // signed. Older unencrypted .tar.gz files skip decryption.
+        $restoreFile = $backupFile;
+        $plaintext = null;
+
+        if (BackupCipher::isEncrypted($backupFile)) {
+            $directory = BackupArchive::directory();
+
+            if (! is_dir($directory) && ! mkdir($directory, 0700, true) && ! is_dir($directory)) {
+                $this->error('The backup folder could not be created.');
+
+                return Command::FAILURE;
+            }
+
+            try {
+                $plaintext = $directory.'/restore-'.bin2hex(random_bytes(8)).'.tmp';
+                BackupCipher::decrypt($backupFile, $plaintext);
+            } catch (BackupCipherException $e) {
+                $this->discardFile($plaintext);
+                $this->error($e->getMessage());
+
+                return Command::FAILURE;
+            }
+
+            $restoreFile = $plaintext;
+        }
+
         // Restore replays SQL with full database privileges and overwrites the
         // document store. Only archives this installation produced -- and that
-        // have not been altered since -- may be used.
-        if (! $this->option('skip-verify') && ! BackupArchive::verify($backupFile)) {
+        // have not been altered since -- may be used. The signature belongs
+        // to the stored file; for an encrypted backup that is the plaintext
+        // just decrypted.
+        if (! $this->option('skip-verify') && ! BackupArchive::verify($restoreFile, $backupFile)) {
+            $this->discardFile($plaintext);
             $this->error('Backup signature missing or invalid. Refusing to restore an unverified archive.');
 
             return Command::FAILURE;
@@ -46,6 +79,7 @@ class RestoreCommand extends Command
         if (! $this->option('force')) {
             $this->warn('This will completely overwrite the current database and storage files!');
             if (! $this->confirm('Are you sure you want to continue?')) {
+                $this->discardFile($plaintext);
                 $this->info('Restore cancelled.');
 
                 return Command::SUCCESS;
@@ -66,7 +100,7 @@ class RestoreCommand extends Command
 
             // Extract archive
             $this->info('Extracting backup...');
-            $this->extractArchive($backupFile, $tempDir);
+            $this->extractArchive($restoreFile, $tempDir);
 
             // Find backup contents
             $extractedItems = array_filter(glob("{$tempDir}/*"), 'is_dir');
@@ -110,12 +144,19 @@ class RestoreCommand extends Command
             if ($wantFiles && $hasFiles) {
                 $this->info('Restoring storage files...');
                 $this->restoreStorage($storageDir);
-            } else {
+            } elseif (! $wantFiles) {
                 $this->line('Leaving the document store untouched.');
+            } else {
+                $this->line('This backup has no document store.');
+            }
+
+            if ($wantFiles) {
+                $this->restoreBranding($backupContents);
             }
 
             // Cleanup
             $this->cleanupTempDir($tempDir);
+            $this->discardFile($plaintext);
 
             $this->info('Restore completed successfully!');
 
@@ -125,6 +166,7 @@ class RestoreCommand extends Command
                 $this->cleanupTempDir($tempDir);
             }
 
+            $this->discardFile($plaintext);
             $this->error('Restore failed: '.$e->getMessage());
 
             return Command::FAILURE;
@@ -295,7 +337,7 @@ class RestoreCommand extends Command
 
     private function restoreStorage(string $storageBackupDir): void
     {
-        $targetPath = storage_path('app/private/documents');
+        $targetPath = BackupSettings::documentsPath();
 
         // Clear existing storage
         if (is_dir($targetPath)) {
@@ -311,6 +353,43 @@ class RestoreCommand extends Command
         if (is_dir($storageBackupDir)) {
             $copyProcess = new Process(['cp', '-r', "{$storageBackupDir}/.", $targetPath], null, null, null, 0);
             $copyProcess->mustRun();
+        }
+    }
+
+    /**
+     * Logos and photos are restored only when this backup actually contains
+     * them. An older backup without those folders leaves the current files.
+     */
+    private function restoreBranding(string $backupContents): void
+    {
+        $this->restoreTree("{$backupContents}/firm-logos", BackupSettings::logosPath());
+        $this->restoreTree("{$backupContents}/avatars", BackupSettings::avatarsPath());
+    }
+
+    private function restoreTree(string $source, string $target): void
+    {
+        if (! is_dir($source)) {
+            return;
+        }
+
+        if (! is_dir($target) && ! mkdir($target, 0755, true) && ! is_dir($target)) {
+            throw new \RuntimeException('Could not prepare a folder for restore.');
+        }
+
+        $clearProcess = new Process(['find', $target, '-mindepth', '1', '-delete'], null, null, null, 0);
+        $clearProcess->mustRun();
+
+        $copyProcess = new Process(['cp', '-r', "{$source}/.", $target], null, null, null, 0);
+        $copyProcess->mustRun();
+
+        // The marker only tells us the folder was part of the backup.
+        @unlink($target.'/.included');
+    }
+
+    private function discardFile(?string $path): void
+    {
+        if ($path !== null && is_file($path)) {
+            @unlink($path);
         }
     }
 
