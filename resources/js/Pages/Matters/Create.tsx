@@ -644,7 +644,7 @@ export default function CreateMatter({ users, contacts, prefill_contact_id, view
                                         />
                                     </div>
                                     <div className="space-y-2">
-                                        <Label className="text-sm font-medium">Last Name *</Label>
+                                        <Label className="text-sm font-medium">Last Name{newContact.type === 'individual' ? ' *' : ''}</Label>
                                         <Input
                                             value={newContact.last_name}
                                             onChange={(e) => setNewContact((p) => ({ ...p, last_name: e.target.value }))}
@@ -744,7 +744,7 @@ export default function CreateMatter({ users, contacts, prefill_contact_id, view
                         <Button type="button" variant="outline" onClick={() => setContactModalOpen(false)} disabled={contactSaving}>
                             Cancel
                         </Button>
-                        <Button type="button" onClick={saveNewContact} disabled={contactSaving || (newContact.type === 'company' ? !newContact.name.trim() : !newContact.first_name.trim() || !newContact.last_name.trim())}>
+                        <Button type="button" onClick={saveNewContact} disabled={contactSaving || (newContact.type === 'company' ? !newContact.name.trim() : !newContact.first_name.trim() || (newContact.type === 'individual' && !newContact.last_name.trim()))}>
                             {contactSaving ? 'Saving…' : 'Save contact'}
                         </Button>
                     </DialogFooter>

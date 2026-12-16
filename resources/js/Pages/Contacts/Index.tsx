@@ -59,6 +59,7 @@ export default function ContactsIndex({ contacts, filters, tablePreferences }: P
     const { auth } = usePage<PageProps>().props;
     // Backend ContactPolicy::create mirrors this exactly (create_contacts).
     const canCreateContact = hasPermission(auth.user?.permissions, 'create_contacts');
+    const isFirmAdmin = auth.user?.roles?.includes('firm_admin') || auth.user?.roles?.includes('super_admin') || false;
     const [search, setSearch] = useState(filters.search ?? '');
     const [type, setType] = useState(filters.type ?? '_all');
     const debounced = useDebounce(search, 300);
@@ -244,11 +245,18 @@ export default function ContactsIndex({ contacts, filters, tablePreferences }: P
             <div className="flex flex-col gap-3 mb-6">
                 <div className="flex items-center justify-between">
                     <h1 className="text-2xl font-extrabold tracking-tight">Contacts</h1>
-                    {canCreateContact && (
-                    <Button asChild className="gap-2">
-                        <Link href="/contacts/create"><Plus className="h-4 w-4" />New Contact</Link>
-                    </Button>
-                    )}
+                    <div className="flex items-center gap-2">
+                        {isFirmAdmin && (
+                        <Button asChild variant="outline">
+                            <Link href="/contacts/missing-surnames">Missing surnames</Link>
+                        </Button>
+                        )}
+                        {canCreateContact && (
+                        <Button asChild className="gap-2">
+                            <Link href="/contacts/create"><Plus className="h-4 w-4" />New Contact</Link>
+                        </Button>
+                        )}
+                    </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     <div className="relative flex-1 min-w-[200px]">

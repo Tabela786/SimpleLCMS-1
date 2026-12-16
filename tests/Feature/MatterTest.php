@@ -224,19 +224,22 @@ class MatterTest extends TestCase
         $this->assertDatabaseHas('calendar_events', ['id' => $foreign->id]);
     }
 
-    public function test_deadline_defaults_to_16_00_without_time(): void
+    public function test_updating_the_matter_deadline_does_not_change_tasks(): void
     {
         [$firm, $admin] = $this->createFirmAndAdmin();
         $matter = Matter::factory()->forFirm($firm, $admin)->create();
-        Task::factory()->forFirm($firm, $admin)->create([
-            'matter_id' => $matter->id, 'status' => 'todo', 'due_date' => null,
+        $task = Task::factory()->forFirm($firm, $admin)->create([
+            'matter_id' => $matter->id, 'status' => 'todo', 'due_date' => null, 'title' => 'Existing task',
         ]);
 
         $this->actingAsUser($admin)->put("/matters/{$matter->id}/deadline", [
             'deadline' => '2026-10-01',
         ])->assertRedirect()->assertSessionHasNoErrors();
 
-        $this->assertSame('2026-10-01 16:00:00', Task::where('matter_id', $matter->id)->value('due_date')->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-10-01', $matter->fresh()->deadline->toDateString());
+        $this->assertNull($task->fresh()->due_date);
+        $this->assertSame('Existing task', $task->fresh()->title);
+        $this->assertSame(1, Task::where('matter_id', $matter->id)->count());
     }
 
     public function test_reformat_command_rewrites_old_numbers_keeping_serial(): void

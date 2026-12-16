@@ -8,8 +8,10 @@ use App\Models\Document;
 use App\Models\Invoice;
 use App\Models\Matter;
 use App\Models\TablePreference;
+use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
@@ -87,7 +89,7 @@ class ContactController extends Controller
             'prefix' => ['nullable', 'string', 'max:20'],
             'first_name' => ['nullable', 'string', 'max:255'],
             'middle_name' => ['nullable', 'string', 'max:255'],
-            'last_name' => ['nullable', 'string', 'max:255'],
+            'last_name' => $this->lastNameRules($request),
             'name' => ['required', 'string', 'max:255'],
             'email' => ['nullable', 'email', 'max:255'],
             'email_secondary' => ['nullable', 'email', 'max:255'],
@@ -101,6 +103,8 @@ class ContactController extends Controller
             'contact_person_name' => ['nullable', 'string', 'max:255'],
             'contact_person_email' => ['nullable', 'email', 'max:255'],
             'contact_person_phone' => ['nullable', 'string', 'max:50'],
+        ], [
+            'last_name.required' => 'Please enter the last name.',
         ]);
 
         $duplicate = Contact::where('firm_id', $request->user()->firm_id)
@@ -191,7 +195,7 @@ class ContactController extends Controller
             'prefix' => ['nullable', 'string', 'max:20'],
             'first_name' => ['nullable', 'string', 'max:255'],
             'middle_name' => ['nullable', 'string', 'max:255'],
-            'last_name' => ['nullable', 'string', 'max:255'],
+            'last_name' => $this->lastNameRules($request, $contact),
             'name' => ['sometimes', 'string', 'max:255'],
             'email' => ['nullable', 'email'],
             'email_secondary' => ['nullable', 'email'],
@@ -206,6 +210,8 @@ class ContactController extends Controller
             'contact_person_name' => ['nullable', 'string', 'max:255'],
             'contact_person_email' => ['nullable', 'email', 'max:255'],
             'contact_person_phone' => ['nullable', 'string', 'max:50'],
+        ], [
+            'last_name.required' => 'Please enter the last name.',
         ]));
 
         activity()->causedBy($request->user())->performedOn($contact)->log('updated');
@@ -224,5 +230,54 @@ class ContactController extends Controller
         activity()->causedBy($request->user())->performedOn($contact)->log('deleted');
 
         return redirect()->route('contacts.index')->with('success', 'Contact deleted.');
+    }
+
+    /**
+     * Individuals already on file with no surname. Firm admins only, and
+     * only their own firm. Nothing is changed; staff open the contact to
+     * fill the name in.
+     */
+    public function missingSurnames(Request $request): Response
+    {
+        $user = $request->user();
+        abort_unless($user->is_active && $user->isFirmAdmin(), 403);
+
+        $contacts = Contact::where('firm_id', $user->firm_id)
+            ->where('type', 'individual')
+            ->where(function ($q) {
+                $q->whereNull('last_name')
+                    ->orWhereRaw("TRIM(COALESCE(last_name, '')) = ''");
+            })
+            ->orderBy('name')
+            ->orderBy('created_at')
+            ->get(['id', 'firm_id', 'type', 'name', 'prefix', 'first_name', 'middle_name', 'last_name', 'email', 'phone', 'created_at'])
+            ->each->append('full_name');
+
+        return Inertia::render('Contacts/MissingSurnames', [
+            'contacts' => $contacts,
+        ]);
+    }
+
+    /**
+     * Individuals must have a surname. Companies and other parties do not.
+     * Blank and whitespace-only values count as missing.
+     *
+     * @return array<int, mixed>
+     */
+    private function lastNameRules(Request $request, ?Contact $contact = null): array
+    {
+        $type = $request->input('type', $contact?->type);
+
+        return [
+            Rule::requiredIf(fn () => $type === 'individual'),
+            'nullable',
+            'string',
+            'max:255',
+            function (string $attribute, mixed $value, Closure $fail) use ($type): void {
+                if ($type === 'individual' && is_string($value) && trim($value) === '') {
+                    $fail('Please enter the last name.');
+                }
+            },
+        ];
     }
 }

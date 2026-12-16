@@ -189,6 +189,11 @@ class DocumentController extends Controller
         if ($document->firm_id !== $user->firm_id) {
             abort(404);
         }
+        // A removed document stays on file. Only a firm admin of this firm
+        // may open it. Everyone else is told it is not there.
+        if ($document->trashed() && ! $user->isFirmAdmin()) {
+            abort(404);
+        }
         if ($user->isFirmAdmin()) {
             return;
         }
@@ -261,20 +266,43 @@ class DocumentController extends Controller
     {
         $this->authorizeDocument($request, $document, forWrite: true);
 
-        $path = $document->s3_key;
-
         activity()->causedBy($request->user())->performedOn($document)->log('deleted');
 
+        // Hide the document. The row and the file both stay, so a firm
+        // admin can put it back. Nothing is removed from storage.
         $document->delete();
 
-        if ($path && Storage::disk('local')->exists($path)) {
-            Storage::disk('local')->delete($path);
-        }
+        $message = 'Document removed. It is kept on record and can be restored by a firm admin.';
 
         if ($request->expectsJson()) {
-            return response()->json(['message' => 'Document deleted.']);
+            return response()->json(['message' => $message]);
         }
 
-        return back()->with('success', 'Document deleted.');
+        return back()->with('success', $message);
+    }
+
+    /**
+     * Put a removed document back on the matter. Firm admins only, and
+     * only within their own firm. The file was never deleted.
+     */
+    public function restore(Request $request, Document $document): SymfonyResponse
+    {
+        $user = $request->user();
+        abort_unless($user->is_active, 403);
+        if ($document->firm_id !== $user->firm_id) {
+            abort(404);
+        }
+        abort_unless($user->isFirmAdmin(), 403);
+        abort_unless($document->trashed(), 404);
+
+        $document->restore();
+
+        activity()->causedBy($user)->performedOn($document)->log('restored');
+
+        if ($request->expectsJson()) {
+            return response()->json(['message' => 'Document restored.', 'document' => $document]);
+        }
+
+        return back()->with('success', 'Document restored.');
     }
 }
