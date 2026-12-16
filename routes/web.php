@@ -170,6 +170,9 @@ Route::middleware(['auth', 'verified', 'set.tenant', 'requires.two.factor', 'red
     Route::post('/billing/{invoice}/send-email', [InvoiceController::class, 'sendEmail'])->name('billing.send-email');
     Route::post('/billing/{invoice}/reminder', [InvoiceController::class, 'sendReminder'])->name('billing.reminder');
     Route::post('/billing/{invoice}/emails/{invoiceEmail}/retry', [InvoiceController::class, 'retryEmail'])->name('billing.emails.retry');
+    Route::get('/billing/{invoice}/emails/{invoiceEmail}/preview', [InvoiceController::class, 'previewReceipt'])->name('billing.emails.preview');
+    Route::post('/billing/{invoice}/emails/{invoiceEmail}/send', [InvoiceController::class, 'sendReceipt'])->name('billing.emails.send');
+    Route::post('/billing/{invoice}/emails/{invoiceEmail}/do-not-send', [InvoiceController::class, 'declineReceipt'])->name('billing.emails.decline');
     Route::post('/billing/{invoice}/duplicate', [InvoiceController::class, 'duplicate'])->name('billing.duplicate');
     Route::post('/billing/{invoice}/write-off', [InvoiceController::class, 'writeOff'])->name('billing.write-off');
     Route::get('/billing/{invoice}/pdf', [InvoiceController::class, 'downloadPdf'])->name('billing.pdf');

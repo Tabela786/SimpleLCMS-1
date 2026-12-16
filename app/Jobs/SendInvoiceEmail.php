@@ -39,7 +39,10 @@ class SendInvoiceEmail implements NotTenantAware, ShouldQueue
     {
         $email = InvoiceEmail::find($this->invoiceEmailId);
 
-        if (! $email || $email->status === InvoiceEmail::STATUS_SENT) {
+        // Sent mail is finished. A receipt still waiting for a person to
+        // click Send, or one they marked "do not send", must not be delivered
+        // by this job or by the scheduled queue worker.
+        if (! $email || $email->status === InvoiceEmail::STATUS_SENT || ! $email->mayDeliver()) {
             return;
         }
 
@@ -48,14 +51,20 @@ class SendInvoiceEmail implements NotTenantAware, ShouldQueue
 
         // Throw so the queue applies the backoff and retries; the final
         // attempt has already been marked failed by the service.
-        if (! $sent && $email->attempts < $this->tries) {
+        if (! $sent && $email->mayDeliver() && $email->attempts < $this->tries) {
             throw new RuntimeException('Invoice email delivery failed; retrying.');
         }
     }
 
     public function failed(?Throwable $e): void
     {
-        InvoiceEmail::whereKey($this->invoiceEmailId)->update([
+        $email = InvoiceEmail::find($this->invoiceEmailId);
+
+        if (! $email || ! $email->mayDeliver()) {
+            return;
+        }
+
+        $email->update([
             'status' => InvoiceEmail::STATUS_FAILED,
             'last_error' => Str::limit($e?->getMessage() ?? 'Delivery failed.', 1000),
         ]);

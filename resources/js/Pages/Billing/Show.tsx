@@ -89,10 +89,20 @@ const EMAIL_TYPE_LABELS: Record<string, string> = {
     payment_receipt: 'Payment receipt',
 };
 
-const EMAIL_STATUS_VARIANT: Record<string, 'success' | 'warning' | 'destructive'> = {
+const EMAIL_STATUS_VARIANT: Record<string, 'success' | 'warning' | 'destructive' | 'info' | 'secondary'> = {
     sent: 'success',
     queued: 'warning',
     failed: 'destructive',
+    ready_to_send: 'info',
+    not_sent: 'secondary',
+};
+
+const EMAIL_STATUS_LABELS: Record<string, string> = {
+    sent: 'Sent',
+    queued: 'Queued',
+    failed: 'Failed',
+    ready_to_send: 'Ready to send',
+    not_sent: 'Not sent',
 };
 
 function contactEmail(contact: InvoiceContact): string | null {
@@ -113,6 +123,7 @@ export default function ShowInvoice({ invoice }: Props) {
     const [paymentOpen, setPaymentOpen] = useState(false);
     const [emailOpen, setEmailOpen] = useState(false);
     const [historyOpen, setHistoryOpen] = useState(false);
+    const [receiptToSend, setReceiptToSend] = useState<InvoiceEmail | null>(null);
     const { data, setData, post, processing, errors, reset } = useForm({
         amount:  String(invoice.amount_outstanding ?? invoice.total ?? 0),
         method:  'bank_transfer',
@@ -148,6 +159,11 @@ export default function ShowInvoice({ invoice }: Props) {
         recipient_email: defaultRecipient?.email ?? '',
         recipient_name: defaultRecipient?.name ?? '',
         message: '',
+    });
+
+    const receiptForm = useForm({
+        recipient_email: '',
+        recipient_name: '',
     });
 
     const handleSendEmail = (e: React.FormEvent) => {
@@ -225,6 +241,34 @@ export default function ShowInvoice({ invoice }: Props) {
         router.post(`/billing/${invoice.id}/emails/${email.id}/retry`);
     };
 
+    const openSendReceipt = (email: InvoiceEmail) => {
+        const match = emailOptions.find((option) => option.email.toLowerCase() === email.recipient_email.toLowerCase());
+        const fallback = emailOptions[0];
+        receiptForm.setData({
+            recipient_email: match?.email ?? fallback?.email ?? email.recipient_email,
+            recipient_name: match?.name ?? fallback?.name ?? email.recipient_name ?? '',
+        });
+        receiptForm.clearErrors();
+        setReceiptToSend(email);
+    };
+
+    const handleSendReceipt = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!receiptToSend) return;
+        receiptForm.post(`/billing/${invoice.id}/emails/${receiptToSend.id}/send`, {
+            onSuccess: () => setReceiptToSend(null),
+        });
+    };
+
+    const handleDoNotSend = (email: InvoiceEmail) => {
+        const who = email.recipient_name ? `${email.recipient_name} (${email.recipient_email})` : email.recipient_email;
+        if (confirm(`Keep this receipt on record and do not email it to ${who}?`)) {
+            router.post(`/billing/${invoice.id}/emails/${email.id}/do-not-send`);
+        }
+    };
+
+    const readyReceipts = emails.filter((email) => email.type === 'payment_receipt' && email.status === 'ready_to_send');
+
     const canDelete = payments.length === 0 && !['paid', 'partial', 'written_off'].includes(invoice.status);
 
     const handleDelete = () => {
@@ -268,6 +312,34 @@ export default function ShowInvoice({ invoice }: Props) {
                         </Button>
                     </div>
                 </div>
+
+                {readyReceipts.map((email) => (
+                    <div key={email.id} className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+                        <p className="font-semibold">Receipt ready — check and send</p>
+                        <p className="mt-1">
+                            Payment receipt
+                            {email.payment?.amount != null ? ` for ${formatCurrency(Number(email.payment.amount))}` : ''}
+                            {' '}to {email.recipient_name ? `${email.recipient_name} (${email.recipient_email})` : email.recipient_email}.
+                            {' '}Nothing has been sent to the client yet. Check the recipient and the invoice PDF, then send.
+                        </p>
+                        {canManageInvoice && (
+                            <div className="mt-3 flex flex-wrap gap-2">
+                                <Button variant="outline" size="sm" asChild>
+                                    <a href={`/billing/${invoice.id}/emails/${email.id}/preview`} target="_blank" rel="noreferrer">
+                                        Preview
+                                    </a>
+                                </Button>
+                                <Button size="sm" className="gap-2" onClick={() => openSendReceipt(email)}>
+                                    <Send className="h-3.5 w-3.5" />
+                                    Send
+                                </Button>
+                                <Button variant="outline" size="sm" onClick={() => handleDoNotSend(email)}>
+                                    Do not send
+                                </Button>
+                            </div>
+                        )}
+                    </div>
+                ))}
 
                 {/* Overdue warning */}
                 {isOverdue && (
@@ -478,7 +550,7 @@ export default function ShowInvoice({ invoice }: Props) {
                                         <div className="min-w-0">
                                             <div className="flex flex-wrap items-center gap-2">
                                                 <Badge variant={EMAIL_STATUS_VARIANT[email.status] ?? 'secondary'} className="rounded">
-                                                    {email.status === 'sent' ? 'Sent' : email.status === 'queued' ? 'Queued' : 'Failed'}
+                                                    {EMAIL_STATUS_LABELS[email.status] ?? email.status}
                                                 </Badge>
                                                 <span className="text-sm font-medium">{EMAIL_TYPE_LABELS[email.type] ?? email.type}</span>
                                                 <span className="text-xs text-muted-foreground">
@@ -489,7 +561,16 @@ export default function ShowInvoice({ invoice }: Props) {
                                             </div>
                                             <p className="mt-1 text-sm text-muted-foreground truncate">
                                                 {email.recipient_name ? `${email.recipient_name} · ` : ''}{email.recipient_email}
+                                                {email.payment?.amount != null ? ` · ${formatCurrency(Number(email.payment.amount))}` : ''}
                                             </p>
+                                            {email.status === 'sent' && email.sent_by?.full_name && (
+                                                <p className="mt-1 text-xs text-muted-foreground">Sent by {email.sent_by.full_name}</p>
+                                            )}
+                                            {email.status === 'not_sent' && (
+                                                <p className="mt-1 text-xs text-muted-foreground">
+                                                    Not emailed{email.declined_by?.full_name ? ` · chosen by ${email.declined_by.full_name}` : ''}
+                                                </p>
+                                            )}
                                             {email.last_error && email.status !== 'sent' && (
                                                 <p className="mt-1 flex items-start gap-1.5 text-xs text-destructive">
                                                     <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -497,7 +578,23 @@ export default function ShowInvoice({ invoice }: Props) {
                                                 </p>
                                             )}
                                         </div>
-                                        {canManageInvoice && email.status !== 'sent' && (
+                                        {canManageInvoice && email.status === 'ready_to_send' && (
+                                            <div className="flex flex-wrap gap-2 shrink-0">
+                                                <Button variant="outline" size="sm" asChild>
+                                                    <a href={`/billing/${invoice.id}/emails/${email.id}/preview`} target="_blank" rel="noreferrer">
+                                                        Preview
+                                                    </a>
+                                                </Button>
+                                                <Button size="sm" className="gap-2" onClick={() => openSendReceipt(email)}>
+                                                    <Send className="h-3.5 w-3.5" />
+                                                    Send
+                                                </Button>
+                                                <Button variant="outline" size="sm" onClick={() => handleDoNotSend(email)}>
+                                                    Do not send
+                                                </Button>
+                                            </div>
+                                        )}
+                                        {canManageInvoice && (email.status === 'queued' || email.status === 'failed') && (
                                             <Button variant="outline" size="sm" onClick={() => handleRetryEmail(email)} className="gap-2 shrink-0">
                                                 <RefreshCw className="h-3.5 w-3.5" />
                                                 Retry
@@ -587,6 +684,61 @@ export default function ShowInvoice({ invoice }: Props) {
                                 <Button type="submit" disabled={emailForm.processing || emailOptions.length === 0} className="gap-2">
                                     <Send className="h-4 w-4" />
                                     {emailForm.processing ? 'Sending...' : 'Send Invoice'}
+                                </Button>
+                            </DialogFooter>
+                        </form>
+                    </DialogContent>
+                </Dialog>
+
+                <Dialog open={receiptToSend !== null} onOpenChange={(open) => { if (!open) setReceiptToSend(null); }}>
+                    <DialogContent className="max-w-md">
+                        <DialogHeader>
+                            <DialogTitle className="flex items-center gap-2 text-lg">
+                                <div className="p-1.5 rounded-lg bg-primary/10">
+                                    <Send className="h-4 w-4 text-primary" />
+                                </div>
+                                Send payment receipt
+                            </DialogTitle>
+                            <DialogDescription>
+                                Send this receipt to {receiptForm.data.recipient_email || 'the client'}? Nothing has been sent yet.
+                            </DialogDescription>
+                        </DialogHeader>
+                        <form onSubmit={handleSendReceipt} className="space-y-4 pt-2">
+                            <div className="space-y-2">
+                                <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-widest">Recipient</Label>
+                                {emailOptions.length > 0 ? (
+                                    <Select
+                                        value={receiptForm.data.recipient_email}
+                                        onValueChange={(email) => {
+                                            const match = emailOptions.find((option) => option.email === email);
+                                            receiptForm.setData('recipient_email', email);
+                                            receiptForm.setData('recipient_name', match?.name ?? '');
+                                        }}
+                                    >
+                                        <SelectTrigger className="h-10 rounded-lg">
+                                            <SelectValue placeholder="Select a contact on this matter" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {emailOptions.map((option) => (
+                                                <SelectItem key={option.email} value={option.email}>
+                                                    {option.name} · {option.email}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                ) : (
+                                    <p className="text-sm">{receiptToSend?.recipient_email}</p>
+                                )}
+                                {receiptForm.errors.recipient_email && <p className="text-xs text-destructive">{receiptForm.errors.recipient_email}</p>}
+                            </div>
+                            <p className="text-sm text-muted-foreground">
+                                The email wording stays as prepared. The invoice PDF already on this page is the attachment.
+                            </p>
+                            <DialogFooter className="gap-2 pt-2">
+                                <Button type="button" variant="outline" className="rounded-lg" onClick={() => setReceiptToSend(null)}>Cancel</Button>
+                                <Button type="submit" disabled={receiptForm.processing || !receiptForm.data.recipient_email} className="gap-2">
+                                    <Send className="h-4 w-4" />
+                                    {receiptForm.processing ? 'Sending...' : 'Send receipt'}
                                 </Button>
                             </DialogFooter>
                         </form>

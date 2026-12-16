@@ -15,9 +15,11 @@ use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
 
 /**
- * Acknowledgement sent automatically when a payment is recorded against an
- * invoice. States the amount received and the balance now outstanding, and
- * carries the current invoice PDF (now showing the payment) as an attachment.
+ * Acknowledgement of a payment recorded against an invoice. Staff prepare
+ * this when they record the payment and it is sent only after someone
+ * checks it and clicks Send. States the amount received and the balance
+ * now outstanding, and carries the current invoice PDF (showing the
+ * payment) as an attachment. The wording is unchanged.
  */
 class PaymentReceiptMail extends Mailable
 {

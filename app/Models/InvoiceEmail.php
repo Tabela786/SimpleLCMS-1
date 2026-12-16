@@ -41,6 +41,12 @@ class InvoiceEmail extends Model
 
     public const STATUS_FAILED = 'failed';
 
+    /** Prepared by recording a payment. Nothing is emailed until staff click Send. */
+    public const STATUS_READY_TO_SEND = 'ready_to_send';
+
+    /** Staff chose not to email this receipt. It stays on the invoice record. */
+    public const STATUS_NOT_SENT = 'not_sent';
+
     public const REMINDER_TYPES = [
         self::TYPE_REMINDER_MANUAL,
         self::TYPE_REMINDER_DUE_SOON,
@@ -55,9 +61,10 @@ class InvoiceEmail extends Model
     public $incrementing = false;
 
     protected $fillable = [
-        'firm_id', 'invoice_id', 'payment_id', 'user_id', 'type', 'recipient_email',
-        'recipient_name', 'subject', 'message', 'status', 'attempts',
-        'last_error', 'sent_at',
+        'firm_id', 'invoice_id', 'payment_id', 'user_id', 'sent_by_user_id',
+        'declined_by_user_id', 'type', 'recipient_email', 'recipient_name',
+        'subject', 'message', 'status', 'attempts', 'last_error', 'sent_at',
+        'declined_at',
     ];
 
     protected function casts(): array
@@ -65,6 +72,7 @@ class InvoiceEmail extends Model
         return [
             'attempts' => 'integer',
             'sent_at' => 'datetime',
+            'declined_at' => 'datetime',
         ];
     }
 
@@ -81,6 +89,38 @@ class InvoiceEmail extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function sentBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'sent_by_user_id');
+    }
+
+    public function declinedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'declined_by_user_id');
+    }
+
+    /**
+     * Queued and failed rows are the only ones a worker may deliver.
+     * A receipt still waiting for staff, or one they chose not to send,
+     * must never be emailed, including by the every-minute queue fallback.
+     */
+    public function mayDeliver(): bool
+    {
+        return in_array($this->status, [self::STATUS_QUEUED, self::STATUS_FAILED], true);
+    }
+
+    public function statusLabel(): string
+    {
+        return match ($this->status) {
+            self::STATUS_QUEUED => 'Queued',
+            self::STATUS_SENT => 'Sent',
+            self::STATUS_FAILED => 'Failed',
+            self::STATUS_READY_TO_SEND => 'Ready to send',
+            self::STATUS_NOT_SENT => 'Not sent',
+            default => ucfirst(str_replace('_', ' ', (string) $this->status)),
+        };
     }
 
     public function isReminder(): bool
