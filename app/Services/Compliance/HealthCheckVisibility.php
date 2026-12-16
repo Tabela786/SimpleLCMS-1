@@ -1,0 +1,67 @@
+<?php
+
+namespace App\Services\Compliance;
+
+use App\Models\HealthAlert;
+use App\Models\User;
+
+/**
+ * Who may see an alert.
+ *
+ * Firm admins, and the people named as partners or the COFA, see the whole
+ * firm. Everyone else sees alerts on matters they are assigned to. Accounts
+ * alerts are hidden from people who cannot see finances, except the partner
+ * and COFA list, who see the words but not the figures (figures are removed
+ * by the presenter).
+ */
+class HealthCheckVisibility
+{
+    public function __construct(private HealthCheckSettings $settings) {}
+
+    public function visible(HealthAlert $alert, User $user): bool
+    {
+        if (! $user->is_active || (string) $user->firm_id !== (string) $alert->firm_id) {
+            return false;
+        }
+
+        $firmWide = $user->isFirmAdmin() || $this->settings->canViewReport($user);
+
+        if ($alert->area === 'accounts' && ! $firmWide && ! $user->canViewFinances()) {
+            return false;
+        }
+
+        if ($firmWide) {
+            return true;
+        }
+
+        if ($alert->matter_id === null) {
+            return $alert->area === 'accounts' && $user->canViewFinances();
+        }
+
+        $matter = $alert->relationLoaded('matter') ? $alert->matter : $alert->matter()->first();
+        if (! $matter) {
+            return false;
+        }
+
+        if ($user->hasPermissionTo('view_all_matters')) {
+            return true;
+        }
+
+        return $matter->isAssignedTo($user);
+    }
+
+    public function openCount(User $user): int
+    {
+        if (! $user->is_active || ! $user->firm_id) {
+            return 0;
+        }
+
+        return HealthAlert::query()
+            ->where('firm_id', $user->firm_id)
+            ->whereIn('status', [HealthAlert::STATUS_OPEN, HealthAlert::STATUS_REVIEWED])
+            ->with(['matter.assignees'])
+            ->get()
+            ->filter(fn (HealthAlert $alert) => $this->visible($alert, $user))
+            ->count();
+    }
+}

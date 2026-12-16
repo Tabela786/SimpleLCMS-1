@@ -11,9 +11,10 @@ import { applyTheme, type ThemeChoice } from '@/lib/theme';
 import FirmSetupForm from '@/components/settings/FirmSetupForm';
 import UsersManager, { type UserItem, type RoleOption } from '@/components/settings/UsersManager';
 import RolesManager, { type RoleData } from '@/components/settings/RolesManager';
+import HealthCheckSettings, { type HealthCheckSettingsData } from '@/components/settings/HealthCheckSettings';
 import {
     Building2, KeyRound, Moon, Monitor, Palette, Sun, UserRound, Users,
-    ShieldCheck,
+    ShieldCheck, ShieldAlert,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -30,10 +31,11 @@ interface Props {
     roles?: RoleData[];
     groupedPermissions?: Record<string, { id: number; name: string }[]>;
     canManageRoles?: boolean;
+    healthCheck?: HealthCheckSettingsData | null;
 }
 
 type Category = 'account' | 'firm';
-type SectionKey = 'profile' | 'appearance' | 'security' | 'company' | 'users' | 'roles';
+type SectionKey = 'profile' | 'appearance' | 'security' | 'company' | 'users' | 'roles' | 'health';
 
 interface Section {
     key: SectionKey;
@@ -54,12 +56,12 @@ const THEMES: { value: ThemeChoice; label: string; hint: string; icon: LucideIco
 ];
 
 function sectionCategory(section: SectionKey): Category {
-    return section === 'company' || section === 'users' || section === 'roles' ? 'firm' : 'account';
+    return section === 'company' || section === 'users' || section === 'roles' || section === 'health' ? 'firm' : 'account';
 }
 
 export default function SettingsIndex({
     preferences, canEditFirm, canManageTeam, canManageRoles, firm, isSuperAdmin,
-    users, availableRoles, roles, groupedPermissions,
+    users, availableRoles, roles, groupedPermissions, healthCheck,
 }: Props) {
     const { auth, theme: activeTheme } = usePage<PageProps>().props;
     const user = auth.user!;
@@ -68,6 +70,7 @@ export default function SettingsIndex({
         ...(canEditFirm && firm ? [{ key: 'company', label: 'Company', icon: Building2 } as Section] : []),
         ...(canManageTeam && users && availableRoles ? [{ key: 'users', label: 'Users', icon: Users } as Section] : []),
         ...(canManageRoles && roles && groupedPermissions ? [{ key: 'roles', label: 'Roles', icon: ShieldCheck } as Section] : []),
+        ...(canEditFirm && healthCheck ? [{ key: 'health', label: 'Health check', icon: ShieldAlert } as Section] : []),
     ];
     const showFirmCategory = firmSections.length > 0;
 
@@ -294,6 +297,9 @@ export default function SettingsIndex({
                     )}
                     {section === 'roles' && canManageRoles && roles && groupedPermissions && (
                         <RolesManager roles={roles} groupedPermissions={groupedPermissions} />
+                    )}
+                    {section === 'health' && healthCheck && (
+                        <HealthCheckSettings settings={healthCheck} />
                     )}
                 </div>
             </div>
