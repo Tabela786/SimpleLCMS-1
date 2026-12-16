@@ -29,6 +29,7 @@ class UpdateFirmRequest extends FormRequest
             'invoice_prefix' => ['nullable', 'string', 'max:20'],
             'vat_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'payment_terms_days' => ['nullable', 'integer', 'min:1'],
+            'file_retention_years' => ['sometimes', 'integer', 'min:1', 'max:100'],
             'invoice_reminders_enabled' => ['nullable', 'boolean'],
             'bank_name' => ['nullable', 'string', 'max:255'],
             'bank_sort_code' => ['nullable', 'string', 'max:10'],
