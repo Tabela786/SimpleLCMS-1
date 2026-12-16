@@ -12,9 +12,10 @@ import FirmSetupForm from '@/components/settings/FirmSetupForm';
 import UsersManager, { type UserItem, type RoleOption } from '@/components/settings/UsersManager';
 import RolesManager, { type RoleData } from '@/components/settings/RolesManager';
 import {
-    Building2, KeyRound, Moon, Monitor, Palette, Sun, UserRound, Users,
+    Building2, FileText, KeyRound, Moon, Monitor, Palette, Sun, UserRound, Users,
     ShieldCheck,
 } from 'lucide-react';
+import LetterTemplatesPanel, { type LetterKind, type LetterTemplateRow, type MergeField } from '@/components/settings/LetterTemplatesPanel';
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { Firm, PageProps } from '@/types';
@@ -30,10 +31,16 @@ interface Props {
     roles?: RoleData[];
     groupedPermissions?: Record<string, { id: number; name: string }[]>;
     canManageRoles?: boolean;
+    canManageLetterTemplates?: boolean;
+    letterTemplateRows?: LetterTemplateRow[];
+    letterKinds?: LetterKind[];
+    letterMergeFields?: MergeField[];
+    letterFromEmail?: string;
+    letterFromFallback?: string;
 }
 
 type Category = 'account' | 'firm';
-type SectionKey = 'profile' | 'appearance' | 'security' | 'company' | 'users' | 'roles';
+type SectionKey = 'profile' | 'appearance' | 'security' | 'company' | 'users' | 'roles' | 'letters';
 
 interface Section {
     key: SectionKey;
@@ -54,18 +61,20 @@ const THEMES: { value: ThemeChoice; label: string; hint: string; icon: LucideIco
 ];
 
 function sectionCategory(section: SectionKey): Category {
-    return section === 'company' || section === 'users' || section === 'roles' ? 'firm' : 'account';
+    return section === 'company' || section === 'users' || section === 'roles' || section === 'letters' ? 'firm' : 'account';
 }
 
 export default function SettingsIndex({
-    preferences, canEditFirm, canManageTeam, canManageRoles, firm, isSuperAdmin,
+    preferences, canEditFirm, canManageTeam, canManageRoles, canManageLetterTemplates, firm, isSuperAdmin,
     users, availableRoles, roles, groupedPermissions,
+    letterTemplateRows, letterKinds, letterMergeFields, letterFromEmail, letterFromFallback,
 }: Props) {
     const { auth, theme: activeTheme } = usePage<PageProps>().props;
     const user = auth.user!;
 
     const firmSections: Section[] = [
         ...(canEditFirm && firm ? [{ key: 'company', label: 'Company', icon: Building2 } as Section] : []),
+        ...(canManageLetterTemplates ? [{ key: 'letters', label: 'Letter templates', icon: FileText } as Section] : []),
         ...(canManageTeam && users && availableRoles ? [{ key: 'users', label: 'Users', icon: Users } as Section] : []),
         ...(canManageRoles && roles && groupedPermissions ? [{ key: 'roles', label: 'Roles', icon: ShieldCheck } as Section] : []),
     ];
@@ -287,6 +296,16 @@ export default function SettingsIndex({
 
                     {section === 'company' && canEditFirm && firm && (
                         <FirmSetupForm firm={firm} isSuperAdmin={isSuperAdmin} />
+                    )}
+
+                    {section === 'letters' && canManageLetterTemplates && letterTemplateRows && letterKinds && letterMergeFields && (
+                        <LetterTemplatesPanel
+                            rows={letterTemplateRows}
+                            kinds={letterKinds}
+                            mergeFields={letterMergeFields}
+                            fromEmail={letterFromEmail ?? ''}
+                            fromFallback={letterFromFallback ?? ''}
+                        />
                     )}
 
                     {section === 'users' && canManageTeam && users && availableRoles && (

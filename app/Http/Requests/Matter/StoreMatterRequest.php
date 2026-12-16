@@ -20,7 +20,7 @@ class StoreMatterRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
-            'practice_area' => ['required', 'in:conveyancing,family_law,litigation,employment,wills_probate,corporate,immigration,criminal,personal_injury,discrimination,civil_litigation,custom'],
+            'practice_area' => ['required', 'in:conveyancing,family_law,litigation,employment,wills_probate,corporate,immigration,criminal,personal_injury,discrimination,civil_litigation,custom,sar'],
             'fee_arrangement' => ['required', 'in:hourly_rate,fixed_fee,contingency,retainer'],
             'priority' => ['sometimes', 'in:low,medium,high'],
             'status' => ['sometimes', Rule::in(Matter::ALL_STATUSES)],

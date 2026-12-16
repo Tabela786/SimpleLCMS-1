@@ -22,7 +22,7 @@ class UpdateMatterRequest extends FormRequest
             'description' => ['nullable', 'string'],
             'status' => ['sometimes', Rule::in(Matter::ALL_STATUSES)],
             'priority' => ['sometimes', 'in:low,medium,high'],
-            'practice_area' => ['sometimes', 'in:conveyancing,family_law,litigation,employment,wills_probate,corporate,immigration,criminal,personal_injury,discrimination,civil_litigation,custom'],
+            'practice_area' => ['sometimes', 'in:conveyancing,family_law,litigation,employment,wills_probate,corporate,immigration,criminal,personal_injury,discrimination,civil_litigation,custom,sar'],
             'fee_arrangement' => ['sometimes', 'in:hourly_rate,fixed_fee,contingency,retainer'],
             'opened_at' => ['nullable', 'date'],
             'responsible_user_id' => ['sometimes', 'uuid', Rule::exists('users', 'id')->where(fn ($q) => $q->where('firm_id', $firmId))],

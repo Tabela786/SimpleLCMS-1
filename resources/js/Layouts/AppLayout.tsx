@@ -63,6 +63,7 @@ const adminItems: NavItem[] = [
             { label: 'Users',      href: '/settings?section=users',     icon: Users,      routeName: 'settings.users', permission: ['view_users', 'manage_users'] },
             { label: 'Roles',      href: '/settings?section=roles',     icon: Shield,      routeName: 'settings.roles', adminOnly: true },
             { label: 'Firm Setup', href: '/settings?section=company',   icon: Building2,  routeName: 'settings.company', adminOnly: true },
+            { label: 'Letter templates', href: '/settings?section=letters', icon: FileText, routeName: 'settings.letters', adminOnly: true },
         ] },
 ];
 

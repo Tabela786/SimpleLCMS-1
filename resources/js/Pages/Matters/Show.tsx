@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import type { Matter, Expense, Document, TrustEntry, User, PageProps } from '@/types';
 import { useUploadQueue } from '@/hooks/useUploadQueue';
+import LettersToSend, { type MatterLetterRow } from '@/components/letters/LettersToSend';
 import { UploadQueueList } from '@/components/documents/UploadQueueList';
 
 // Mirrors the enum on expenses.category -- anything else is rejected by the
@@ -67,6 +68,7 @@ interface Props {
     users: { id: string; full_name: string }[];
     viewFinancial: boolean;
     ledgerBalances?: { client: string; office: string } | null;
+    letters?: MatterLetterRow[];
     activeTimer: {
         matter_id: string;
         matter_name: string;
@@ -80,7 +82,7 @@ interface Props {
     } | null;
 }
 
-export default function ShowMatter({ matter, users, viewFinancial, activeTimer: serverTimer, ledgerBalances }: Props) {
+export default function ShowMatter({ matter, users, viewFinancial, activeTimer: serverTimer, ledgerBalances, letters = [] }: Props) {
     const { auth } = usePage<PageProps>().props;
     // Page access enforces assignment, the can* flags below mirror the
     // backend gates exactly (module permission + closed-file freeze). Money
@@ -1516,6 +1518,9 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
 
             {tab === 'dashboard' && (
                 <div className="space-y-6">
+                    {letters.length > 0 && (
+                        <LettersToSend matterId={matter.id} letters={letters} />
+                    )}
                     <div className="space-y-6">
                         <Card className="rounded-2xl border border-border/60 bg-card shadow-sm overflow-hidden">
                             <CardHeader className="flex flex-row items-center justify-between py-4 px-6 border-b border-border/60 bg-muted/[0.12]">

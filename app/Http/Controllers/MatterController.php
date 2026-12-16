@@ -12,6 +12,7 @@ use App\Models\Task;
 use App\Models\TimeSession;
 use App\Models\User;
 use App\Services\Accounting\LedgerService;
+use App\Services\MatterLetterService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -204,34 +205,40 @@ class MatterController extends Controller
         $firm = $request->user()->firm;
         $number = $firm->nextInvoiceNumber();
 
-        $matter = Matter::create([
-            ...$request->validated(),
-            'firm_id' => $request->user()->firm_id,
-            'matter_number' => $this->generateMatterNumber($request->user()->firm_id, $request->contact_ids[0] ?? null),
-            'opened_at' => now(),
-        ]);
+        $matter = DB::transaction(function () use ($request) {
+            $matter = Matter::create([
+                ...$request->validated(),
+                'firm_id' => $request->user()->firm_id,
+                'matter_number' => $this->generateMatterNumber($request->user()->firm_id, $request->contact_ids[0] ?? null),
+                'opened_at' => now(),
+            ]);
 
-        // The responsible user is always assigned: a matter must never be
-        // invisible to the person running it.
-        $assigneeIds = array_values(array_unique(array_filter(array_merge(
-            $request->validated()['assignee_ids'] ?? [],
-            [$matter->responsible_user_id]
-        ))));
-        if ($assigneeIds !== []) {
-            $matter->assignees()->sync($assigneeIds);
-        }
-
-        if ($request->filled('contact_ids')) {
-            foreach ($request->contact_ids as $contactId) {
-                $matter->contacts()->attach($contactId, ['role' => 'client']);
+            // The responsible user is always assigned: a matter must never be
+            // invisible to the person running it.
+            $assigneeIds = array_values(array_unique(array_filter(array_merge(
+                $request->validated()['assignee_ids'] ?? [],
+                [$matter->responsible_user_id]
+            ))));
+            if ($assigneeIds !== []) {
+                $matter->assignees()->sync($assigneeIds);
             }
-        }
 
-        activity()->causedBy($request->user())->performedOn($matter)->log('created');
+            if ($request->filled('contact_ids')) {
+                foreach ($request->contact_ids as $contactId) {
+                    $matter->contacts()->attach($contactId, ['role' => 'client']);
+                }
+            }
 
-        // Opening a matter with a team grants file access to each assignee:
-        // attributable in the audit trail from day one.
-        $this->logAssigneeChanges($request->user(), $matter, null, [], false);
+            activity()->causedBy($request->user())->performedOn($matter)->log('created');
+
+            // Opening a matter with a team grants file access to each assignee:
+            // attributable in the audit trail from day one.
+            $this->logAssigneeChanges($request->user(), $matter, null, [], false);
+
+            app(MatterLetterService::class)->prepareForNewMatter($matter, $request->user());
+
+            return $matter;
+        });
 
         return redirect()->route('matters.show', $matter)->with('success', 'Matter created successfully.');
     }
@@ -245,6 +252,9 @@ class MatterController extends Controller
         if ($matter->isClosed() && ! $request->user()->isFirmAdmin()) {
             activity()->causedBy($request->user())->performedOn($matter)->log('viewed_closed_matter');
         }
+
+        $letterService = app(MatterLetterService::class);
+        $letterService->prepareDueChasersFor($matter);
 
         $viewFinancial = $request->user()->canAccessFinancials();
 
@@ -311,6 +321,7 @@ class MatterController extends Controller
 
         return Inertia::render('Matters/Show', [
             'matter' => $matter,
+            'letters' => $letterService->present($matter, $request->user()),
             'users' => User::where('firm_id', $matter->firm_id)
                 ->where('is_active', true)
                 ->get(['id', 'full_name']),
