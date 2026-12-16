@@ -13,6 +13,7 @@ use App\Http\Controllers\CalendarController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\ContactNoteController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DataImportController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\FirmSetupController;
 use App\Http\Controllers\InvoiceController;
@@ -230,6 +231,23 @@ Route::middleware(['auth', 'verified', 'set.tenant', 'requires.two.factor', 'red
 
     // Self-service settings (scoped to the authenticated user / their firm).
     Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index');
+
+    // Bringing in data from another system. Firm admins only; the controller
+    // checks the import permission (and the accounts permission for balances).
+    Route::prefix('settings/import')->name('settings.import.')->group(function () {
+        Route::get('/', [DataImportController::class, 'index'])->name('index');
+        Route::get('/guide', [DataImportController::class, 'guide'])->name('guide');
+        Route::get('/templates/{type}', [DataImportController::class, 'template'])->name('template');
+        Route::post('/', [DataImportController::class, 'store'])->name('store');
+        Route::post('/tokens', [DataImportController::class, 'storeToken'])->name('tokens.store');
+        Route::delete('/tokens/{token}', [DataImportController::class, 'destroyToken'])->name('tokens.destroy')->whereNumber('token');
+        Route::get('/batches/{batch}', [DataImportController::class, 'status'])->name('status');
+        Route::get('/{batch}', [DataImportController::class, 'show'])->name('show');
+        Route::put('/{batch}/map', [DataImportController::class, 'updateMap'])->name('map');
+        Route::post('/{batch}/check', [DataImportController::class, 'check'])->name('check');
+        Route::post('/{batch}/run', [DataImportController::class, 'run'])->name('run');
+        Route::post('/{batch}/undo', [DataImportController::class, 'undo'])->name('undo');
+    });
     Route::put('/settings/profile', [SettingsController::class, 'updateProfile'])->name('settings.profile');
     Route::put('/settings/preferences', [SettingsController::class, 'updatePreferences'])->name('settings.preferences');
     Route::put('/settings/password', [SettingsController::class, 'updatePassword'])

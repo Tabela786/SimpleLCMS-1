@@ -52,6 +52,7 @@ const ENTITY_LABELS: Record<string, string> = {
     trust: 'Trust',
     expenses: 'Expenses',
     data: 'Data Export',
+    data_import: 'Data import',
 };
 
 function actionFromPerm(perm: string): string {
