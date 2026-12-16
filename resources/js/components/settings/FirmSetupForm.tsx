@@ -30,6 +30,7 @@ export default function FirmSetupForm({ firm, isSuperAdmin }: FirmSetupFormProps
         vat_rate: firm.vat_rate ?? 20,
         invoice_prefix: firm.invoice_prefix ?? 'INV',
         payment_terms_days: firm.payment_terms_days ?? 30,
+        file_retention_years: firm.file_retention_years ?? 6,
         invoice_reminders_enabled: firm.invoice_reminders_enabled ?? false,
         bank_name: firm.bank_name ?? '',
         bank_sort_code: firm.bank_sort_code ?? '',
@@ -206,6 +207,20 @@ export default function FirmSetupForm({ firm, isSuperAdmin }: FirmSetupFormProps
                                         onChange={(e) => setData('payment_terms_days', parseInt(e.target.value))}
                                     />
                                 </div>
+                            </div>
+                            <div className="space-y-2">
+                                <Label htmlFor="file_retention_years">File retention (years)</Label>
+                                <Input
+                                    id="file_retention_years"
+                                    type="number"
+                                    min="1"
+                                    max="100"
+                                    value={data.file_retention_years}
+                                    onChange={(e) => setData('file_retention_years', parseInt(e.target.value))}
+                                />
+                                <p className="text-xs text-muted-foreground">
+                                    When a file is closed, the destruction date starts this many years ahead. 6 years is the usual starting point.
+                                </p>
                             </div>
 
                             <div className="flex items-start gap-3 rounded-lg border p-4">

@@ -3,7 +3,7 @@ import { Link, router, usePage } from '@inertiajs/react';
 import {
     LayoutDashboard, Briefcase, Users, FileText, Clock, PoundSterling,
     Calendar, CheckSquare, LogOut, Menu, Search, Radio, ChevronDown, UserRound, X,
-    Building2, Shield, ShieldCheck, Activity, BarChart2, Landmark, CreditCard, Database, ScrollText, Scale, Settings,
+    Building2, Shield, ShieldCheck, Activity, BarChart2, Landmark, CreditCard, Database, ScrollText, Scale, Settings, ClipboardList,
 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -51,6 +51,11 @@ const navItems: NavItem[] = [
     { label: 'Reconciliation',     href: '/ledger/reconciliations', icon: Scale,      routeName: 'ledger.reconciliations.index', requiresFinances: true },
     { label: 'Calendar',     href: '/calendar',     icon: Calendar,    routeName: 'calendar.index',     permission: 'view_calendar' },
     { label: 'Tasks',      href: '/tasks',        icon: CheckSquare,     routeName: 'tasks.index',      permission: 'view_tasks' },
+    { label: 'File care', href: '/file-care', icon: ClipboardList, routeName: 'file-care.home', permission: ['view_matters', 'view_all_matters', 'view_tasks', 'view_calendar', 'manage_supervision'],
+        children: [
+            { label: 'Holiday cover', href: '/holiday-cover', icon: Calendar, routeName: 'holiday-cover.index', permission: ['view_matters', 'view_all_matters', 'view_tasks', 'view_calendar'] },
+            { label: 'File reviews', href: '/file-reviews', icon: ShieldCheck, routeName: 'file-reviews.index', permission: 'manage_supervision' },
+        ] },
     { label: 'Activities', href: '/activities',   icon: Activity,        routeName: 'activities.index', adminOnly: true },
     { label: 'Reports',    href: '/reports',      icon: BarChart2,       routeName: 'reports.index',   permission: 'view_reports' },
 ];

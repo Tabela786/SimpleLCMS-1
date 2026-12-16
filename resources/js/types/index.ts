@@ -24,6 +24,7 @@ export interface Firm {
     invoice_sequence: number;
     vat_rate: number;
     payment_terms_days: number;
+    file_retention_years?: number;
     invoice_reminders_enabled: boolean;
     bank_name: string | null;
     bank_sort_code: string | null;

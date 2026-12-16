@@ -12,6 +12,8 @@ use App\Models\Task;
 use App\Models\TimeSession;
 use App\Models\User;
 use App\Services\Accounting\LedgerService;
+use App\Services\FileCare\HandoverNoteBuilder;
+use App\Services\FileCare\MatterClosureService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -309,6 +311,11 @@ class MatterController extends Controller
             ];
         }
 
+        $balance = app(MatterClosureService::class)->blockingBalance($matter);
+        $closure = $matter->isClosed()
+            ? $matter->closures()->with('closedBy:id,full_name')->latest('closed_at')->first()
+            : null;
+
         return Inertia::render('Matters/Show', [
             'matter' => $matter,
             'users' => User::where('firm_id', $matter->firm_id)
@@ -317,6 +324,24 @@ class MatterController extends Controller
             'viewFinancial' => $viewFinancial,
             'activeTimer' => $activeTimer,
             'ledgerBalances' => $ledgerBalances,
+            'handovers' => $matter->handovers()
+                ->with(['fromUser:id,full_name', 'toUser:id,full_name'])
+                ->latest()
+                ->limit(10)
+                ->get(),
+            'fileReviews' => $matter->fileReviews()
+                ->with(['reviewer:id,full_name', 'actions'])
+                ->latest('reviewed_on')
+                ->limit(20)
+                ->get(),
+            'closure' => $closure,
+            'closureDefaults' => [
+                'retention_until' => $matter->firm->defaultRetentionDate(),
+                'retention_years' => $matter->firm->retentionYears(),
+                'client_money_nil' => bccomp($balance, '0.00', 2) === 0,
+                'client_money_balance' => $request->user()->canViewFinances() ? $balance : null,
+            ],
+            'canSupervise' => $request->user()->isFirmAdmin() || $request->user()->hasPermissionTo('manage_supervision'),
         ]);
     }
 
@@ -358,6 +383,12 @@ class MatterController extends Controller
 
         $this->ensureAssignmentUnchanged($request->user(), $matter, $validated, $previousAssignees);
 
+        $incomingStatus = array_key_exists('status', $validated) ? (string) $validated['status'] : (string) $matter->status;
+        $becomingClosed = in_array($incomingStatus, Matter::CLOSED_STATUSES, true) && ! $matter->isClosed();
+        $checklist = $becomingClosed
+            ? app(MatterClosureService::class)->validate($request, $matter, $request->user())
+            : null;
+
         $matter->fill($validated);
 
         // Keep closed_at in step with the Open/Closed buckets: stamp it the
@@ -365,7 +396,7 @@ class MatterController extends Controller
         if ($matter->isDirty('status')) {
             $matter->closed_at = $matter->isClosed() ? ($matter->closed_at ?? now()) : null;
         }
-        $matter->save();
+        $this->saveMatter($matter, $becomingClosed, $checklist, $request->user());
 
         // Full-sync semantics from the edit form; the responsible user can
         // never be removed (they would lose the matter entirely). Skips the
@@ -391,6 +422,13 @@ class MatterController extends Controller
         $this->logAssigneeChanges($request->user(), $matter, $previousResponsible, $previousAssignees);
 
         activity()->causedBy($request->user())->performedOn($matter)->log('updated');
+
+        app(HandoverNoteBuilder::class)->prepare(
+            $matter,
+            $previousResponsible,
+            (string) $matter->responsible_user_id,
+            $request->user()
+        );
 
         // Always land on the matter itself: back() from the edit form just
         // redisplays the edit form (its own referer), stranding the user.
@@ -714,6 +752,13 @@ class MatterController extends Controller
 
         $this->logAssigneeChanges($request->user(), $matter, $previousResponsible, $previousAssignees);
 
+        app(HandoverNoteBuilder::class)->prepare(
+            $matter,
+            $previousResponsible,
+            (string) $matter->responsible_user_id,
+            $request->user()
+        );
+
         return back()->with('success', 'Responsible user updated.');
     }
 
@@ -731,15 +776,22 @@ class MatterController extends Controller
             'status' => ['required', Rule::in(Matter::ALL_STATUSES)],
         ]);
 
+        $becomingClosed = in_array($validated['status'], Matter::CLOSED_STATUSES, true) && ! $matter->isClosed();
+        $checklist = $becomingClosed
+            ? app(MatterClosureService::class)->validate($request, $matter, $request->user())
+            : null;
+
         $matter->status = $validated['status'];
         if ($matter->isDirty('status')) {
             $matter->closed_at = $matter->isClosed() ? ($matter->closed_at ?? now()) : null;
         }
-        $matter->save();
+        $this->saveMatter($matter, $becomingClosed, $checklist, $request->user());
 
         activity()->causedBy($request->user())->performedOn($matter)->log('updated');
 
-        return back()->with('success', 'Matter status updated.');
+        return back()->with('success', $becomingClosed
+            ? 'File closed. The closure checklist has been recorded.'
+            : 'Matter status updated.');
     }
 
     /**
@@ -854,6 +906,28 @@ class MatterController extends Controller
             default:
                 return false;
         }
+    }
+
+    /**
+     * Closing a file re-checks client money under a row lock, then writes
+     * the checklist. Any other save stays a plain write.
+     *
+     * @param  array<string, mixed>|null  $checklist
+     */
+    private function saveMatter(Matter $matter, bool $becomingClosed, ?array $checklist, User $actor): void
+    {
+        if (! $becomingClosed) {
+            $matter->save();
+
+            return;
+        }
+
+        DB::transaction(function () use ($matter, $checklist, $actor) {
+            Matter::query()->whereKey($matter->getKey())->lockForUpdate()->first();
+            app(MatterClosureService::class)->assertNil($matter, $actor);
+            $matter->save();
+            app(MatterClosureService::class)->record($matter, $actor, $checklist ?? []);
+        });
     }
 
     private function generateMatterNumber(string $firmId, ?string $contactId = null): string

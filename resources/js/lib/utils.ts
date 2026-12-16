@@ -23,6 +23,18 @@ export function formatDate(date: string | null | undefined, opts?: Intl.DateTime
     }).format(new Date(date));
 }
 
+/** "16.12.2026" in UK time. A date-only value stays on that calendar day. */
+export function formatDmy(date: string | null | undefined): string {
+    if (!date) return '—';
+    const value = /^\d{4}-\d{2}-\d{2}$/.test(date) ? `${date}T12:00:00` : date;
+    return new Intl.DateTimeFormat('en-GB', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        timeZone: 'Europe/London',
+    }).format(new Date(value)).replace(/\//g, '.');
+}
+
 /** "12 Oct 2026, 14:30" UK time — date plus clock time. */
 export function formatDateTime(date: string | null | undefined): string {
     if (!date) return '—';
