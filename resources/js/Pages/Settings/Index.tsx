@@ -61,7 +61,7 @@ export default function SettingsIndex({
     preferences, canEditFirm, canManageTeam, canManageRoles, firm, isSuperAdmin,
     users, availableRoles, roles, groupedPermissions,
 }: Props) {
-    const { auth, theme: activeTheme } = usePage<PageProps>().props;
+    const { auth, theme: activeTheme, twoFactorRequired } = usePage<PageProps>().props;
     const user = auth.user!;
 
     const firmSections: Section[] = [
@@ -271,9 +271,15 @@ export default function SettingsIndex({
                                             <ShieldCheck className="h-4 w-4" />
                                         </span>
                                         <div>
-                                            <p className="text-sm font-semibold text-foreground">Two-factor authentication</p>
+                                            <p className="text-sm font-semibold text-foreground">Two-step login</p>
                                             <p className="text-xs text-muted-foreground">
-                                                {user.totp_enabled ? 'Enabled — your account requires a code at sign-in.' : 'Not enabled — add an authenticator app for extra protection.'}
+                                                {twoFactorRequired
+                                                    ? (user.totp_enabled
+                                                        ? 'On (required for every user).'
+                                                        : 'Required for every user. Set it up to continue.')
+                                                    : (user.totp_enabled
+                                                        ? 'On — your account asks for a code at sign-in.'
+                                                        : 'Not set up yet.')}
                                             </p>
                                         </div>
                                     </div>

@@ -32,7 +32,7 @@ export default function RecoveryCodes({ codes }: Props) {
     return (
         <AuthLayout
             title="Save your recovery codes"
-            description="Each code signs you in exactly once if you lose your device. Afterwards it is dead — store them somewhere safe, not in your inbox."
+            description="Keep them somewhere safe. Each one can be used once if you lose your phone. Do not keep them in your inbox."
         >
             <Head title="Recovery Codes" />
             <Card className="rounded-2xl border border-amber-200 bg-amber-50/50">

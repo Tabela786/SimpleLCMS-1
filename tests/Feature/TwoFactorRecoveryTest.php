@@ -34,7 +34,7 @@ class TwoFactorRecoveryTest extends TestCase
         [$firm, $user] = $this->createFirmAndUser();
         $user->forceFill(['totp_secret' => 'ABCDEFGHIJKLMNOP'])->save();
 
-        $response = $this->actingAsUser($user)
+        $response = $this->actingAsUser($user, false)
             ->post('/two-factor/enable', [
                 'password' => 'password',
                 'code' => $this->otp('ABCDEFGHIJKLMNOP'),
@@ -85,7 +85,7 @@ class TwoFactorRecoveryTest extends TestCase
         $this->assertNotNull($user->fresh()->locked_until);
     }
 
-    public function test_regenerate_rotates_codes_and_disable_clears_them(): void
+    public function test_regenerate_rotates_codes_and_disable_is_refused(): void
     {
         [$firm, $user] = $this->enabledUser();
 
@@ -100,15 +100,19 @@ class TwoFactorRecoveryTest extends TestCase
             ->post('/two-factor', ['code' => 'DDDD-EEEE-FFFF'])
             ->assertSessionHasErrors('code');
 
-        // Disable wipes everything second-factor.
+        // Two-step login cannot be switched off, even with a live code.
+        // The code used to rotate recovery codes is single-use, so clear the
+        // stored slice and present the current code again.
+        $user->forceFill(['totp_last_timestamp' => 0])->save();
         $this->actingAsUser($user->fresh())->delete('/two-factor', [
             'password' => 'password',
             'code' => $this->otp('ABCDEFGHIJKLMNOP'),
-        ])->assertRedirect();
+        ])->assertForbidden();
         $fresh = $user->fresh();
-        $this->assertFalse((bool) $fresh->totp_enabled);
-        $this->assertNull($fresh->totp_secret);
-        $this->assertNull($fresh->totp_recovery_codes);
+        $this->assertTrue((bool) $fresh->totp_enabled);
+        $this->assertNotNull($fresh->totp_secret);
+        $this->assertNotNull($fresh->totp_recovery_codes);
+        $this->assertCount(8, $fresh->totp_recovery_codes);
     }
 
     public function test_enable_requires_the_password_not_just_a_code(): void
@@ -117,13 +121,13 @@ class TwoFactorRecoveryTest extends TestCase
         $user->forceFill(['totp_secret' => 'ABCDEFGHIJKLMNOP'])->save();
 
         // No password at all.
-        $this->actingAsUser($user)
+        $this->actingAsUser($user, false)
             ->post('/two-factor/enable', ['code' => $this->otp('ABCDEFGHIJKLMNOP')])
             ->assertSessionHasErrors('password');
         $this->assertFalse((bool) $user->fresh()->totp_enabled);
 
         // Wrong password with a live code.
-        $this->actingAsUser($user->fresh())
+        $this->actingAsUser($user->fresh(), false)
             ->post('/two-factor/enable', [
                 'password' => 'not-the-password',
                 'code' => $this->otp('ABCDEFGHIJKLMNOP'),
@@ -210,7 +214,7 @@ class TwoFactorRecoveryTest extends TestCase
         [$firm, $user] = $this->createFirmAndUser();
 
         // Establish a session (stores the current password hash in it).
-        $this->actingAs($user)->get('/dashboard')->assertOk();
+        $this->actingAsUser($user)->get('/dashboard')->assertOk();
 
         // Password changes behind this session's back (admin reset, reset link).
         $user->forceFill(['password' => Hash::make('ChangedPassword123!')])->save();
