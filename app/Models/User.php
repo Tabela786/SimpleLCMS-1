@@ -11,13 +11,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Laravel\Sanctum\HasApiTokens;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 use Spatie\Permission\Traits\HasRoles;
 
 class User extends Authenticatable implements MustVerifyEmail
 {
-    use HasFactory, HasRoles, HasUuids, LogsActivity, Notifiable, SoftDeletes;
+    use HasApiTokens, HasFactory, HasRoles, HasUuids, LogsActivity, Notifiable, SoftDeletes;
 
     protected $keyType = 'string';
 
@@ -138,6 +139,17 @@ class User extends Authenticatable implements MustVerifyEmail
     public function canManageFinances(): bool
     {
         return $this->is_active && ($this->isFirmAdmin() || $this->hasPermissionTo('manage_finances'));
+    }
+
+    /**
+     * Bringing in data from another system is a firm-admin act, and only
+     * when the firm admin still holds the import permission.
+     */
+    public function canImportData(): bool
+    {
+        return $this->is_active
+            && $this->hasRole('firm_admin')
+            && $this->hasPermissionTo('manage_data_import');
     }
 
     public function canAccessFinancials(): bool

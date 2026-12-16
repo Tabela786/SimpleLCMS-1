@@ -34,3 +34,8 @@ Schedule::command('queue:work --stop-when-empty --tries=3 --max-time=50')
 // server still counts. This hourly job auto-checks out anything older than
 // 12h. See app/Console/Commands/AutoCheckoutStaleSessions.php.
 Schedule::command('app:auto-checkout-stale-sessions')->hourly();
+
+// Uploaded import files are private and are removed after the retention
+// period (30 days unless IMPORT_FILE_RETENTION_DAYS says otherwise). The
+// import record itself is kept.
+Schedule::command('app:purge-import-files')->daily();

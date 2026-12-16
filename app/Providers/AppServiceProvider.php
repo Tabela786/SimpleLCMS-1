@@ -13,7 +13,10 @@ use App\Policies\InvoicePolicy;
 use App\Policies\MatterPolicy;
 use App\Policies\UserPolicy;
 use App\Support\TenantContext;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Horizon\Horizon;
 
@@ -66,5 +69,11 @@ class AppServiceProvider extends ServiceProvider
         );
 
         Horizon::auth(fn ($request) => Gate::forUser($request->user())->allows('viewHorizon'));
+
+        // The import API is a bearer-token route. Sixty calls a minute per
+        // token is enough to bring a file across in batches without letting
+        // one token flood the firm.
+        RateLimiter::for('api', fn (Request $request) => Limit::perMinute(60)->by($request->user()?->id ?: $request->ip()));
+        RateLimiter::for('import-api', fn (Request $request) => Limit::perMinute(60)->by($request->user()?->id ?: $request->ip()));
     }
 }

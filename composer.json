@@ -17,6 +17,7 @@
         "laravel/scout": "^10.0",
         "laravel/socialite": "*",
         "laravel/tinker": "^3.0",
+        "openspout/openspout": "^4.28",
         "pragmarx/google2fa": "^8.0",
         "spatie/laravel-activitylog": "*",
         "spatie/laravel-csp": "*",

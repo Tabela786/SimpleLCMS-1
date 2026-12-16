@@ -381,14 +381,59 @@ class LedgerService
         $leg->save();
     }
 
-    protected function syncTrustRow(string $matterId, string $type, string $amount, string $date, ?string $reference, string $narrative): void
+    /**
+     * Bring a client-ledger balance forward as one new dated entry.
+     *
+     * This only inserts. It does not load or save any transaction or posting
+     * that already exists, so an opening balance can never rewrite history.
+     *
+     * @param  array{matter_id:string, transaction_date:string, narrative:string, reference?:?string, amount:string}  $data
+     * @return array{transaction: FinancialTransaction, trust: TrustEntry}
+     */
+    public function recordOpeningBalance(array $data): array
+    {
+        $amount = $this->normalizeAmount($data['amount']);
+        $narrative = $data['narrative'];
+        if (! str_starts_with($narrative, 'Opening balance')) {
+            $narrative = 'Opening balance: '.$narrative;
+        }
+
+        return DB::transaction(function () use ($data, $amount, $narrative) {
+            $this->lockMatter($data['matter_id']);
+
+            $transaction = $this->createTransaction([
+                'matter_id' => $data['matter_id'],
+                'transaction_date' => $data['transaction_date'],
+                'narrative' => $narrative,
+                'reference' => $data['reference'] ?? null,
+            ], 'client_receipt', $amount);
+
+            $sheetLeg = $this->post($transaction, 'cash_sheet_client', 'debit', $amount, $data['transaction_date']);
+            $this->stampBalanceAfter($sheetLeg);
+            $clientLeg = $this->post($transaction, 'matter_client', 'credit', $amount, $data['transaction_date']);
+            $this->stampBalanceAfter($clientLeg);
+
+            $trust = $this->syncTrustRow(
+                $data['matter_id'],
+                'receipt',
+                $amount,
+                $data['transaction_date'],
+                $data['reference'] ?? null,
+                $narrative,
+            );
+
+            return ['transaction' => $transaction->load('postings'), 'trust' => $trust];
+        });
+    }
+
+    protected function syncTrustRow(string $matterId, string $type, string $amount, string $date, ?string $reference, string $narrative): TrustEntry
     {
         $receipts = (string) TrustEntry::where('firm_id', $this->firmId)->where('matter_id', $matterId)->where('type', 'receipt')->sum('amount');
         $disbursements = (string) TrustEntry::where('firm_id', $this->firmId)->where('matter_id', $matterId)->where('type', 'disbursement')->sum('amount');
         $prior = bcsub($receipts, $disbursements, 2);
         $after = $type === 'receipt' ? bcadd($prior, $amount, 2) : bcsub($prior, $amount, 2);
 
-        TrustEntry::create([
+        return TrustEntry::create([
             'firm_id' => $this->firmId,
             'matter_id' => $matterId,
             'type' => $type,
