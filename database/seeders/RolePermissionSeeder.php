@@ -72,6 +72,7 @@ class RolePermissionSeeder extends Seeder
             'manage_users', 'view_users', 'create_users', 'edit_users', 'delete_users',
             'view_finances',
             'manage_finances',
+            'sign_reconciliation',
         ];
 
         foreach ($permissions as $permission) {

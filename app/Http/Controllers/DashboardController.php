@@ -8,6 +8,7 @@ use App\Models\Payment;
 use App\Models\Task;
 use App\Models\TimeEntry;
 use App\Models\TrustEntry;
+use App\Support\ReconciliationAttention;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -157,6 +158,9 @@ class DashboardController extends Controller
             'viewFinancial' => $viewFinancial,
             'recentMatters' => $recentMatters,
             'upcomingTasks' => $upcomingTasks,
+            'reconciliationNotice' => $viewFinancial
+                ? ReconciliationAttention::message($firmId)
+                : null,
         ]);
     }
 }

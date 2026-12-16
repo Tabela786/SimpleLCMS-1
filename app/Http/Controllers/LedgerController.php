@@ -11,6 +11,7 @@ use App\Models\FinancialTransaction;
 use App\Models\LedgerPosting;
 use App\Models\Matter;
 use App\Services\Accounting\LedgerService;
+use App\Support\ReconciliationAttention;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -191,9 +192,18 @@ class LedgerController extends Controller
         }
         $records->orderBy('bank_reconciliations.created_at', 'desc');
 
+        $open = BankReconciliation::where('firm_id', $request->user()->firm_id)
+            ->where('workflow_status', 'draft')
+            ->first();
+
         return Inertia::render('Ledger/Reconciliations', [
             'reconciliations' => $records->paginate(15),
             'filters' => ['sort_by' => $sortBy, 'sort_dir' => $sortBy ? $sortDir : null],
+            'attention' => ReconciliationAttention::message($request->user()->firm_id),
+            'openDraft' => $open ? [
+                'id' => $open->id,
+                'as_at_display' => $open->as_at_date->format('d.m.Y'),
+            ] : null,
         ]);
     }
 
