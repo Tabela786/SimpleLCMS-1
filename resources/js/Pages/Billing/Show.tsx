@@ -54,20 +54,24 @@ interface Props {
 
 const statusVariant: Record<string, 'default' | 'success' | 'warning' | 'destructive' | 'secondary' | 'info'> = {
     draft: 'secondary',
+    approved: 'info',
     sent: 'warning',
     partial: 'info',
     paid: 'success',
     cancelled: 'destructive',
     written_off: 'secondary',
+    credited: 'secondary',
 };
 
 const statusLabel: Record<string, string> = {
     draft: 'Draft',
+    approved: 'Approved',
     sent: 'Sent',
     partial: 'Part paid',
     paid: 'Paid',
     cancelled: 'Cancelled',
     written_off: 'Written off',
+    credited: 'Credited',
 };
 
 const METHOD_LABELS: Record<string, string> = {
@@ -87,6 +91,8 @@ const EMAIL_TYPE_LABELS: Record<string, string> = {
     reminder_overdue_14: '14 days overdue',
     reminder_overdue_30: '30 days overdue',
     payment_receipt: 'Payment receipt',
+    chaser_1: 'Chaser 1',
+    chaser_2: 'Chaser 2',
 };
 
 const EMAIL_STATUS_VARIANT: Record<string, 'success' | 'warning' | 'destructive'> = {
@@ -110,6 +116,8 @@ export default function ShowInvoice({ invoice }: Props) {
     const userRoles = auth.user?.roles ?? [];
     const canManageInvoice = userRoles.includes('firm_admin') || userRoles.includes('super_admin')
         || hasPermission(auth.user?.permissions, 'manage_finances');
+    const canApproveInvoice = userRoles.includes('firm_admin') || userRoles.includes('super_admin')
+        || hasPermission(auth.user?.permissions, 'approve_invoices');
     const [paymentOpen, setPaymentOpen] = useState(false);
     const [emailOpen, setEmailOpen] = useState(false);
     const [historyOpen, setHistoryOpen] = useState(false);
@@ -193,12 +201,15 @@ export default function ShowInvoice({ invoice }: Props) {
         }
     };
 
-    const handleMarkAsSent = () => {
-        if (confirm(
-            'Mark this invoice as sent without emailing it?\n\n'
-            + 'Use "Email Invoice" to actually deliver it to the client. This only updates the status.',
-        )) {
-            router.post(`/billing/${invoice.id}`, { status: 'sent' });
+    const handleApprove = () => {
+        if (confirm('Approve this draft? It will be given the next invoice number and posted to the office ledger. It will not be emailed.')) {
+            router.post(`/billing/${invoice.id}/approve`);
+        }
+    };
+
+    const handleCreditNote = () => {
+        if (confirm(`Issue a credit note for ${invoice.invoice_number || 'this invoice'}? The bill is reversed on the ledger. The invoice number is kept. The time and disbursements can be billed again.`)) {
+            router.post(`/billing/${invoice.id}/credit-note`);
         }
     };
 
@@ -225,7 +236,8 @@ export default function ShowInvoice({ invoice }: Props) {
         router.post(`/billing/${invoice.id}/emails/${email.id}/retry`);
     };
 
-    const canDelete = payments.length === 0 && !['paid', 'partial', 'written_off'].includes(invoice.status);
+    const canDelete = invoice.status === 'draft' && !invoice.invoice_number && payments.length === 0;
+    const canCredit = canManageInvoice && ['approved', 'sent'].includes(invoice.status) && payments.length === 0;
 
     const handleDelete = () => {
         if (confirm(`Permanently delete invoice ${invoice.invoice_number}? Linked time entries and expenses will return to the unbilled pool.`)) {
@@ -234,8 +246,8 @@ export default function ShowInvoice({ invoice }: Props) {
     };
 
     return (
-        <AppLayout title={`Invoice ${invoice.invoice_number}`}>
-            <Head title={`Invoice ${invoice.invoice_number}`} />
+        <AppLayout title={`Invoice ${invoice.invoice_number || 'draft'}`}>
+            <Head title={`Invoice ${invoice.invoice_number || 'draft'}`} />
 
             <div className="max-w-4xl mx-auto">
                 {/* Topbar */}
@@ -282,10 +294,22 @@ export default function ShowInvoice({ invoice }: Props) {
                     <CardHeader className="flex flex-row items-start justify-between pb-4">
                         <div>
                             <p className="text-xs text-muted-foreground uppercase tracking-wide mb-1">Invoice</p>
-                            <h1 className="text-2xl font-bold tracking-tight">{invoice.invoice_number}</h1>
+                            <h1 className="text-2xl font-bold tracking-tight">{invoice.invoice_number || 'Draft'}</h1>
                             <p className="text-sm text-muted-foreground mt-1">
-                                Issued {formatDate(invoice.created_at)}
+                                {invoice.invoice_number ? `Issued ${formatDate(invoice.created_at)}` : 'Number assigned when this draft is approved'}
                             </p>
+                            {(invoice as any).approved_at && (
+                                <p className="text-xs text-muted-foreground mt-1">
+                                    Approved {formatDateTime((invoice as any).approved_at)}
+                                    {(invoice as any).approver?.full_name ? ` by ${shortName((invoice as any).approver.full_name)}` : ''}
+                                </p>
+                            )}
+                            {(invoice as any).credit_note_number && (
+                                <p className="text-xs text-muted-foreground mt-1">
+                                    Credit note {(invoice as any).credit_note_number}
+                                    {(invoice as any).credited_at ? ` on ${formatDateTime((invoice as any).credited_at)}` : ''}
+                                </p>
+                            )}
                             {lastEmailed && (
                                 <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1.5">
                                     <Mail className="h-3.5 w-3.5" />
@@ -406,47 +430,58 @@ export default function ShowInvoice({ invoice }: Props) {
                 </Card>
 
                 {/* Action buttons */}
-                {canManageInvoice && (
+                {(canManageInvoice || canApproveInvoice) && (
                 <div className="flex flex-wrap gap-3 mb-6">
+                    {invoice.status === 'draft' && canApproveInvoice && (
+                        <Button onClick={handleApprove} className="gap-2 bg-gradient-to-r from-primary to-primary/90 text-primary-foreground shadow-md shadow-primary/20 rounded-lg font-semibold">
+                            <CheckCircle className="h-4 w-4" />
+                            Approve
+                        </Button>
+                    )}
+
+                    {['approved', 'sent', 'partial', 'paid'].includes(invoice.status) && canManageInvoice && (
                     <Button onClick={() => setEmailOpen(true)} className="gap-2 bg-gradient-to-r from-primary to-primary/90 text-primary-foreground shadow-md shadow-primary/20 rounded-lg font-semibold">
                         <Send className="h-4 w-4" />
-                        Email Invoice
+                        {invoice.status === 'approved' ? 'Send invoice' : 'Email again'}
                     </Button>
+                    )}
 
-                    {canRemind && (
+                    {canRemind && canManageInvoice && (
                         <Button variant="outline" onClick={handleSendReminder} className="gap-2">
                             <History className="h-4 w-4" />
                             Send Reminder
                         </Button>
                     )}
 
-                    {invoice.status === 'draft' && (
-                        <Button variant="outline" onClick={handleMarkAsSent} className="gap-2">
-                            <Mail className="h-4 w-4" />
-                            Mark as Sent (no email)
+                    {canCredit && (
+                        <Button variant="outline" onClick={handleCreditNote} className="gap-2">
+                            <Ban className="h-4 w-4" />
+                            Credit note
                         </Button>
                     )}
 
-                    {canPayment && (
+                    {canPayment && canManageInvoice && (
                         <Button variant={paymentOpen ? 'secondary' : 'default'} onClick={() => setPaymentOpen(!paymentOpen)} className="gap-2">
                             <CreditCard className="h-4 w-4" />
                             {paymentOpen ? 'Cancel' : 'Record Payment'}
                         </Button>
                     )}
 
+                    {canManageInvoice && (
                     <Button variant="outline" onClick={handleDuplicate} className="gap-2">
                         <Copy className="h-4 w-4" />
                         Duplicate
                     </Button>
+                    )}
 
-                    {canWriteOff && (
+                    {canWriteOff && canManageInvoice && (
                         <Button variant="outline" onClick={handleWriteOff} className="gap-2 text-amber-700 hover:text-amber-800">
                             <Ban className="h-4 w-4" />
                             Write Off
                         </Button>
                     )}
 
-                    {!['cancelled', 'paid', 'written_off'].includes(invoice.status) && (
+                    {canManageInvoice && !['cancelled', 'paid', 'written_off', 'credited', 'approved'].includes(invoice.status) && (
                         <Button variant="outline" className="text-destructive hover:text-destructive gap-2" onClick={() => handleStatusChange('cancelled')}>
                             <XCircle className="h-4 w-4" />
                             Cancel Invoice
@@ -518,10 +553,12 @@ export default function ShowInvoice({ invoice }: Props) {
                                 <div className="p-1.5 rounded-lg bg-primary/10">
                                     <Send className="h-4 w-4 text-primary" />
                                 </div>
-                                Email Invoice
+                                {invoice.status === 'approved' ? 'Send this invoice?' : 'Email invoice'}
                             </DialogTitle>
                             <DialogDescription>
-                                Send {invoice.invoice_number} to the client with the PDF attached and your firm bank details for payment.
+                                {invoice.status === 'approved'
+                                    ? `This emails ${invoice.invoice_number} to the client, with the PDF attached, and marks it as sent. Nothing is sent until you confirm.`
+                                    : `Send ${invoice.invoice_number} to the client with the PDF attached and your firm bank details for payment.`}
                             </DialogDescription>
                         </DialogHeader>
                         <form onSubmit={handleSendEmail} className="space-y-4 pt-2">

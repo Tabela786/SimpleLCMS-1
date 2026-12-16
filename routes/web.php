@@ -149,6 +149,7 @@ Route::middleware(['auth', 'verified', 'set.tenant', 'requires.two.factor', 'red
     Route::put('/matters/{matter}/notes/{note}', [MatterNoteController::class, 'update'])->name('matters.notes.update');
     Route::delete('/matters/{matter}/notes/{note}', [MatterNoteController::class, 'destroy'])->name('matters.notes.destroy');
     Route::post('/matters/{matter}/time-entries', [MatterTimeEntryController::class, 'store'])->name('matters.time-entries.store');
+    Route::post('/matters/{matter}/invoices/draft', [InvoiceController::class, 'prepareForMatter'])->name('matters.invoices.draft');
     Route::post('/matters/{matter}/expenses', [MatterExpenseController::class, 'store'])->name('matters.expenses.store');
     Route::put('/matters/{matter}/expenses/{expense}', [MatterExpenseController::class, 'update'])->name('matters.expenses.update');
     Route::delete('/matters/{matter}/expenses/{expense}', [MatterExpenseController::class, 'destroy'])->name('matters.expenses.destroy');
@@ -163,6 +164,9 @@ Route::middleware(['auth', 'verified', 'set.tenant', 'requires.two.factor', 'red
     Route::get('/billing', [InvoiceController::class, 'index'])->name('billing.index');
     Route::get('/billing/create', [InvoiceController::class, 'create'])->name('billing.create');
     Route::post('/billing', [InvoiceController::class, 'store'])->name('billing.store');
+    Route::get('/billing/month-end', [InvoiceController::class, 'monthEnd'])->name('billing.month-end');
+    Route::post('/billing/month-end', [InvoiceController::class, 'prepareMonthEnd'])->name('billing.month-end.store');
+    Route::get('/billing/chasers', [InvoiceController::class, 'chasers'])->name('billing.chasers');
     Route::get('/billing/{invoice}', [InvoiceController::class, 'show'])->name('billing.show');
     Route::post('/billing/{invoice}', [InvoiceController::class, 'update'])->name('billing.update');
     Route::delete('/billing/{invoice}', [InvoiceController::class, 'destroy'])->name('billing.destroy');
@@ -170,6 +174,9 @@ Route::middleware(['auth', 'verified', 'set.tenant', 'requires.two.factor', 'red
     Route::post('/billing/{invoice}/send-email', [InvoiceController::class, 'sendEmail'])->name('billing.send-email');
     Route::post('/billing/{invoice}/reminder', [InvoiceController::class, 'sendReminder'])->name('billing.reminder');
     Route::post('/billing/{invoice}/emails/{invoiceEmail}/retry', [InvoiceController::class, 'retryEmail'])->name('billing.emails.retry');
+    Route::post('/billing/{invoice}/approve', [InvoiceController::class, 'approve'])->name('billing.approve');
+    Route::post('/billing/{invoice}/credit-note', [InvoiceController::class, 'creditNote'])->name('billing.credit-note');
+    Route::post('/billing/{invoice}/chaser', [InvoiceController::class, 'sendChaser'])->name('billing.chaser');
     Route::post('/billing/{invoice}/duplicate', [InvoiceController::class, 'duplicate'])->name('billing.duplicate');
     Route::post('/billing/{invoice}/write-off', [InvoiceController::class, 'writeOff'])->name('billing.write-off');
     Route::get('/billing/{invoice}/pdf', [InvoiceController::class, 'downloadPdf'])->name('billing.pdf');

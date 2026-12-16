@@ -76,7 +76,8 @@ class InvoiceTest extends TestCase
         ]);
         $invoice = Invoice::where('firm_id', $firm->id)->first();
         $this->assertNotNull($invoice);
-        $this->assertMatchesRegularExpression('/^INV-\d{4}-\d{4}$/', $invoice->invoice_number);
+        $this->assertSame('draft', $invoice->status);
+        $this->assertNull($invoice->invoice_number);
     }
 
     public function test_create_invoice_from_time_entries_marks_as_billed(): void
@@ -99,13 +100,15 @@ class InvoiceTest extends TestCase
 
         $this->assertDatabaseHas('time_entries', [
             'id' => $entry->id,
-            'billed' => true,
+            'billed' => false,
         ]);
+        $this->assertNotNull($entry->fresh()->invoice_id);
 
         $this->assertDatabaseHas('invoices', [
             'firm_id' => $firm->id,
             'matter_id' => $matter->id,
             'status' => 'draft',
+            'invoice_number' => null,
         ]);
     }
 
@@ -177,9 +180,10 @@ class InvoiceTest extends TestCase
         $invoice = Invoice::factory()->forMatter($matter)->create(['status' => 'draft']);
 
         $this->actingAsUser($admin)->post("/billing/{$invoice->id}", ['status' => 'sent'])
-            ->assertRedirect();
+            ->assertRedirect()
+            ->assertSessionHas('error');
 
-        $this->assertDatabaseHas('invoices', ['id' => $invoice->id, 'status' => 'sent']);
+        $this->assertSame('draft', $invoice->fresh()->status);
     }
 
     public function test_can_cancel_invoice(): void
@@ -318,7 +322,7 @@ class InvoiceTest extends TestCase
         $entry = TimeEntry::factory()->forMatter($matter)->forUser($admin)->create([
             'billed' => true,
         ]);
-        $invoice = Invoice::factory()->forMatter($matter)->create();
+        $invoice = Invoice::factory()->forMatter($matter)->create(['invoice_number' => null]);
         $entry->update(['invoice_id' => $invoice->id]);
 
         $this->actingAsUser($admin)->delete("/billing/{$invoice->id}")
@@ -345,6 +349,8 @@ class InvoiceTest extends TestCase
         $matter->contacts()->attach($contact->id, ['role' => 'client']);
 
         $invoice = Invoice::factory()->forMatter($matter)->create(['status' => 'draft']);
+
+        $this->actingAsUser($admin)->post("/billing/{$invoice->id}/approve")->assertRedirect();
 
         $this->actingAsUser($admin)->post("/billing/{$invoice->id}/send-email", [
             'recipient_email' => 'ada@example.com',
@@ -386,9 +392,11 @@ class InvoiceTest extends TestCase
                 'quantity' => 1,
                 'unit_rate' => 500,
             ]],
-        ])->assertSessionHasErrors('matter_id');
+        ])->assertRedirect();
 
-        $this->assertDatabaseCount('invoices', 0);
+        $invoice = Invoice::where('firm_id', $firm->id)->firstOrFail();
+        $this->assertSame('draft', $invoice->status);
+        $this->assertNull($invoice->invoice_number);
         $this->assertDatabaseCount('invoice_emails', 0);
         Mail::assertNothingSent();
     }
@@ -419,13 +427,12 @@ class InvoiceTest extends TestCase
         ])->assertRedirect();
 
         $invoice = Invoice::where('firm_id', $firm->id)->firstOrFail();
-        $this->assertSame('sent', $invoice->status, 'Sync mailer promotes the invoice after delivery.');
+        $this->assertSame('draft', $invoice->status);
+        $this->assertNull($invoice->invoice_number);
         $this->assertSame(600.00, (float) $invoice->subtotal);
         $this->assertSame(120.00, (float) $invoice->vat_amount);
-
-        $log = InvoiceEmail::where('invoice_id', $invoice->id)->firstOrFail();
-        $this->assertSame(InvoiceEmail::STATUS_SENT, $log->status);
-        Mail::assertSent(InvoiceMail::class, 1);
+        $this->assertDatabaseCount('invoice_emails', 0);
+        Mail::assertNothingSent();
     }
 
     public function test_manual_reminder_is_logged_and_sent_to_the_matter_client(): void

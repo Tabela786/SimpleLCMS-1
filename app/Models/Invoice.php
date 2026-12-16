@@ -23,9 +23,12 @@ class Invoice extends Model
     protected $fillable = [
         'firm_id', 'matter_id', 'invoice_number', 'status',
         'subtotal', 'vat_amount', 'vat_rate', 'total',
-        'discount_amount', 'discount_reason', 'due_date',
+        'discount_amount', 'discount_reason',         'due_date',
         'sent_at', 'paid_at', 'stripe_payment_intent_id', 'notes',
         'last_emailed_at', 'last_emailed_to', 'emails_sent_count',
+        'approved_at', 'approved_by', 'sent_by',
+        'chasers_sent', 'last_chaser_at', 'ledger_transaction_id',
+        'credit_note_number', 'credited_at', 'credited_by',
     ];
 
     protected $appends = ['amount_paid', 'amount_outstanding'];
@@ -41,10 +44,18 @@ class Invoice extends Model
             'due_date' => 'date',
             'sent_at' => 'datetime',
             'paid_at' => 'datetime',
+            'approved_at' => 'datetime',
+            'credited_at' => 'datetime',
             'last_emailed_at' => 'datetime',
+            'last_chaser_at' => 'datetime',
             'emails_sent_count' => 'integer',
+            'chasers_sent' => 'integer',
         ];
     }
+
+    public const CHASER_LIMIT = 2;
+
+    public const CHASER_AFTER_DAYS = 7;
 
     public function getActivitylogOptions(): LogOptions
     {
@@ -72,6 +83,45 @@ class Invoice extends Model
     public function matter(): BelongsTo
     {
         return $this->belongsTo(Matter::class);
+    }
+
+    public function approver(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'approved_by');
+    }
+
+    public function sender(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'sent_by');
+    }
+
+    public function creditor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'credited_by');
+    }
+
+    /**
+     * Ready for a chaser someone must click to send. The first is ready 7
+     * days after the due date; the second 7 days after the first was sent.
+     * Never more than two, and never by itself.
+     */
+    public function isChaserReady(): bool
+    {
+        if (! in_array($this->status, ['sent', 'partial'], true)) {
+            return false;
+        }
+
+        if ($this->chasers_sent >= self::CHASER_LIMIT || $this->amount_outstanding <= 0.01 || ! $this->due_date) {
+            return false;
+        }
+
+        $cutoff = now()->subDays(self::CHASER_AFTER_DAYS)->startOfDay();
+
+        if ($this->chasers_sent === 0) {
+            return $this->due_date->copy()->startOfDay()->lte($cutoff);
+        }
+
+        return $this->last_chaser_at !== null && $this->last_chaser_at->copy()->startOfDay()->lte($cutoff);
     }
 
     public function lineItems(): HasMany

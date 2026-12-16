@@ -708,7 +708,7 @@ class SecurityRegressionTest extends TestCase
         $client = Contact::factory()->create(['firm_id' => $firm->id, 'email' => 'client@example.com']);
         $matter->contacts()->attach($client->id, ['role' => 'client']);
 
-        $invoice = Invoice::factory()->create([
+        $invoice = Invoice::factory()->sent()->create([
             'firm_id' => $firm->id, 'matter_id' => $matter->id,
         ]);
 
