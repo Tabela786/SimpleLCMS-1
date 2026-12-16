@@ -31,6 +31,7 @@ export default function FirmSetupForm({ firm, isSuperAdmin }: FirmSetupFormProps
         invoice_prefix: firm.invoice_prefix ?? 'INV',
         payment_terms_days: firm.payment_terms_days ?? 30,
         invoice_reminders_enabled: firm.invoice_reminders_enabled ?? false,
+        allow_client_payment_self_approval: Boolean(firm.settings?.allow_client_payment_self_approval),
         bank_name: firm.bank_name ?? '',
         bank_sort_code: firm.bank_sort_code ?? '',
         bank_account_number: firm.bank_account_number ?? '',
@@ -221,6 +222,24 @@ export default function FirmSetupForm({ firm, isSuperAdmin }: FirmSetupFormProps
                                     <p className="mt-1 text-xs text-muted-foreground">
                                         Email clients when an invoice is due in 7 days, due today, and 7, 14 and 30 days overdue.
                                         Each reminder is sent once per invoice. Off by default.
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="flex items-start gap-3 rounded-lg border p-4">
+                                <input
+                                    id="allow_client_payment_self_approval"
+                                    type="checkbox"
+                                    className="mt-0.5 h-4 w-4 rounded accent-primary"
+                                    checked={data.allow_client_payment_self_approval}
+                                    onChange={(e) => setData('allow_client_payment_self_approval', e.target.checked)}
+                                />
+                                <div>
+                                    <Label htmlFor="allow_client_payment_self_approval">Allow the only authorised person to approve their own payment</Label>
+                                    <p className="mt-1 text-xs text-muted-foreground">
+                                        Off by default. Payments out of the client account need a second person.
+                                        Turn this on only if the firm has one person who can approve them. They must write a reason, and the payment is flagged.
+                                        This does not move money at the bank.
                                     </p>
                                 </div>
                             </div>

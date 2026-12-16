@@ -28,6 +28,11 @@ interface NavItem {
     permission?: string | string[];
     /** Visible with financial access (firm admins always pass). */
     requiresFinances?: boolean;
+    /**
+     * Also shown to someone who holds this permission, even without
+     * financial access. Used for the client-account approval list.
+     */
+    altPermission?: string;
     children?: NavItem[];
 }
 
@@ -44,7 +49,10 @@ const navItems: NavItem[] = [
         children: [
             { label: 'Active', href: '/time/sessions', icon: Radio, routeName: 'time.sessions', adminOnly: true },
         ] },
-    { label: 'Billing',      href: '/billing',      icon: PoundSterling, routeName: 'billing.index',    requiresFinances: true },
+    { label: 'Billing',      href: '/billing',      icon: PoundSterling, routeName: 'billing.index',    requiresFinances: true,
+        children: [
+            { label: 'Awaiting approval', href: '/ledger/awaiting-approval', icon: ShieldCheck, routeName: 'ledger.awaiting-approval', requiresFinances: true, altPermission: 'approve_client_account_payments' },
+        ] },
     { label: 'Transactions', href: '/transactions', icon: CreditCard,  routeName: 'transactions.index', requiresFinances: true },
     { label: 'Accounts',           href: '/accounts',               icon: Landmark,   routeName: 'accounts.index',              requiresFinances: true },
     { label: 'Client Cash Sheet',  href: '/ledger/cash-sheet',      icon: ScrollText, routeName: 'ledger.cash-sheet',          requiresFinances: true },
@@ -120,7 +128,9 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
             const needed = Array.isArray(item.permission) ? item.permission : [item.permission];
             if (!hasAnyPermission(user.permissions, needed)) return false;
         }
-        if (item.requiresFinances && !isFirmAdmin && !hasPermission(user.permissions, 'view_finances')) return false;
+        if (item.requiresFinances && !isFirmAdmin && !hasPermission(user.permissions, 'view_finances')) {
+            if (!(item.altPermission && hasPermission(user.permissions, item.altPermission))) return false;
+        }
         return true;
     };
 

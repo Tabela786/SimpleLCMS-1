@@ -47,6 +47,7 @@ const ENTITY_LABELS: Record<string, string> = {
     finances: 'Financial Access',
     ledger: 'Client Ledger',
     client_funds: 'Client Funds',
+    client_account_payments: 'Client account payments',
     dashboard: 'Dashboard',
     firm: 'Firm',
     trust: 'Trust',
@@ -63,7 +64,7 @@ function actionLabel(action: string): string {
     const map: Record<string, string> = {
         view: 'View', create: 'Create', edit: 'Edit', delete: 'Delete',
         manage: 'Manage', upload: 'Upload', export: 'Export',
-        post: 'Post', transfer: 'Transfer',
+        post: 'Post', transfer: 'Transfer', approve: 'Approve',
     };
     return map[action] || action;
 }

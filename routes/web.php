@@ -10,6 +10,7 @@ use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\Auth\TwoFactorController;
 use App\Http\Controllers\CalendarController;
+use App\Http\Controllers\ClientAccountPaymentController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\ContactNoteController;
 use App\Http\Controllers\DashboardController;
@@ -237,6 +238,11 @@ Route::middleware(['auth', 'verified', 'set.tenant', 'requires.two.factor', 'red
         ->name('settings.password');
 
     // SRA ledger: no update/delete routes exist by design (reversals only).
+    // Awaiting approval is registered before the matter ledger so the fixed
+    // path is not captured as a matter id.
+    Route::get('/ledger/awaiting-approval', [ClientAccountPaymentController::class, 'index'])->name('ledger.awaiting-approval');
+    Route::post('/ledger/awaiting-approval/{transaction}/approve', [ClientAccountPaymentController::class, 'approve'])->name('ledger.awaiting-approval.approve');
+    Route::post('/ledger/awaiting-approval/{transaction}/reject', [ClientAccountPaymentController::class, 'reject'])->name('ledger.awaiting-approval.reject');
     Route::get('/ledger/cash-sheet', [LedgerController::class, 'cashSheet'])->name('ledger.cash-sheet');
     Route::get('/ledger/matters/{matter}', [LedgerController::class, 'matterLedger'])->name('ledger.matters.show');
     Route::post('/ledger/entries', [LedgerController::class, 'store'])->name('ledger.entries.store');

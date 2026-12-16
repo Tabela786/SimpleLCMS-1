@@ -17,6 +17,7 @@ import {
     Copy, Check, ExternalLink, Search,
 } from 'lucide-react';
 import type { TrustEntry, PaginatedData } from '@/types';
+import { AccountBadges } from '@/components/AccountBadge';
 
 interface FirmAccount {
     bank_name: string | null;
@@ -95,7 +96,10 @@ export default function AccountsIndex({ entries, summary, firmAccount, clientAcc
 
             <div className="flex items-center justify-between mb-6">
                 <div>
-                    <h1 className="text-2xl font-extrabold tracking-tight">Accounts</h1>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <h1 className="text-2xl font-extrabold tracking-tight">Accounts</h1>
+                        <AccountBadges accounts={['client', 'office']} />
+                    </div>
                     <p className="text-sm text-muted-foreground mt-0.5">Manage firm bank accounts, client accounts, and trust ledger</p>
                 </div>
             </div>
