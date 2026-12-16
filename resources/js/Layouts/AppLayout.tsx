@@ -28,6 +28,11 @@ interface NavItem {
     permission?: string | string[];
     /** Visible with financial access (firm admins always pass). */
     requiresFinances?: boolean;
+    /**
+     * A dropdown heading with no page of its own. Shown only when at least
+     * one child is visible. The row toggles the group; it does not navigate.
+     */
+    groupOnly?: boolean;
     children?: NavItem[];
 }
 
@@ -44,15 +49,26 @@ const navItems: NavItem[] = [
         children: [
             { label: 'Active', href: '/time/sessions', icon: Radio, routeName: 'time.sessions', adminOnly: true },
         ] },
-    { label: 'Billing',      href: '/billing',      icon: PoundSterling, routeName: 'billing.index',    requiresFinances: true },
-    { label: 'Transactions', href: '/transactions', icon: CreditCard,  routeName: 'transactions.index', requiresFinances: true },
-    { label: 'Accounts',           href: '/accounts',               icon: Landmark,   routeName: 'accounts.index',              requiresFinances: true },
-    { label: 'Client Cash Sheet',  href: '/ledger/cash-sheet',      icon: ScrollText, routeName: 'ledger.cash-sheet',          requiresFinances: true },
-    { label: 'Reconciliation',     href: '/ledger/reconciliations', icon: Scale,      routeName: 'ledger.reconciliations.index', requiresFinances: true },
-    { label: 'Calendar',     href: '/calendar',     icon: Calendar,    routeName: 'calendar.index',     permission: 'view_calendar' },
-    { label: 'Tasks',      href: '/tasks',        icon: CheckSquare,     routeName: 'tasks.index',      permission: 'view_tasks' },
-    { label: 'Activities', href: '/activities',   icon: Activity,        routeName: 'activities.index', adminOnly: true },
-    { label: 'Reports',    href: '/reports',      icon: BarChart2,       routeName: 'reports.index',   permission: 'view_reports' },
+    // Secondary money pages sit under one heading so the menu is not a long
+    // flat list. Billing itself stays in the group, so nothing is removed.
+    { label: 'Finance', href: '/billing', icon: PoundSterling, routeName: 'finance.group', groupOnly: true,
+        children: [
+            { label: 'Billing',            href: '/billing',                icon: PoundSterling, routeName: 'billing.index',               requiresFinances: true },
+            { label: 'Transactions',       href: '/transactions',           icon: CreditCard,    routeName: 'transactions.index',          requiresFinances: true },
+            { label: 'Accounts',           href: '/accounts',               icon: Landmark,      routeName: 'accounts.index',              requiresFinances: true },
+            { label: 'Client Cash Sheet',  href: '/ledger/cash-sheet',      icon: ScrollText,    routeName: 'ledger.cash-sheet',           requiresFinances: true },
+            { label: 'Reconciliation',     href: '/ledger/reconciliations', icon: Scale,         routeName: 'ledger.reconciliations.index', requiresFinances: true },
+        ] },
+    { label: 'Diary', href: '/calendar', icon: Calendar, routeName: 'diary.group', groupOnly: true,
+        children: [
+            { label: 'Calendar', href: '/calendar', icon: Calendar,    routeName: 'calendar.index', permission: 'view_calendar' },
+            { label: 'Tasks',    href: '/tasks',    icon: CheckSquare, routeName: 'tasks.index',    permission: 'view_tasks' },
+        ] },
+    { label: 'Insights', href: '/reports', icon: BarChart2, routeName: 'insights.group', groupOnly: true,
+        children: [
+            { label: 'Activities', href: '/activities', icon: Activity,  routeName: 'activities.index', adminOnly: true },
+            { label: 'Reports',    href: '/reports',    icon: BarChart2, routeName: 'reports.index',    permission: 'view_reports' },
+        ] },
 ];
 
 // All settings live in one place: the Admin section's Settings submenu.
@@ -128,8 +144,9 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
     const visibleChildren = (item: NavItem): NavItem[] =>
         (item.children ?? []).filter(canSee);
 
+    // Group headings are not pages, so they must not win the active-link match.
     const allNavItems = [
-        ...navItems.flatMap((i) => [i, ...visibleChildren(i)]),
+        ...navItems.flatMap((i) => (i.groupOnly ? visibleChildren(i) : [i, ...visibleChildren(i)])),
         ...adminItems.flatMap((i) => [i, ...visibleChildren(i)]),
     ];
     const bestMatch = allNavItems
@@ -137,7 +154,9 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
         .sort((a, b) => b.href.length - a.href.length)[0];
     const isActive = (item: NavItem) => bestMatch?.href === item.href || (url === item.href);
 
-    const visibleNavItems = navItems.filter(canSee);
+    const visibleNavItems = navItems.filter((item) =>
+        item.groupOnly ? visibleChildren(item).length > 0 : canSee(item),
+    );
 
     const handleLogout = () => {
         router.post('/logout');
@@ -180,37 +199,59 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
                 {(isSuperAdmin ? superAdminNavItems : visibleNavItems).map((item) => {
                     const children = isSuperAdmin ? [] : visibleChildren(item);
                     const hasChildren = children.length > 0;
+                    const groupOnly = Boolean(item.groupOnly) && hasChildren;
                     // Auto-open while the section is active; manual toggles override.
-                    const sectionActive = isActive(item) || children.some((c) => isActive(c));
+                    const sectionActive = (!groupOnly && isActive(item)) || children.some((c) => isActive(c));
                     const open = hasChildren && (openMenus[item.routeName] ?? sectionActive);
+                    const rowClass = cn(
+                        'group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-colors',
+                        hasChildren && 'pr-12',
+                        sectionActive && (groupOnly || isActive(item))
+                            ? 'bg-slate-800 text-white shadow-sm'
+                            : 'text-white hover:bg-white/10 hover:text-white',
+                    );
                     return (
                         <div key={item.routeName}>
                             <div className="relative">
-                                <Link
-                                    href={item.href}
-                                    onClick={() => {
-                                        setSidebarOpen(false);
-                                        if (hasChildren) setOpenMenus((m) => ({ ...m, [item.routeName]: true }));
-                                    }}
-                                    className={cn(
-                                        'group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors',
-                                        hasChildren && 'pr-12',
-                                        isActive(item)
-                                            ? 'bg-slate-800 text-white shadow-sm'
-                                            : 'text-white hover:bg-white/10 hover:text-white',
-                                    )}
-                                >
-                                    <item.icon className={cn(
-                                        'h-4 w-4 shrink-0 transition-colors',
+                                {groupOnly ? (
+                                    <button
+                                        type="button"
+                                        aria-expanded={open}
+                                        onClick={() => setOpenMenus((m) => ({ ...m, [item.routeName]: !open }))}
+                                        className={rowClass}
+                                    >
+                                        <item.icon className={cn(
+                                            'h-4 w-4 shrink-0 transition-colors',
+                                            sectionActive ? 'text-white' : 'text-white/80 group-hover:text-white',
+                                        )} />
+                                        {item.label}
+                                    </button>
+                                ) : (
+                                    <Link
+                                        href={item.href}
+                                        onClick={() => {
+                                            setSidebarOpen(false);
+                                            if (hasChildren) setOpenMenus((m) => ({ ...m, [item.routeName]: true }));
+                                        }}
+                                        className={cn(
+                                            rowClass,
+                                            isActive(item)
+                                                ? 'bg-slate-800 text-white shadow-sm'
+                                                : 'text-white hover:bg-white/10 hover:text-white',
+                                        )}
+                                    >
+                                        <item.icon className={cn(
+                                            'h-4 w-4 shrink-0 transition-colors',
                                             isActive(item) ? 'text-white' : 'text-white/80 group-hover:text-white'
-                                    )} />
-                                    {item.label}
-                                    {isActive(item) && !hasChildren && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-white" />}
-                                </Link>
+                                        )} />
+                                        {item.label}
+                                        {isActive(item) && !hasChildren && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-white" />}
+                                    </Link>
+                                )}
                                 {hasChildren && (
                                     <button
                                         type="button"
-                                        aria-label={open ? 'Collapse' : 'Expand'}
+                                        aria-label={open ? `Collapse ${item.label}` : `Expand ${item.label}`}
                                         onClick={() => setOpenMenus((m) => ({ ...m, [item.routeName]: !open }))}
                                         className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-white/70 transition-colors hover:bg-white/10 hover:text-white"
                                     >

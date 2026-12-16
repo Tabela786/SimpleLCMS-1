@@ -1,6 +1,7 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState, useEffect, useRef } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
+import { CollapsiblePanel } from '@/components/CollapsiblePanel';
 import { Card, CardContent } from '@/components/ui/card';
 import { Table, TableHeader, TableHeaderRow, TableBody, TableRow, TableHead, TableCell, SortableTh } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
@@ -169,8 +170,9 @@ export default function BillingIndex({ invoices, stats, filters, filterOptions }
                 )}
             </div>
 
-            {/* Stats - transaction style: just colored icons, values stay black */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 mb-6">
+            {/* Summary figures. The status pills and filters below do the same job when this is closed. */}
+            <CollapsiblePanel>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 {[
                     { kind: 'outstanding', label: 'Outstanding', value: formatCurrency(stats.total_outstanding), icon: Clock, iconBg: 'bg-amber-50', iconColor: 'text-amber-600' },
                     { kind: 'overdue', label: 'Overdue', value: formatCurrency(stats.overdue_amount), icon: AlertCircle, iconBg: 'bg-red-50', iconColor: 'text-red-600' },
@@ -200,6 +202,7 @@ export default function BillingIndex({ invoices, stats, filters, filterOptions }
                     </button>
                 ))}
             </div>
+            </CollapsiblePanel>
 
             {/* Enterprise Filter Bar */}
             <Card className="surface-card border border-border/60 mb-6">
