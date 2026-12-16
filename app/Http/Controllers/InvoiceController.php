@@ -18,6 +18,7 @@ use App\Support\InvoicePdf;
 use App\Support\Timeframe;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
@@ -403,7 +404,11 @@ class InvoiceController extends Controller
 
         $invoice->load([
             'matter', 'matter.responsibleUser', 'matter.contacts', 'lineItems', 'payments',
-            'emails' => fn ($query) => $query->latest()->limit(20),
+            'emails' => fn ($query) => $query->with([
+                'sentBy:id,full_name',
+                'declinedBy:id,full_name',
+                'payment:id,amount',
+            ])->latest()->limit(20),
         ]);
 
         $invoiceArray = $invoice->toArray();
@@ -492,25 +497,32 @@ class InvoiceController extends Controller
             $invoice->update(['status' => 'partial']);
         }
 
-        // Acknowledge the payment to the client through the same tracked
-        // outbox as invoices/reminders. No client email on the matter means
-        // no receipt — the payment itself is already safely recorded.
-        $message = 'Payment recorded successfully.';
+        // Prepare a receipt for staff to check. Nothing is emailed until
+        // someone clicks Send. No client email on the matter means no
+        // receipt row — the payment itself is already recorded, and the
+        // invoice PDF (which shows the payment) can still be downloaded.
         $invoice->loadMissing(['matter.contacts']);
         $contact = $invoice->emailableClientContact();
         if ($contact) {
-            $receipt = $this->dispatchInvoiceEmail(
+            $receipt = app(InvoiceEmailService::class)->prepare(
                 $invoice,
                 InvoiceEmail::TYPE_PAYMENT_RECEIPT,
                 $contact->invoiceEmail(),
                 $contact->invoiceName(),
                 $request->user(),
-                null,
                 $payment,
             );
-            $message .= $receipt->status === InvoiceEmail::STATUS_SENT
-                ? " Receipt emailed to {$receipt->recipient_email}."
-                : " Receipt queued for {$receipt->recipient_email}.";
+
+            activity()->causedBy($request->user())->performedOn($invoice)->withProperties([
+                'email_id' => $receipt->id,
+                'payment_id' => $payment->id,
+                'recipient_email' => $receipt->recipient_email,
+                'prepared_at' => now()->toIso8601String(),
+            ])->log('payment_receipt_prepared');
+
+            $message = 'Payment recorded. The receipt is ready to check and send. Nothing has been sent to the client yet.';
+        } else {
+            $message = 'Payment recorded. No email address is on file for this client, so no receipt email was prepared. Download or print the invoice PDF on this page. It shows the payment.';
         }
 
         return redirect()->back()->with('success', $message);
@@ -562,13 +574,9 @@ class InvoiceController extends Controller
         // The invoice carries the firm's bank details, so it may only be sent
         // to an address already recorded against this matter -- otherwise the
         // endpoint is a self-service exfiltration channel.
-        $permitted = $invoice->matter?->contacts
-            ->flatMap(fn ($c) => [$c->email, $c->contact_person_email])
-            ->filter()
-            ->map(fn ($email) => strtolower(trim($email)))
-            ->unique();
+        $permitted = $this->matterRecipientEmails($invoice);
 
-        if (! $permitted || ! $permitted->contains($recipient)) {
+        if (! $permitted->contains($recipient)) {
             return back()->withErrors([
                 'recipient_email' => 'Invoices can only be emailed to a contact on this matter. Add the recipient to the matter first.',
             ]);
@@ -635,6 +643,14 @@ class InvoiceController extends Controller
 
         abort_unless($invoiceEmail->invoice_id === $invoice->id, 404);
 
+        if ($invoiceEmail->status === InvoiceEmail::STATUS_READY_TO_SEND) {
+            return back()->with('error', 'This receipt has not been sent yet. Check it and use Send.');
+        }
+
+        if ($invoiceEmail->status === InvoiceEmail::STATUS_NOT_SENT) {
+            return back()->with('error', 'This receipt was marked as not to be sent.');
+        }
+
         if ($invoiceEmail->status === InvoiceEmail::STATUS_SENT) {
             return back()->with('error', 'That email has already been delivered.');
         }
@@ -648,6 +664,132 @@ class InvoiceController extends Controller
         $email = $this->dispatchEmailLog($invoiceEmail);
 
         return back()->with(...$this->emailFlash($email, 'Email'));
+    }
+
+    /**
+     * Staff have checked a prepared payment receipt and chosen to send it.
+     * Only then does it join the same tracked outbox as invoices.
+     */
+    public function sendReceipt(Request $request, Invoice $invoice, InvoiceEmail $invoiceEmail)
+    {
+        $this->authorize('update', $invoice);
+        $this->assertReceiptOnInvoice($invoice, $invoiceEmail);
+
+        if ($invoiceEmail->status === InvoiceEmail::STATUS_SENT) {
+            return back()->with('error', 'That receipt has already been sent.');
+        }
+
+        if ($invoiceEmail->status === InvoiceEmail::STATUS_NOT_SENT) {
+            return back()->with('error', 'This receipt was marked as not to be sent.');
+        }
+
+        if ($invoiceEmail->status !== InvoiceEmail::STATUS_READY_TO_SEND) {
+            return back()->with('error', 'This receipt is not waiting to be sent.');
+        }
+
+        $validated = $request->validate([
+            'recipient_email' => 'nullable|email',
+            'recipient_name' => 'nullable|string|max:255',
+        ]);
+
+        $requested = trim((string) ($validated['recipient_email'] ?? $invoiceEmail->recipient_email));
+        $recipient = strtolower($requested);
+
+        if (! $this->matterRecipientEmails($invoice)->contains($recipient)) {
+            return back()->withErrors([
+                'recipient_email' => 'Receipts can only be emailed to a contact on this matter. Add the recipient to the matter first.',
+            ]);
+        }
+
+        $contact = $this->contactForRecipient($invoice, $recipient);
+        $name = filled($validated['recipient_name'] ?? null)
+            ? $validated['recipient_name']
+            : ($contact?->invoiceName() ?: $invoiceEmail->recipient_name);
+
+        $claimed = InvoiceEmail::query()
+            ->whereKey($invoiceEmail->id)
+            ->where('status', InvoiceEmail::STATUS_READY_TO_SEND)
+            ->update([
+                'status' => InvoiceEmail::STATUS_QUEUED,
+                'recipient_email' => $requested,
+                'recipient_name' => $name,
+                'sent_by_user_id' => $request->user()->id,
+                'attempts' => 0,
+                'last_error' => null,
+                'updated_at' => now(),
+            ]);
+
+        if ($claimed === 0) {
+            return back()->with('error', 'This receipt is not waiting to be sent.');
+        }
+
+        $invoiceEmail->refresh();
+
+        activity()->causedBy($request->user())->performedOn($invoice)->withProperties([
+            'email_id' => $invoiceEmail->id,
+            'payment_id' => $invoiceEmail->payment_id,
+            'recipient_email' => $invoiceEmail->recipient_email,
+            'clicked_at' => now()->toIso8601String(),
+        ])->log('payment_receipt_sent');
+
+        $email = $this->dispatchEmailLog($invoiceEmail);
+
+        return back()->with(...$this->emailFlash($email, 'Payment receipt'));
+    }
+
+    /**
+     * Keep the receipt on the invoice but never email it (for example a
+     * client who paid in cash and was given a paper copy).
+     */
+    public function declineReceipt(Request $request, Invoice $invoice, InvoiceEmail $invoiceEmail)
+    {
+        $this->authorize('update', $invoice);
+        $this->assertReceiptOnInvoice($invoice, $invoiceEmail);
+
+        if ($invoiceEmail->status !== InvoiceEmail::STATUS_READY_TO_SEND) {
+            return back()->with('error', 'Only a receipt that is waiting to be sent can be marked as not to be sent.');
+        }
+
+        $claimed = InvoiceEmail::query()
+            ->whereKey($invoiceEmail->id)
+            ->where('status', InvoiceEmail::STATUS_READY_TO_SEND)
+            ->update([
+                'status' => InvoiceEmail::STATUS_NOT_SENT,
+                'declined_by_user_id' => $request->user()->id,
+                'declined_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+        if ($claimed === 0) {
+            return back()->with('error', 'Only a receipt that is waiting to be sent can be marked as not to be sent.');
+        }
+
+        $invoiceEmail->refresh();
+
+        activity()->causedBy($request->user())->performedOn($invoice)->withProperties([
+            'email_id' => $invoiceEmail->id,
+            'payment_id' => $invoiceEmail->payment_id,
+            'recipient_email' => $invoiceEmail->recipient_email,
+            'declined_at' => $invoiceEmail->declined_at?->toIso8601String(),
+        ])->log('payment_receipt_not_sent');
+
+        return back()->with('success', 'Receipt kept on record. It will not be emailed to the client.');
+    }
+
+    /**
+     * Show the receipt email as the client would see it, without sending it.
+     */
+    public function previewReceipt(Invoice $invoice, InvoiceEmail $invoiceEmail)
+    {
+        $this->authorize('update', $invoice);
+        $this->assertReceiptOnInvoice($invoice, $invoiceEmail);
+
+        $invoice->loadMissing(['matter.contacts', 'lineItems', 'firm', 'payments']);
+        $mailable = app(InvoiceEmailService::class)->mailableFor($invoiceEmail, $invoice, $invoice->firm);
+
+        return response($mailable->render(), 200, [
+            'Content-Type' => 'text/html; charset=UTF-8',
+        ]);
     }
 
     /**
@@ -758,6 +900,38 @@ class InvoiceController extends Controller
 
         return InvoicePdf::make($invoice, $invoice->firm)
             ->download("invoice-{$invoice->invoice_number}.pdf");
+    }
+
+    private function assertReceiptOnInvoice(Invoice $invoice, InvoiceEmail $invoiceEmail): void
+    {
+        abort_unless($invoiceEmail->invoice_id === $invoice->id, 404);
+        abort_unless($invoiceEmail->firm_id === $invoice->firm_id, 404);
+        abort_unless($invoiceEmail->type === InvoiceEmail::TYPE_PAYMENT_RECEIPT, 404);
+    }
+
+    /**
+     * @return Collection<int, string>
+     */
+    private function matterRecipientEmails(Invoice $invoice)
+    {
+        $invoice->loadMissing('matter.contacts');
+
+        return collect($invoice->matter?->contacts ?? [])
+            ->flatMap(fn ($contact) => [$contact->email, $contact->contact_person_email])
+            ->filter()
+            ->map(fn ($email) => strtolower(trim((string) $email)))
+            ->unique()
+            ->values();
+    }
+
+    private function contactForRecipient(Invoice $invoice, string $recipient): ?Contact
+    {
+        $invoice->loadMissing('matter.contacts');
+
+        return $invoice->matter?->contacts->first(function (Contact $contact) use ($recipient) {
+            return strtolower(trim((string) $contact->email)) === $recipient
+                || strtolower(trim((string) $contact->contact_person_email)) === $recipient;
+        });
     }
 
     /**

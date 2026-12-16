@@ -37,6 +37,7 @@ class InvoiceEmailService
         ?User $user = null,
         ?string $message = null,
         ?Payment $payment = null,
+        ?string $status = null,
     ): InvoiceEmail {
         return InvoiceEmail::create([
             'firm_id' => $invoice->firm_id,
@@ -48,9 +49,32 @@ class InvoiceEmailService
             'recipient_name' => $name,
             'subject' => $this->subjectFor($type, $invoice),
             'message' => $message,
-            'status' => InvoiceEmail::STATUS_QUEUED,
+            'status' => $status ?? InvoiceEmail::STATUS_QUEUED,
             'attempts' => 0,
         ]);
+    }
+
+    /**
+     * Save a receipt for staff to check. Does not dispatch a job.
+     */
+    public function prepare(
+        Invoice $invoice,
+        string $type,
+        string $email,
+        ?string $name = null,
+        ?User $user = null,
+        ?Payment $payment = null,
+    ): InvoiceEmail {
+        return $this->queue(
+            $invoice,
+            $type,
+            $email,
+            $name,
+            $user,
+            null,
+            $payment,
+            InvoiceEmail::STATUS_READY_TO_SEND,
+        );
     }
 
     public function dispatch(InvoiceEmail $email): void
@@ -69,6 +93,13 @@ class InvoiceEmailService
 
         if ($email->status === InvoiceEmail::STATUS_SENT) {
             return true;
+        }
+
+        // Ready-to-send and "do not send" receipts are not in the outbox.
+        // Refuse them here as well as in the job, so a stray dispatch cannot
+        // email a client.
+        if (! $email->mayDeliver()) {
+            return false;
         }
 
         $email->increment('attempts');
