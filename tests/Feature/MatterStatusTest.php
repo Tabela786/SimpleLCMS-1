@@ -194,20 +194,22 @@ class MatterStatusTest extends TestCase
         [$firm, $admin] = $this->createFirmAndAdmin();
 
         // Created newest-first so creation order opposes deadline order.
-        $noDeadline = Matter::factory()->forFirm($firm, $admin)->create(['status' => 'open']);
-        $far = Matter::factory()->forFirm($firm, $admin)->create(['status' => 'open']);
-        Task::factory()->forFirm($firm, $admin)->create([
-            'matter_id' => $far->id, 'status' => 'todo', 'due_date' => now()->addDays(11)->toDateString(),
+        $noDeadline = Matter::factory()->forFirm($firm, $admin)->create([
+            'status' => 'open', 'deadline' => null, 'created_at' => now(),
         ]);
-        $near = Matter::factory()->forFirm($firm, $admin)->create(['status' => 'open']);
-        Task::factory()->forFirm($firm, $admin)->create([
-            'matter_id' => $near->id, 'status' => 'todo', 'due_date' => now()->addDay()->toDateString(),
+        $far = Matter::factory()->forFirm($firm, $admin)->create([
+            'status' => 'open', 'deadline' => now()->addDays(11)->toDateString(), 'created_at' => now()->subHour(),
         ]);
-        $overdue = Matter::factory()->forFirm($firm, $admin)->create(['status' => 'open']);
-        Task::factory()->forFirm($firm, $admin)->create([
-            'matter_id' => $overdue->id, 'status' => 'in_progress', 'due_date' => now()->subDays(13)->toDateString(),
+        $near = Matter::factory()->forFirm($firm, $admin)->create([
+            'status' => 'open', 'deadline' => now()->addDay()->toDateString(), 'created_at' => now()->subDay(),
         ]);
-        // Done and deleted tasks must not drag a matter upward.
+        $overdue = Matter::factory()->forFirm($firm, $admin)->create([
+            'status' => 'open', 'deadline' => now()->subDays(13)->toDateString(), 'created_at' => now()->subDays(2),
+        ]);
+        // An earlier open task, and a done task, must not drag a matter upward.
+        Task::factory()->forFirm($firm, $admin)->create([
+            'matter_id' => $far->id, 'status' => 'todo', 'due_date' => now()->subDays(40)->toDateString(),
+        ]);
         Task::factory()->forFirm($firm, $admin)->done()->create([
             'matter_id' => $noDeadline->id, 'due_date' => now()->subDays(30)->toDateString(),
         ]);

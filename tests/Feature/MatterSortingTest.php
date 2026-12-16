@@ -85,14 +85,16 @@ class MatterSortingTest extends TestCase
     public function test_deadline_sort_puts_missing_deadlines_last_either_way(): void
     {
         [$firm, $admin] = $this->admin();
-        $late = Matter::factory()->forFirm($firm, $admin)->create(['name' => 'Late', 'status' => 'open']);
-        $soon = Matter::factory()->forFirm($firm, $admin)->create(['name' => 'Soon', 'status' => 'open']);
-        $none = Matter::factory()->forFirm($firm, $admin)->create(['name' => 'None', 'status' => 'open']);
-        Task::factory()->forFirm($firm, $admin)->create([
-            'matter_id' => $late->id, 'status' => 'todo', 'due_date' => now()->subDay()->toDateTimeString(),
+        Matter::factory()->forFirm($firm, $admin)->create([
+            'name' => 'Late', 'status' => 'open', 'deadline' => now()->subDay()->toDateString(),
         ]);
+        Matter::factory()->forFirm($firm, $admin)->create([
+            'name' => 'Soon', 'status' => 'open', 'deadline' => now()->addDays(5)->toDateString(),
+        ]);
+        $none = Matter::factory()->forFirm($firm, $admin)->create(['name' => 'None', 'status' => 'open', 'deadline' => null]);
+        // An earlier task must not give a matter a deadline of its own.
         Task::factory()->forFirm($firm, $admin)->create([
-            'matter_id' => $soon->id, 'status' => 'todo', 'due_date' => now()->addDays(5)->toDateTimeString(),
+            'matter_id' => $none->id, 'status' => 'todo', 'due_date' => now()->subDays(30)->toDateTimeString(),
         ]);
 
         $this->assertSortedNames($admin, ['sort_by' => 'deadline', 'sort_dir' => 'asc'], ['Late', 'Soon', 'None']);

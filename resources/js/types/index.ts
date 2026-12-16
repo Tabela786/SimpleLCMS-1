@@ -117,6 +117,7 @@ export interface Matter {
         role?: string;
     };
     next_step?: string | null;
+    deadline?: string | null;
     next_deadline?: string | null;
     client_names?: string | null;
     hearing_date?: string | null;

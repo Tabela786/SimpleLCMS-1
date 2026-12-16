@@ -8,7 +8,6 @@ use App\Models\CalendarEvent;
 use App\Models\Contact;
 use App\Models\Matter;
 use App\Models\TablePreference;
-use App\Models\Task;
 use App\Models\TimeSession;
 use App\Models\User;
 use App\Services\Accounting\LedgerService;
@@ -41,14 +40,10 @@ class MatterController extends Controller
 
         if (! $sortApplied) {
             $sortBy = null;
-            // Default sort is deadline urgency: most overdue first, then the
-            // nearest upcoming deadline; matters with no open-task deadline
-            // sink to the bottom. Mirrors getNextDeadlineAttribute (open,
-            // non-deleted tasks) so the list order matches the badges shown.
-            $query->orderByRaw(
-                "COALESCE((SELECT MIN(due_date) FROM tasks WHERE tasks.matter_id = matters.id AND tasks.deleted_at IS NULL AND tasks.status IN (?, ?) AND tasks.completed_at IS NULL), '9999-12-31') ASC",
-                ['todo', 'in_progress']
-            );
+            // Default sort is the matter's own deadline: most overdue first,
+            // then the nearest upcoming date. Matters with no deadline sink
+            // to the bottom. Task due dates are not used.
+            $query->orderByRaw("COALESCE(matters.deadline, CAST('9999-12-31' AS DATE)) ASC");
         }
         $query->orderBy('matters.created_at', 'desc');
 
@@ -255,7 +250,10 @@ class MatterController extends Controller
             'tasks' => fn ($q) => $q->where('status', '!=', 'done')->orderBy('due_date'),
             'timeEntries' => fn ($q) => $q->latest()->take(10),
             'timeEntries.user',
-            'documents' => fn ($q) => $q->latest()->take(10),
+            // Every document on this matter, newest first. Soft-deleted
+            // rows stay out of this list. The Documents tab badge is the
+            // length of this collection, so it is the true total.
+            'documents' => fn ($q) => $q->where('firm_id', $matter->firm_id)->latest(),
             'documents.uploadedBy',
         ]);
 
@@ -309,8 +307,20 @@ class MatterController extends Controller
             ];
         }
 
+        // Removed documents stay on file. Only a firm admin of this firm
+        // may see them, and only for this matter.
+        $deletedDocuments = $request->user()->isFirmAdmin()
+            ? $matter->documents()
+                ->onlyTrashed()
+                ->where('firm_id', $matter->firm_id)
+                ->with('uploadedBy:id,full_name')
+                ->latest()
+                ->get()
+            : collect();
+
         return Inertia::render('Matters/Show', [
             'matter' => $matter,
+            'deletedDocuments' => $deletedDocuments,
             'users' => User::where('firm_id', $matter->firm_id)
                 ->where('is_active', true)
                 ->get(['id', 'full_name']),
@@ -635,55 +645,15 @@ class MatterController extends Controller
 
         $validated = $request->validate([
             'deadline' => ['nullable', 'date'],
+            // The existing screen still sends a time. The matter deadline
+            // is a date only, so the time is accepted and not stored, and
+            // no task is created or changed.
             'deadline_time' => ['nullable', 'date_format:H:i'],
         ]);
 
         $date = $validated['deadline'] ?? null;
-
-        // Time comes from its own field; fall back to any time embedded in
-        // the date string, then to 16:00 so old date-only submissions keep
-        // working.
-        $dueAt = null;
-        if ($date) {
-            $time = $validated['deadline_time'] ?? null;
-            if ($time === null && preg_match('/(\d{1,2}):(\d{2})/', (string) $date, $m)) {
-                $time = sprintf('%02d:%02d', (int) $m[1], (int) $m[2]);
-            }
-            $time ??= '16:00';
-            $dueAt = Carbon::parse(substr((string) $date, 0, 10).' '.$time);
-        }
-
-        // Find the task that currently represents the deadline (earliest non-null due_date)
-        $task = $matter->tasks()
-            ->whereIn('status', ['todo', 'in_progress'])
-            ->whereNull('completed_at')
-            ->whereNotNull('due_date')
-            ->orderBy('due_date')
-            ->first();
-
-        if ($task) {
-            $task->update(['due_date' => $dueAt]);
-        } elseif ($dueAt) {
-            // No task has a due_date — update the first open task or create one
-            $firstTask = $matter->tasks()
-                ->whereIn('status', ['todo', 'in_progress'])
-                ->whereNull('completed_at')
-                ->first();
-
-            if ($firstTask) {
-                $firstTask->update(['due_date' => $dueAt]);
-            } else {
-                Task::create([
-                    'firm_id' => $matter->firm_id,
-                    'matter_id' => $matter->id,
-                    'created_by_id' => $request->user()->id,
-                    'title' => 'Deadline — '.$matter->name,
-                    'priority' => 'high',
-                    'status' => 'todo',
-                    'due_date' => $dueAt,
-                ]);
-            }
-        }
+        $matter->deadline = $date ? substr((string) $date, 0, 10) : null;
+        $matter->save();
 
         return back()->with('success', 'Deadline updated.');
     }
@@ -819,13 +789,13 @@ class MatterController extends Controller
                 );
 
                 return true;
-                // Same earliest-open-deadline expression as the default order,
-                // pointed either way; matters without one always sink.
+                // The matter's own deadline, pointed either way. Matters
+                // without one always sink. Task due dates are not used.
             case 'deadline':
-                $fallback = $sortDir === 'desc' ? '1000-01-01 00:00:00' : '9999-12-31 23:59:59';
+                $fallback = $sortDir === 'desc' ? '1000-01-01' : '9999-12-31';
                 $query->orderByRaw(
-                    "COALESCE((SELECT MIN(due_date) FROM tasks WHERE tasks.matter_id = matters.id AND tasks.deleted_at IS NULL AND tasks.status IN (?, ?) AND tasks.completed_at IS NULL), ?) {$sortDir}",
-                    ['todo', 'in_progress', $fallback]
+                    "COALESCE(matters.deadline, CAST(? AS DATE)) {$sortDir}",
+                    [$fallback]
                 );
 
                 return true;
