@@ -121,8 +121,23 @@ abstract class TestCase extends BaseTestCase
         $user->givePermissionTo($manage ? ['view_finances', 'manage_finances'] : ['view_finances']);
     }
 
-    protected function actingAsUser(User $user): static
+    /**
+     * Sign in as someone who has finished two-step login.
+     *
+     * Existing tests mean "this person is fully signed in". Two-step login
+     * is required, so the helper records that setup is done and this session
+     * has already presented a code. Pass $withTwoFactor false only when the
+     * test is about someone who has not set it up yet.
+     */
+    protected function actingAsUser(User $user, bool $withTwoFactor = true): static
     {
+        if ($withTwoFactor && ! $user->totp_enabled) {
+            $user->forceFill([
+                'totp_enabled' => true,
+                'totp_secret' => $user->totp_secret ?: 'ABCDEFGHIJKLMNOP',
+            ])->save();
+        }
+
         $this->actingAs($user);
         session(['totp_verified' => true]);
 

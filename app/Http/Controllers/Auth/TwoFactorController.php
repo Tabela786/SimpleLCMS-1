@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Support\TwoFactorEnforcement;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -40,6 +41,11 @@ class TwoFactorController extends Controller
             return redirect()->route('dashboard');
         }
 
+        $user = request()->user();
+        if ($user && ! $user->totp_enabled && TwoFactorEnforcement::enrollmentRequired()) {
+            return redirect()->route('two-factor.setup');
+        }
+
         return Inertia::render('Auth/TwoFactor');
     }
 
@@ -50,6 +56,10 @@ class TwoFactorController extends Controller
         $user = $request->user();
 
         if (! $user->totp_enabled || ! $user->totp_secret) {
+            if (TwoFactorEnforcement::enrollmentRequired()) {
+                return redirect()->route('two-factor.setup');
+            }
+
             return redirect()->route('dashboard');
         }
 
@@ -192,6 +202,7 @@ class TwoFactorController extends Controller
         return Inertia::render('Auth/TwoFactorSetup', [
             'qrCodeUrl' => $qrCodeUrl,
             'secret' => $user->totp_secret,
+            'required' => TwoFactorEnforcement::enrollmentRequired(),
         ]);
     }
 
@@ -320,9 +331,10 @@ class TwoFactorController extends Controller
 
     public function disable(Request $request): RedirectResponse
     {
-        // The password alone must never be enough to strip the second factor:
-        // the route also carries `requires.two.factor`, so this session has
-        // already presented a valid code.
+        // The route stays so an old request is refused rather than looking
+        // like a missing page. The password alone must never be enough, and
+        // a live code must not be enough either: two-step login is required
+        // for every user and cannot be switched off.
         $request->validate([
             'password' => ['required', 'current_password'],
             'code' => ['required', 'string', 'digits:6'],
@@ -344,19 +356,11 @@ class TwoFactorController extends Controller
             return back()->withErrors(['code' => 'The verification code is invalid.']);
         }
 
-        $user->forceFill([
-            'totp_enabled' => false,
-            'totp_secret' => null,
-            'totp_recovery_codes' => null,
-            'totp_last_timestamp' => null,
-            'totp_failed_count' => 0,
-        ])->save();
-
         activity()->causedBy($user)
             ->withProperties(['ip' => $request->ip(), 'user_agent' => $request->userAgent()])
-            ->log('totp_disabled');
+            ->log('totp_disable_blocked');
 
-        return redirect()->route('dashboard')->with('success', '2FA has been disabled.');
+        abort(403, 'Two-step login is required for every user and cannot be switched off.');
     }
 
     /**

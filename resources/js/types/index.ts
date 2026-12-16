@@ -355,6 +355,8 @@ export interface PageProps {
     };
     unreadNotificationsCount: number;
     theme: string;
+    /** True when every user must set up two-step login before using the app. */
+    twoFactorRequired: boolean;
     /** Running (or paused) timer, if any — shared on every response so the header pill follows it across pages. */
     activeTimer: {
         matter_id: string;

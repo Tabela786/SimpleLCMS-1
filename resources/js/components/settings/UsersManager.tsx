@@ -59,7 +59,7 @@ export default function UsersManager({ users, availableRoles }: UsersManagerProp
     const isFirmAdmin = userRoles.includes('firm_admin') || userRoles.includes('super_admin');
 
     const confirmResetTwoFactor = (user: UserItem) => {
-        if (!window.confirm(`Reset 2FA for ${user.full_name}? They will sign in with password only until they set it up again. This is logged.`)) return;
+        if (!window.confirm(`Reset two-step login for ${user.full_name}? They will have to set it up again the next time they sign in, and they cannot use the system until they do. This is logged.`)) return;
         router.post(`/admin/users/${user.id}/reset-two-factor`);
     };
     const [createOpen, setCreateOpen] = useState(false);
@@ -258,7 +258,7 @@ export default function UsersManager({ users, availableRoles }: UsersManagerProp
                                                         </Button>
                                                         )}
                                                         {isFirmAdmin && user.totp_enabled && user.id !== auth.user?.id && (
-                                                        <Button variant="outline" size="sm" className="h-7 w-7 p-0" onClick={() => confirmResetTwoFactor(user)} title="Reset two-factor authentication">
+                                                        <Button variant="outline" size="sm" className="h-7 w-7 p-0" onClick={() => confirmResetTwoFactor(user)} title="Reset two-step login">
                                                             <ShieldOff className="h-3.5 w-3.5" />
                                                         </Button>
                                                         )}

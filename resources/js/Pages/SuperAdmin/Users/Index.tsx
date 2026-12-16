@@ -25,6 +25,7 @@ interface UserRow {
     email: string;
     role: string;
     is_active: boolean;
+    totp_enabled?: boolean;
     firm_id: string | null;
     firm?: { id: string; name: string } | null;
     created_at: string;
@@ -65,6 +66,7 @@ export default function UsersIndex({ users, firms, filters }: Props) {
     const [editUser, setEditUser] = useState<UserRow | null>(null);
     const [deleteConfirm, setDeleteConfirm] = useState<UserRow | null>(null);
     const [resetConfirm, setResetConfirm] = useState<UserRow | null>(null);
+    const [resetTwoFactor, setResetTwoFactor] = useState<UserRow | null>(null);
 
     const editForm = useForm({
         full_name: '',
@@ -110,6 +112,13 @@ export default function UsersIndex({ users, firms, filters }: Props) {
         if (!resetConfirm) return;
         useForm({}).put(`/superadmin/users/${resetConfirm.id}/reset-password`, {
             onSuccess: () => setResetConfirm(null),
+        });
+    };
+
+    const handleResetTwoFactor = () => {
+        if (!resetTwoFactor) return;
+        useForm({}).post(`/superadmin/users/${resetTwoFactor.id}/reset-two-factor`, {
+            onSuccess: () => setResetTwoFactor(null),
         });
     };
 
@@ -197,6 +206,11 @@ export default function UsersIndex({ users, firms, filters }: Props) {
                                                     <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setResetConfirm(user)} title="Reset Password">
                                                         <Key className="h-3.5 w-3.5" />
                                                     </Button>
+                                                    {user.role === 'firm_admin' && (
+                                                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setResetTwoFactor(user)} title="Reset two-step login">
+                                                        <Shield className="h-3.5 w-3.5" />
+                                                    </Button>
+                                                    )}
                                                     <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive" onClick={() => setDeleteConfirm(user)} title="Delete">
                                                         <Trash2 className="h-3.5 w-3.5" />
                                                     </Button>
@@ -296,6 +310,22 @@ export default function UsersIndex({ users, firms, filters }: Props) {
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setDeleteConfirm(null)}>Cancel</Button>
                         <Button variant="destructive" onClick={handleDelete}>Delete User</Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* Reset two-step login (firm admins only) */}
+            <Dialog open={!!resetTwoFactor} onOpenChange={() => setResetTwoFactor(null)}>
+                <DialogContent className="max-w-sm">
+                    <DialogHeader>
+                        <DialogTitle>Reset two-step login</DialogTitle>
+                    </DialogHeader>
+                    <p className="text-sm text-muted-foreground">
+                        Reset two-step login for <strong>{resetTwoFactor?.full_name}</strong>? They will have to set it up again the next time they sign in, and they cannot use the system until they do. This is written in the activity log.
+                    </p>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setResetTwoFactor(null)}>Cancel</Button>
+                        <Button onClick={handleResetTwoFactor}>Reset two-step login</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
