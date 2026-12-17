@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Document;
 use App\Models\Matter;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -180,6 +181,116 @@ class DocumentTest extends TestCase
             'file' => $file,
             'matter_id' => $matter2->id,
         ])->assertSessionHasErrors('matter_id');
+
+        $this->assertDatabaseCount('documents', 0);
+    }
+
+    public function test_upload_can_use_a_suggested_name_and_keeps_the_original(): void
+    {
+        Storage::fake('local');
+        $this->travelTo(Carbon::parse('2026-12-16 15:00:00', 'Europe/London'));
+        [$firm, $user] = $this->createFirmAndUser();
+        $matter = Matter::factory()->forFirm($firm, $user)->create();
+
+        $file = UploadedFile::fake()->create('contract.pdf', 100, 'application/pdf');
+
+        $this->actingAsUser($user)->post('/documents', [
+            'file' => $file,
+            'matter_id' => $matter->id,
+            'document_type' => 'Letter',
+        ])->assertSessionHasNoErrors();
+
+        $document = Document::where('matter_id', $matter->id)->firstOrFail();
+        $this->assertSame(
+            $matter->matter_number.' 2026-12-16 Letter - contract.pdf',
+            $document->name,
+        );
+        $this->assertSame('contract.pdf', $document->original_name);
+    }
+
+    public function test_upload_keeps_an_edited_name_and_the_original_file_name(): void
+    {
+        Storage::fake('local');
+        [$firm, $user] = $this->createFirmAndUser();
+        $matter = Matter::factory()->forFirm($firm, $user)->create();
+
+        $file = UploadedFile::fake()->create('statement.pdf', 80, 'application/pdf');
+
+        $this->actingAsUser($user)->post('/documents', [
+            'file' => $file,
+            'matter_id' => $matter->id,
+            'document_type' => 'Witness statement',
+            'name' => 'Witness bundle',
+        ])->assertSessionHasNoErrors();
+
+        $document = Document::where('matter_id', $matter->id)->firstOrFail();
+        $this->assertSame('Witness bundle.pdf', $document->name);
+        $this->assertSame('statement.pdf', $document->original_name);
+    }
+
+    public function test_upload_can_keep_the_original_name_on_purpose(): void
+    {
+        Storage::fake('local');
+        [$firm, $user] = $this->createFirmAndUser();
+        $matter = Matter::factory()->forFirm($firm, $user)->create();
+
+        $file = UploadedFile::fake()->create('scan.pdf', 40, 'application/pdf');
+
+        $this->actingAsUser($user)->post('/documents', [
+            'file' => $file,
+            'matter_id' => $matter->id,
+            'document_type' => 'ID',
+            'name' => 'Should not be used.pdf',
+            'use_original' => true,
+        ])->assertSessionHasNoErrors();
+
+        $document = Document::where('matter_id', $matter->id)->firstOrFail();
+        $this->assertSame('scan.pdf', $document->name);
+        $this->assertSame('scan.pdf', $document->original_name);
+    }
+
+    public function test_several_uploads_each_keep_their_own_original_name(): void
+    {
+        Storage::fake('local');
+        $this->travelTo(Carbon::parse('2026-12-16 11:00:00', 'Europe/London'));
+        [$firm, $user] = $this->createFirmAndUser();
+        $matter = Matter::factory()->forFirm($firm, $user)->create();
+
+        $this->actingAsUser($user)->post('/documents', [
+            'file' => UploadedFile::fake()->create('letter.pdf', 20, 'application/pdf'),
+            'matter_id' => $matter->id,
+            'document_type' => 'Letter',
+        ])->assertSessionHasNoErrors();
+
+        $this->actingAsUser($user)->post('/documents', [
+            'file' => UploadedFile::fake()->create('passport.pdf', 20, 'application/pdf'),
+            'matter_id' => $matter->id,
+            'document_type' => 'ID',
+            'name' => 'Client ID scan.pdf',
+        ])->assertSessionHasNoErrors();
+
+        $documents = Document::where('matter_id', $matter->id)->orderBy('original_name')->get();
+        $this->assertCount(2, $documents);
+        $this->assertSame('Client ID scan.pdf', $documents->firstWhere('original_name', 'passport.pdf')->name);
+        $this->assertSame('passport.pdf', $documents->firstWhere('original_name', 'passport.pdf')->original_name);
+        $this->assertSame(
+            $matter->matter_number.' 2026-12-16 Letter - letter.pdf',
+            $documents->firstWhere('original_name', 'letter.pdf')->name,
+        );
+        $this->assertSame('letter.pdf', $documents->firstWhere('original_name', 'letter.pdf')->original_name);
+    }
+
+    public function test_an_unknown_document_type_is_rejected(): void
+    {
+        Storage::fake('local');
+        [$firm, $user] = $this->createFirmAndUser();
+        $matter = Matter::factory()->forFirm($firm, $user)->create();
+
+        $this->actingAsUser($user)->post('/documents', [
+            'file' => UploadedFile::fake()->create('note.pdf', 10, 'application/pdf'),
+            'matter_id' => $matter->id,
+            'document_type' => 'Pleading',
+        ])->assertSessionHasErrors('document_type');
 
         $this->assertDatabaseCount('documents', 0);
     }
