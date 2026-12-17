@@ -223,6 +223,7 @@ export const PRACTICE_AREA_LABELS: Record<string, string> = {
     personal_injury: 'Personal Injury',
     discrimination: 'Discrimination',
     civil_litigation: 'Civil Litigation',
+    sar: 'Subject access request (SAR)',
     custom: 'Custom',
 };
 

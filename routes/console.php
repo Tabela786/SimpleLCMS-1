@@ -15,6 +15,10 @@ Artisan::command('inspire', function () {
 // when to fire this. See app/Console/Commands/SendDeadlineNotifications.php.
 Schedule::command('app:send-deadline-notifications')->dailyAt('07:00');
 
+// Prepare chasers for letters still unsigned 7 days after they were sent.
+// This never sends email. A person still has to click Send.
+Schedule::command('app:prepare-letter-chasers')->dailyAt('07:15');
+
 // Client payment reminders (due soon / due today / 7, 14 and 30 days
 // overdue). Opt-in per firm under Settings -> Company. See
 // app/Console/Commands/SendInvoiceReminders.php.

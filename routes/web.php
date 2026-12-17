@@ -16,8 +16,10 @@ use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\FirmSetupController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\LedgerController;
+use App\Http\Controllers\LetterTemplateController;
 use App\Http\Controllers\MatterController;
 use App\Http\Controllers\MatterExpenseController;
+use App\Http\Controllers\MatterLetterController;
 use App\Http\Controllers\MatterNoteController;
 use App\Http\Controllers\MatterTimeEntryController;
 use App\Http\Controllers\NotificationController;
@@ -164,6 +166,16 @@ Route::middleware(['auth', 'requires.two.factor', 'verified', 'set.tenant', 'red
     Route::post('/matters/{matter}/expenses', [MatterExpenseController::class, 'store'])->name('matters.expenses.store');
     Route::put('/matters/{matter}/expenses/{expense}', [MatterExpenseController::class, 'update'])->name('matters.expenses.update');
     Route::delete('/matters/{matter}/expenses/{expense}', [MatterExpenseController::class, 'destroy'])->name('matters.expenses.destroy');
+    Route::get('/matters/{matter}/letters/{letter}/download', [MatterLetterController::class, 'download'])->name('matters.letters.download');
+    Route::get('/matters/{matter}/letters/{letter}/preview', [MatterLetterController::class, 'preview'])->name('matters.letters.preview');
+    Route::post('/matters/{matter}/letters/{letter}/replace', [MatterLetterController::class, 'replace'])->name('matters.letters.replace');
+    Route::post('/matters/{matter}/letters/{letter}/send', [MatterLetterController::class, 'send'])->middleware('throttle:10,1')->name('matters.letters.send');
+    Route::post('/matters/{matter}/letters/{letter}/posted', [MatterLetterController::class, 'posted'])->name('matters.letters.posted');
+    Route::post('/matters/{matter}/letters/{letter}/signed', [MatterLetterController::class, 'signed'])->name('matters.letters.signed');
+    Route::get('/matters/{matter}/letters/{letter}/signed', [MatterLetterController::class, 'downloadSigned'])->name('matters.letters.signed.download');
+    Route::get('/matters/{matter}/letters/{letter}/chaser', [MatterLetterController::class, 'downloadChaser'])->name('matters.letters.chaser.download');
+    Route::post('/matters/{matter}/letters/{letter}/chaser/replace', [MatterLetterController::class, 'replaceChaser'])->name('matters.letters.chaser.replace');
+    Route::post('/matters/{matter}/letters/{letter}/chaser/send', [MatterLetterController::class, 'sendChaser'])->middleware('throttle:10,1')->name('matters.letters.chaser.send');
 
     // Contacts. The missing-surnames list must be registered before the
     // resource, or "missing-surnames" is treated as a contact id.
@@ -253,6 +265,10 @@ Route::middleware(['auth', 'requires.two.factor', 'verified', 'set.tenant', 'red
     Route::put('/settings/password', [SettingsController::class, 'updatePassword'])
         ->middleware('throttle:5,1')
         ->name('settings.password');
+    Route::post('/settings/letter-templates', [LetterTemplateController::class, 'store'])->name('settings.letter-templates.store');
+    Route::delete('/settings/letter-templates/{template}', [LetterTemplateController::class, 'destroy'])->name('settings.letter-templates.destroy');
+    Route::get('/settings/letter-templates/{template}/download', [LetterTemplateController::class, 'download'])->name('settings.letter-templates.download');
+    Route::put('/settings/letter-from-email', [LetterTemplateController::class, 'updateFromEmail'])->name('settings.letter-from-email');
 
     // SRA ledger: no update/delete routes exist by design (reversals only).
     Route::get('/ledger/cash-sheet', [LedgerController::class, 'cashSheet'])->name('ledger.cash-sheet');

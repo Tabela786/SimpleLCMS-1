@@ -20,6 +20,7 @@ class DefaultRoles
         'view_time_entries', 'create_time_entries', 'edit_time_entries',
         'create_expenses', 'edit_expenses', 'delete_expenses',
         'view_documents', 'upload_documents',
+        'send_letters',
         'view_calendar', 'create_events', 'edit_events',
         'view_tasks', 'create_tasks', 'edit_tasks',
         'post_ledger',

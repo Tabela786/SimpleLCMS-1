@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Admin\RoleController;
+use App\Models\LetterTemplate;
 use App\Models\User;
 use App\Rules\AssignableRole;
+use App\Support\Letters\LetterCatalogue;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -117,13 +119,47 @@ class SettingsController extends Controller
 
         }
 
+        $canManageLetterTemplates = (bool) ($firm && $user->is_active && (
+            $user->isFirmAdmin() || $user->hasPermissionTo('manage_letter_templates')
+        ));
+
+        $letterTemplateRows = [];
+        if ($canManageLetterTemplates) {
+            $stored = LetterTemplate::where('firm_id', $firmId)->get();
+            foreach (LetterCatalogue::MATTER_TYPES as $type => $typeLabel) {
+                $templates = [];
+                foreach (array_keys(LetterCatalogue::KINDS) as $kind) {
+                    $match = $stored->first(fn ($row) => $row->kind === $kind && $row->matter_type === $type);
+                    $templates[$kind] = $match ? [
+                        'id' => $match->id,
+                        'original_name' => $match->original_name,
+                        'updated_at' => $match->updated_at?->toIso8601String(),
+                    ] : null;
+                }
+                $letterTemplateRows[] = [
+                    'matter_type' => $type,
+                    'label' => $typeLabel,
+                    'templates' => $templates,
+                ];
+            }
+        }
+
         return Inertia::render('Settings/Index', [
             'preferences' => $user->preferences ?? ['theme' => 'light'],
             'canEditFirm' => $canEditFirm,
             'canManageTeam' => $canManageTeam,
             'canManageRoles' => $canManageRoles,
+            'canManageLetterTemplates' => $canManageLetterTemplates,
             'firm' => $canEditFirm ? $firm : null,
             'isSuperAdmin' => $user->hasRole('super_admin'),
+            'letterTemplateRows' => $letterTemplateRows,
+            'letterKinds' => collect(LetterCatalogue::KINDS)->map(fn ($label, $key) => [
+                'key' => $key,
+                'label' => $label,
+            ])->values(),
+            'letterMergeFields' => LetterCatalogue::MERGE_FIELDS,
+            'letterFromEmail' => $firm?->letter_from_email ?? '',
+            'letterFromFallback' => (string) config('mail.from.address'),
             ...$team,
         ]);
     }

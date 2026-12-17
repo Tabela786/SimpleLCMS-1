@@ -55,6 +55,8 @@ class RolePermissionSeeder extends Seeder
             'view_documents',
             'upload_documents',
             'delete_documents',
+            'send_letters',
+            'manage_letter_templates',
             'manage_calendar',
             'view_calendar',
             'create_events',

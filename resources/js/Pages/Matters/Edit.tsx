@@ -228,6 +228,7 @@ export default function EditMatter({ matter, users, contacts, viewFinancial }: P
                                             <SelectItem value="personal_injury">Personal Injury</SelectItem>
                                             <SelectItem value="discrimination">Discrimination</SelectItem>
                                             <SelectItem value="civil_litigation">Civil Litigation</SelectItem>
+                                            <SelectItem value="sar">Subject access request (SAR)</SelectItem>
                                             <SelectItem value="custom">Custom</SelectItem>
                                         </SelectContent>
                                     </Select>
