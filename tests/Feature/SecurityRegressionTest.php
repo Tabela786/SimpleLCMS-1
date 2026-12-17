@@ -430,10 +430,12 @@ class SecurityRegressionTest extends TestCase
         $this->assertStringNotContainsString('";attachment;', $disposition);
     }
 
-    /** SL-05: registration cannot mint a second account for a known address */
-    public function test_registration_rejects_an_existing_email(): void
+    /** SL-05: public registration is closed, so it cannot mint a firm or a second account */
+    public function test_public_registration_is_closed(): void
     {
         [$firm, $victim] = $this->createFirmAndUser(['email' => 'partner@victimfirm.co.uk']);
+        $firmsBefore = Firm::count();
+        $usersBefore = User::count();
 
         $this->post('/register', [
             'firm_name' => 'Attacker LLP',
@@ -441,10 +443,13 @@ class SecurityRegressionTest extends TestCase
             'email' => 'partner@victimfirm.co.uk',
             'password' => 'AttackerPassword123!',
             'password_confirmation' => 'AttackerPassword123!',
-        ])->assertSessionHasErrors('email');
+        ])->assertRedirect(route('login'));
 
+        $this->assertGuest();
         $this->assertSame(1, User::where('email', 'partner@victimfirm.co.uk')->count());
         $this->assertDatabaseMissing('firms', ['name' => 'Attacker LLP']);
+        $this->assertSame($firmsBefore, Firm::count());
+        $this->assertSame($usersBefore, User::count());
     }
 
     /** SL-25: an unverified account cannot reach the application */

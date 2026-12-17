@@ -64,8 +64,9 @@ class Firm extends Model
     {
         // Every firm owns an editable lawyer role from birth: the shared
         // template row must never be assigned, so it is provisioned here at
-        // the single choke point all firm creation flows through (signup,
-        // superadmin console, seeders, factories). Idempotent by design.
+        // the single choke point all firm creation flows through (the
+        // super-admin console, seeders and factories). Public signup is
+        // closed. Idempotent by design.
         static::created(fn (Firm $firm) => ProvisionsFirmRoles::for($firm));
     }
 

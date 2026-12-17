@@ -1,3 +1,5 @@
+// Not routed. Public registration is closed; only the platform super admin
+// creates firms. The page is kept so the previous version stays in the project.
 import { Head, Link, useForm } from '@inertiajs/react';
 import AuthLayout from '@/Layouts/AuthLayout';
 import { Button } from '@/components/ui/button';
