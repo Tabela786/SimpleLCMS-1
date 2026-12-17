@@ -26,11 +26,11 @@ interface Props {
     filterOptions: { matters: { id: string; name: string; matter_number: string }[]; users: { id: string; full_name: string }[]; };
 }
 
-const statusVariant: Record<string, 'default' | 'success' | 'warning' | 'destructive' | 'secondary'> = {
-    draft: 'secondary', sent: 'warning', partial: 'warning', paid: 'success', written_off: 'secondary', cancelled: 'destructive',
+const statusVariant: Record<string, 'default' | 'success' | 'warning' | 'destructive' | 'secondary' | 'info'> = {
+    draft: 'secondary', approved: 'info', sent: 'warning', partial: 'warning', paid: 'success', written_off: 'secondary', cancelled: 'destructive', credited: 'secondary',
 };
 const statusLabel: Record<string, string> = {
-    draft: 'Draft', sent: 'Sent', partial: 'Partial', paid: 'Paid', written_off: 'Written Off', cancelled: 'Cancelled',
+    draft: 'Draft', approved: 'Approved', sent: 'Sent', partial: 'Part paid', paid: 'Paid', written_off: 'Written off', cancelled: 'Cancelled', credited: 'Credited',
 };
 const TIMEFRAMES = [
     { value: 'all', label: 'All Time' }, { value: 'today', label: 'Today' }, { value: 'week', label: 'Week' },
@@ -164,9 +164,13 @@ export default function BillingIndex({ invoices, stats, filters, filterOptions }
                     <h1 className="text-2xl font-extrabold tracking-tight">Billing</h1>
                     <p className="text-sm text-muted-foreground mt-1">Invoices, payments and outstanding — filter by timeframe, matter and team.</p>
                 </div>
-                {canCreateInvoice && (
-                    <Button asChild className="gap-2"><Link href="/billing/create"><Plus className="h-4 w-4" /> New Invoice</Link></Button>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                    <Button asChild variant="outline"><Link href="/billing/month-end">Month-end</Link></Button>
+                    <Button asChild variant="outline"><Link href="/billing/chasers">Chasers</Link></Button>
+                    {canCreateInvoice && (
+                        <Button asChild className="gap-2"><Link href="/billing/create"><Plus className="h-4 w-4" /> New Invoice</Link></Button>
+                    )}
+                </div>
             </div>
 
             {/* Stats - transaction style: just colored icons, values stay black */}
@@ -237,7 +241,7 @@ export default function BillingIndex({ invoices, stats, filters, filterOptions }
                                 <SelectItem value="all">All statuses</SelectItem>
                                 <SelectItem value="outstanding">Outstanding</SelectItem>
                                 <SelectItem value="overdue">Overdue</SelectItem>
-                                <SelectItem value="draft">Draft</SelectItem><SelectItem value="sent">Sent</SelectItem><SelectItem value="partial">Partial</SelectItem>
+                                <SelectItem value="draft">Draft</SelectItem><SelectItem value="approved">Approved</SelectItem><SelectItem value="sent">Sent</SelectItem><SelectItem value="partial">Part paid</SelectItem>
                                 <SelectItem value="paid">Paid</SelectItem><SelectItem value="written_off">Written Off</SelectItem><SelectItem value="cancelled">Cancelled</SelectItem>
                             </SelectContent>
                         </Select>

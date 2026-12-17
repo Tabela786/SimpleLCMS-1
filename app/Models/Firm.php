@@ -29,8 +29,8 @@ class Firm extends Model
         'logo_path', 'signature_path', 'settings', 'subscription_status', 'trial_ends_at',
         'address_line1', 'address_line2', 'city', 'county', 'postcode',
         'phone', 'email', 'letter_from_email', 'website', 'timezone', 'default_hourly_rate',
-        'invoice_prefix', 'invoice_sequence', 'vat_rate', 'payment_terms_days',
-        'invoice_reminders_enabled',
+        'invoice_prefix', 'invoice_sequence', 'credit_note_sequence', 'vat_rate', 'vat_registered', 'payment_terms_days',
+        'invoice_reminders_enabled', 'invoice_from_email',
         'bank_name', 'bank_sort_code', 'bank_account_number', 'bank_account_name',
         'bank_iban', 'bank_swift_code', 'payment_instructions',
     ];
@@ -51,8 +51,44 @@ class Firm extends Model
             'setup_token_expires_at' => 'datetime',
             'default_hourly_rate' => 'decimal:2',
             'vat_rate' => 'decimal:2',
+            'vat_registered' => 'boolean',
             'invoice_reminders_enabled' => 'boolean',
+            'credit_note_sequence' => 'integer',
         ];
+    }
+
+    /** Output VAT is charged only when the firm says it is VAT registered. */
+    public function chargesVat(): bool
+    {
+        return (bool) ($this->vat_registered ?? true);
+    }
+
+    /**
+     * The rate used on a new draft. Not registered means no VAT, whatever
+     * rate is stored. A blank rate on a registered firm falls back to 20%.
+     */
+    public function effectiveVatRate(): float
+    {
+        if (! $this->chargesVat()) {
+            return 0.0;
+        }
+
+        return $this->vat_rate === null ? 20.0 : (float) $this->vat_rate;
+    }
+
+    /**
+     * Address invoices and chasers are sent from. Falls back to the
+     * application's mail-from when the firm has not set one.
+     */
+    public function invoiceSendingAddress(): string
+    {
+        $candidate = trim((string) ($this->invoice_from_email ?? ''));
+
+        if (filter_var($candidate, FILTER_VALIDATE_EMAIL)) {
+            return $candidate;
+        }
+
+        return (string) config('mail.from.address');
     }
 
     public function getActivitylogOptions(): LogOptions

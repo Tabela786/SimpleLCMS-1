@@ -5,6 +5,7 @@ namespace App\Services\Accounting;
 use App\Exceptions\SraComplianceException;
 use App\Models\BankReconciliation;
 use App\Models\FinancialTransaction;
+use App\Models\Invoice;
 use App\Models\LedgerPosting;
 use App\Models\Matter;
 use App\Models\TrustEntry;
@@ -145,6 +146,8 @@ class LedgerService
         }
 
         return DB::transaction(function () use ($data, $amount) {
+            $this->lockMatter($data['matter_id']);
+            $this->assertBillGivenBeforeTransfer($data, $amount);
             $this->assertSufficientClientFunds($data['matter_id'], $amount);
 
             $transaction = $this->createTransaction($data, 'client_to_office_transfer', $amount);
@@ -266,6 +269,79 @@ class LedgerService
             'notes' => $internalNotes ?: null,
             'performed_by' => $this->userId,
         ]);
+    }
+
+    /**
+     * Post a bill of costs to the office side of the client ledger.
+     *
+     * A bill is a debt, not a movement of money: one debit on the office
+     * ledger (matter_business). Client cash is not touched. A later
+     * client-to-office transfer credits that same ledger, so the debt and
+     * the money taken for it can be seen together. The original posting is
+     * never edited; a credit note reverses it.
+     *
+     * @param  array{matter_id:string, transaction_date:string, narrative:string, reference:string, amount:string}  $data
+     */
+    public function recordBill(array $data): FinancialTransaction
+    {
+        $amount = $this->normalizeAmount($data['amount']);
+
+        if (blank($data['reference'] ?? null)) {
+            throw new SraComplianceException('A bill must carry its invoice number.');
+        }
+
+        return DB::transaction(function () use ($data, $amount) {
+            $this->lockMatter($data['matter_id']);
+
+            $transaction = $this->createTransaction($data, 'bill', $amount);
+            $officeLeg = $this->post($transaction, 'matter_business', 'debit', $amount, $data['transaction_date']);
+            $this->stampBalanceAfter($officeLeg);
+
+            return $transaction->load('postings');
+        });
+    }
+
+    /**
+     * SRA Accounts Rules, Rule 4.3: client money may be transferred for costs
+     * only after the bill has been given to the client, and only for the
+     * specific sum on that bill. Applies when the reference is one of this
+     * firm's invoice numbers. A reference that is not an invoice is left to
+     * the existing transfer rules.
+     *
+     * @param  array{matter_id:string, reference?:string, amount?:string}  $data
+     */
+    protected function assertBillGivenBeforeTransfer(array $data, string $amount): void
+    {
+        $reference = trim((string) ($data['reference'] ?? ''));
+        if ($reference === '') {
+            return;
+        }
+
+        $invoice = Invoice::acrossAllFirms()
+            ->where('firm_id', $this->firmId)
+            ->where('invoice_number', $reference)
+            ->first();
+
+        if (! $invoice) {
+            return;
+        }
+
+        if ($invoice->matter_id !== $data['matter_id']) {
+            throw new SraComplianceException('That bill belongs to a different matter.');
+        }
+
+        if (! in_array($invoice->status, ['sent', 'partial', 'paid'], true)) {
+            throw new SraComplianceException(
+                'Client money cannot be transferred for costs until the bill has been given to the client. Approve the invoice and send it first (SRA Accounts Rules, Rule 4.3).'
+            );
+        }
+
+        $billTotal = number_format((float) $invoice->total, 2, '.', '');
+        if (bccomp($amount, $billTotal, 2) === 1) {
+            throw new SraComplianceException(
+                'The transfer is larger than the bill (£'.$billTotal.'). Client money may only be taken for the specific sum on the invoice.'
+            );
+        }
     }
 
     // ── Internals ───────────────────────────────────────────────

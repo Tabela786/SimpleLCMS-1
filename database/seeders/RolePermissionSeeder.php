@@ -75,6 +75,7 @@ class RolePermissionSeeder extends Seeder
             'view_finances',
             'manage_finances',
             'manage_data_import',
+            'approve_invoices',
         ];
 
         foreach ($permissions as $permission) {

@@ -9,7 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { Separator } from '@/components/ui/separator';
-import { ArrowLeft, Plus, Trash2, Clock, Receipt, PlusCircle, Send, Save } from 'lucide-react';
+import { ArrowLeft, Plus, Trash2, Clock, Receipt, PlusCircle, Save } from 'lucide-react';
 import { cn, formatCurrency, formatDuration } from '@/lib/utils';
 import type { Contact, Matter, TimeEntry, Expense } from '@/types';
 
@@ -79,8 +79,6 @@ export default function CreateInvoice({ matters, unbilledTime, unbilledExpenses,
 
     const matterTime     = useMemo(() => selectedMatter ? unbilledTime.filter(t => t.matter_id === selectedMatter.id) : [], [selectedMatter, unbilledTime]);
     const matterExpenses = useMemo(() => selectedMatter ? unbilledExpenses.filter(e => e.matter_id === selectedMatter.id) : [], [selectedMatter, unbilledExpenses]);
-    const canSendToClient = Boolean(selectedMatter?.contacts?.some(c => c.email || c.contact_person_email));
-
     const clientName = useMemo(() => {
         if (!selectedMatter?.contacts?.length) return null;
         const clients = selectedMatter.contacts.filter(c => ['client','claimant','applicant'].includes(c.pivot?.role ?? ''));
@@ -258,10 +256,9 @@ export default function CreateInvoice({ matters, unbilledTime, unbilledExpenses,
                                 </div>
 
                                 <div className="space-y-2">
-                                    <Label>Invoice Number *</Label>
-                                    <Input value={data.invoice_number} readOnly className="h-10 bg-muted text-muted-foreground cursor-not-allowed" title="Auto-generated — not editable" />
-                                    {errors.invoice_number && <p className="text-xs text-destructive">{errors.invoice_number}</p>}
-                                    <p className="text-xs text-muted-foreground">Auto-generated — cannot be edited</p>
+                                    <Label>Next number</Label>
+                                    <Input value={data.invoice_number} readOnly className="h-10 bg-muted text-muted-foreground cursor-not-allowed" title="Assigned when the invoice is approved" />
+                                    <p className="text-xs text-muted-foreground">Shown for information. The number is given when the draft is approved, not before.</p>
                                 </div>
                             </div>
 
@@ -519,41 +516,16 @@ export default function CreateInvoice({ matters, unbilledTime, unbilledExpenses,
                         </Card>
                     </div>
 
-                    {/* ── Message to client (only used by Create & Send) ── */}
-                    <Card className="surface-card mb-5">
-                        <CardHeader className="pb-3">
-                            <CardTitle className="text-base tracking-tight">Message to client</CardTitle>
-                        </CardHeader>
-                        <CardContent className="space-y-2">
-                            <Textarea
-                                value={data.message}
-                                onChange={e => setData('message', e.target.value)}
-                                placeholder="Optional note included when you use Create & Send to Client…"
-                                rows={3}
-                                className="resize-none text-sm"
-                            />
-                            <p className="text-xs text-muted-foreground">Internal notes above are never emailed. This message is only used when the invoice is sent.</p>
-                            {errors.message && <p className="text-xs text-destructive">{errors.message}</p>}
-                        </CardContent>
-                    </Card>
-
-                    {/* ── Actions ── */}
-                    {selectedMatter && !canSendToClient && (
-                        <p className="mb-3 text-xs text-amber-700">
-                            This matter has no client contact with an email address. Add one on the matter before using Create &amp; Send.
-                        </p>
-                    )}
+                    <p className="mb-3 text-xs text-muted-foreground">
+                        Saving creates a draft only. Nothing is numbered or emailed. After someone approves it, use Send on the invoice.
+                    </p>
                     <div className="flex gap-3 justify-end pb-6">
                         <Button type="button" variant="outline" asChild>
                             <Link href="/billing">Cancel</Link>
                         </Button>
-                        <Button type="submit" variant="outline" disabled={processing || data.line_items.length === 0 || !data.matter_id} onClick={submit('draft')} className="gap-2">
+                        <Button type="submit" disabled={processing || data.line_items.length === 0 || !data.matter_id} onClick={submit('draft')} className="gap-2">
                             <Save className="h-4 w-4" />
-                            {processing && data.action === 'draft' ? 'Saving…' : 'Save as Draft'}
-                        </Button>
-                        <Button type="submit" disabled={processing || data.line_items.length === 0 || !data.matter_id || !canSendToClient} onClick={submit('send')} className="gap-2">
-                            <Send className="h-4 w-4" />
-                            {processing && data.action === 'send' ? 'Creating & Sending…' : 'Create & Send to Client'}
+                            {processing ? 'Saving…' : 'Save as draft'}
                         </Button>
                     </div>
                 </form>

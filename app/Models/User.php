@@ -156,4 +156,13 @@ class User extends Authenticatable implements MustVerifyEmail
     {
         return $this->canViewFinances();
     }
+
+    /**
+     * May approve a draft invoice. Firm admins hold every permission;
+     * everyone else needs approve_invoices granted to them.
+     */
+    public function canApproveInvoices(): bool
+    {
+        return $this->is_active && ($this->isFirmAdmin() || $this->hasPermissionTo('approve_invoices'));
+    }
 }

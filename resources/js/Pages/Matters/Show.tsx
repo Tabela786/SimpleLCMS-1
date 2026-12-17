@@ -425,6 +425,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
         date: new Date().toISOString().slice(0, 10),
         amount: '',
         vat_amount: '',
+        vatable: false,
         billable: true,
         vendor: '',
         category: '',
@@ -820,6 +821,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
             date: expense?.date ? String(expense.date).slice(0, 10) : new Date().toISOString().slice(0, 10),
             amount: expense ? String(expense.amount ?? '') : '',
             vat_amount: expense && Number(expense.vat_amount) ? String(expense.vat_amount) : '',
+            vatable: expense ? Boolean(expense.vatable) : false,
             billable: expense ? Boolean(expense.billable) : true,
             vendor: expense?.vendor ?? '',
             category: expense?.category ?? '',
@@ -836,6 +838,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                 date: expenseForm.date,
                 amount: Number(expenseForm.amount),
                 vat_amount: expenseForm.vat_amount === '' ? 0 : Number(expenseForm.vat_amount),
+                vatable: Boolean(expenseForm.vatable),
                 billable: Boolean(expenseForm.billable),
                 vendor: expenseForm.vendor || null,
                 category: expenseForm.category || null,
@@ -1230,11 +1233,13 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                         </Button>
                     )}
                     {canManageFinances && !matterLocked && (
-                        <Button asChild size="sm" variant="outline">
-                            <Link href={`/billing/create?matter_id=${matter.id}`}>
-                                <Receipt className="h-4 w-4 mr-1" />
-                                New Invoice
-                            </Link>
+                        <Button size="sm" variant="outline" type="button" onClick={() => {
+                            if (confirm('Prepare a draft invoice from the unbilled time and disbursements on this matter? Nothing is numbered or emailed.')) {
+                                router.post(`/matters/${matter.id}/invoices/draft`);
+                            }
+                        }}>
+                            <Receipt className="h-4 w-4 mr-1" />
+                            Create invoice
                         </Button>
                     )}
                     {ledgerBalances && (
@@ -2139,14 +2144,14 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                                     <Badge variant={exp.billable ? 'success' : 'secondary'} className="text-xs">{exp.billable ? 'Yes' : 'No'}</Badge>
                                                 </TableCell>
                                                 <TableCell className="text-right text-muted-foreground tabular-nums hidden sm:table-cell">
-                                                    {Number(exp.vat_amount) ? formatCurrency(Number(exp.vat_amount)) : '—'}
+                                                    {exp.vatable ? 'Yes' : 'No'}
                                                 </TableCell>
                                                 <TableCell className="text-right font-semibold tabular-nums">{formatCurrency(Number(exp.amount || 0))}</TableCell>
                                                 <TableCell className="text-center">
-                                                    <Badge variant={exp.billed ? 'default' : 'warning'} className="text-xs">{exp.billed ? 'Billed' : 'Unbilled'}</Badge>
+                                                    <Badge variant={exp.billed ? 'default' : 'warning'} className="text-xs">{exp.billed ? 'Billed' : exp.invoice_id ? 'On draft' : 'Unbilled'}</Badge>
                                                 </TableCell>
                                                 <TableCell className="text-right whitespace-nowrap">
-                                                    {exp.billed ? (
+                                                    {exp.billed || exp.invoice_id ? (
                                                         <span className="text-xs text-muted-foreground">Locked</span>
                                                     ) : (canEditExpense || canDeleteExpense) ? (
                                                         <div className="flex items-center justify-end gap-1">
@@ -2567,12 +2572,19 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                 </Button>
                             )}
                             {canManageFinances && !matterLocked && (
-                                <Button size="sm" asChild>
-                                    <Link href={`/billing/create?matter_id=${matter.id}`}>
+                                <div className="flex items-center gap-2">
+                                    <Button size="sm" variant="outline" asChild>
+                                        <Link href={`/billing/create?matter_id=${matter.id}`}>Custom</Link>
+                                    </Button>
+                                    <Button size="sm" type="button" onClick={() => {
+                                        if (confirm('Prepare a draft invoice from the unbilled time and disbursements on this matter? Nothing is numbered or emailed.')) {
+                                            router.post(`/matters/${matter.id}/invoices/draft`);
+                                        }
+                                    }}>
                                         <Plus className="h-3.5 w-3.5 mr-1" />
-                                        New Invoice
-                                    </Link>
-                                </Button>
+                                        Create invoice
+                                    </Button>
+                                </div>
                             )}
                         </div>
                     </CardHeader>
@@ -2594,7 +2606,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                     <TableBody>
                                         {matter.invoices.map((inv: any) => (
                                             <TableRow key={inv.id}>
-                                                <TableCell className="font-medium">{inv.invoice_number}</TableCell>
+                                                <TableCell className="font-medium">{inv.invoice_number || 'Draft'}</TableCell>
                                                 <TableCell className="text-muted-foreground hidden md:table-cell">{formatDate(inv.created_at)}</TableCell>
                                                 <TableCell className={cn('hidden lg:table-cell', inv.status === 'sent' && isOverdueDate(inv.due_date) ? 'text-destructive font-medium' : 'text-muted-foreground')}>
                                                     {formatDate(inv.due_date)}
@@ -2604,8 +2616,8 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                                     {formatCurrency(Number(inv.amount_paid || 0))}
                                                 </TableCell>
                                                 <TableCell>
-                                                    <Badge variant={inv.status === 'paid' ? 'success' : inv.status === 'sent' ? 'warning' : inv.status === 'partial' ? 'warning' : 'secondary'} className="text-xs capitalize">
-                                                        {inv.status}
+                                                    <Badge variant={inv.status === 'paid' ? 'success' : inv.status === 'sent' || inv.status === 'partial' ? 'warning' : 'secondary'} className="text-xs">
+                                                        {{ draft: 'Draft', approved: 'Approved', sent: 'Sent', partial: 'Part paid', paid: 'Paid', cancelled: 'Cancelled', written_off: 'Written off', credited: 'Credited' }[inv.status as string] || inv.status}
                                                     </Badge>
                                                 </TableCell>
                                                 <TableCell>
@@ -2622,11 +2634,15 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                             <div className="px-6 py-10 text-center text-sm text-muted-foreground">
                                 <PoundSterling className="h-8 w-8 mx-auto mb-2 text-muted-foreground/30" />
                                 No invoices yet.
+                                {canManageFinances && !matterLocked && (
                                 <div className="mt-3">
-                                    <Button size="sm" asChild>
-                                        <Link href={`/billing/create?matter_id=${matter.id}`}>Create first invoice</Link>
-                                    </Button>
+                                    <Button size="sm" type="button" onClick={() => {
+                                        if (confirm('Prepare a draft invoice from the unbilled time and disbursements on this matter? Nothing is numbered or emailed.')) {
+                                            router.post(`/matters/${matter.id}/invoices/draft`);
+                                        }
+                                    }}>Create invoice</Button>
                                 </div>
+                                )}
                             </div>
                         )}
                     </CardContent>
@@ -2995,9 +3011,15 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                 <span className="flex h-7 w-7 items-center justify-center rounded-[8px] bg-[#007A78] text-white shrink-0"><Receipt className="h-3.5 w-3.5" /></span>
                                 <h3 className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Recent Invoices</h3>
                             </div>
-                            <Link href={`/billing/create?matter_id=${matter.id}`} className="text-xs font-semibold text-[#007A78] hover:underline">
-                                + New
-                            </Link>
+                            {canManageFinances && !matterLocked && (
+                            <button type="button" className="text-xs font-semibold text-[#007A78] hover:underline" onClick={() => {
+                                if (confirm('Prepare a draft invoice from the unbilled time and disbursements on this matter? Nothing is numbered or emailed.')) {
+                                    router.post(`/matters/${matter.id}/invoices/draft`);
+                                }
+                            }}>
+                                + Create
+                            </button>
+                            )}
                         </div>
                         <CardContent className="p-0">
                             {!matter.invoices?.length ? (
@@ -3137,6 +3159,18 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                 />
                             </div>
                         </div>
+                        <label className="flex items-start gap-3 rounded-lg border p-3">
+                            <input
+                                type="checkbox"
+                                className="mt-0.5 h-4 w-4 rounded accent-primary"
+                                checked={expenseForm.vatable}
+                                onChange={(e) => setExpenseForm((p) => ({ ...p, vatable: e.target.checked }))}
+                            />
+                            <span>
+                                <span className="text-sm font-medium">VAT applies when this is billed</span>
+                                <span className="mt-1 block text-xs text-muted-foreground">Tick this for a disbursement that should have VAT added on the invoice. Leave it unticked for court fees and other items with no VAT. The amount above stays as you entered it.</span>
+                            </span>
+                        </label>
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <div className="space-y-2">
                                 <Label className="text-sm font-medium">Vendor</Label>

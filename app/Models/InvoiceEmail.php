@@ -35,6 +35,10 @@ class InvoiceEmail extends Model
 
     public const TYPE_PAYMENT_RECEIPT = 'payment_receipt';
 
+    public const TYPE_CHASER_1 = 'chaser_1';
+
+    public const TYPE_CHASER_2 = 'chaser_2';
+
     public const STATUS_QUEUED = 'queued';
 
     public const STATUS_SENT = 'sent';
@@ -54,6 +58,8 @@ class InvoiceEmail extends Model
         self::TYPE_REMINDER_OVERDUE_7,
         self::TYPE_REMINDER_OVERDUE_14,
         self::TYPE_REMINDER_OVERDUE_30,
+        self::TYPE_CHASER_1,
+        self::TYPE_CHASER_2,
     ];
 
     protected $keyType = 'string';
@@ -139,6 +145,8 @@ class InvoiceEmail extends Model
             self::TYPE_REMINDER_OVERDUE_14 => '14 days overdue reminder',
             self::TYPE_REMINDER_OVERDUE_30 => '30 days overdue reminder',
             self::TYPE_PAYMENT_RECEIPT => 'Payment receipt',
+            self::TYPE_CHASER_1 => 'Chaser 1',
+            self::TYPE_CHASER_2 => 'Chaser 2',
             default => ucfirst(str_replace('_', ' ', $this->type)),
         };
     }
