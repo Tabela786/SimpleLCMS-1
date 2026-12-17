@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Combobox } from '@/components/ui/combobox';
 import { formatCurrency, formatDate, isOverdueDate, cn, hasPermission, matterComboboxOptions } from '@/lib/utils';
 import { Plus, Search, FileText, AlertCircle, CheckCircle, Clock, X, Filter, Calendar, Briefcase, User } from 'lucide-react';
+import { AccountBadge } from '@/components/AccountBadge';
 import type { Invoice, PaginatedData, PageProps } from '@/types';
 
 function useDebounce(value: string, delay: number) {
@@ -162,7 +163,10 @@ export default function BillingIndex({ invoices, stats, filters, filterOptions }
 
             <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
                 <div>
-                    <h1 className="text-2xl font-extrabold tracking-tight">Billing</h1>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <h1 className="text-2xl font-extrabold tracking-tight">Billing</h1>
+                        <AccountBadge account="office" />
+                    </div>
                     <p className="text-sm text-muted-foreground mt-1">Invoices, payments and outstanding — filter by timeframe, matter and team.</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">

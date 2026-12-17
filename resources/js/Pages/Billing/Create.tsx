@@ -11,6 +11,7 @@ import { Combobox, type ComboboxOption } from '@/components/ui/combobox';
 import { Separator } from '@/components/ui/separator';
 import { ArrowLeft, Plus, Trash2, Clock, Receipt, PlusCircle, Save } from 'lucide-react';
 import { cn, formatCurrency, formatDuration } from '@/lib/utils';
+import { AccountBadge } from '@/components/AccountBadge';
 import type { Contact, Matter, TimeEntry, Expense } from '@/types';
 
 interface MatterWithContacts extends Matter {
@@ -234,7 +235,10 @@ export default function CreateInvoice({ matters, unbilledTime, unbilledExpenses,
                     {/* ── Invoice Details ── */}
                     <Card className="surface-card">
                         <CardHeader className="pb-4">
-                            <CardTitle className="text-lg tracking-tight">Invoice Details</CardTitle>
+                            <CardTitle className="flex flex-wrap items-center gap-2 text-lg tracking-tight">
+                                Invoice Details
+                                <AccountBadge account="office" />
+                            </CardTitle>
                         </CardHeader>
                         <CardContent className="space-y-5">
                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

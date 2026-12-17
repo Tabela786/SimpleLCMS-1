@@ -36,6 +36,11 @@ interface NavItem {
     groupOnly?: boolean;
     /** Monthly report: firm admins and the people named as partners or the COFA. */
     requiresReport?: boolean;
+    /**
+     * Also shown to someone who holds this permission, even without
+     * financial access. Used for the client-account approval list.
+     */
+    altPermission?: string;
     children?: NavItem[];
 }
 
@@ -57,7 +62,6 @@ const navItems: NavItem[] = [
         ] },
     // Secondary money pages sit under one heading so the menu is not a long
     // flat list. Billing itself stays in the group, so nothing is removed.
-    // Month-end and Chasers stay with Billing rather than becoming top-level items.
     { label: 'Finance', href: '/billing', icon: PoundSterling, routeName: 'finance.group', groupOnly: true,
         children: [
             { label: 'Billing',            href: '/billing',                icon: PoundSterling, routeName: 'billing.index',               requiresFinances: true },
@@ -67,6 +71,7 @@ const navItems: NavItem[] = [
             { label: 'Accounts',           href: '/accounts',               icon: Landmark,      routeName: 'accounts.index',              requiresFinances: true },
             { label: 'Client Cash Sheet',  href: '/ledger/cash-sheet',      icon: ScrollText,    routeName: 'ledger.cash-sheet',           requiresFinances: true },
             { label: 'Reconciliation',     href: '/ledger/reconciliations', icon: Scale,         routeName: 'ledger.reconciliations.index', requiresFinances: true },
+            { label: 'Awaiting approval',  href: '/ledger/awaiting-approval', icon: ShieldCheck, routeName: 'ledger.awaiting-approval',    requiresFinances: true, altPermission: 'approve_client_account_payments' },
         ] },
     { label: 'Diary', href: '/calendar', icon: Calendar, routeName: 'diary.group', groupOnly: true,
         children: [
@@ -78,8 +83,6 @@ const navItems: NavItem[] = [
             { label: 'Activities', href: '/activities', icon: Activity,  routeName: 'activities.index', adminOnly: true },
             { label: 'Reports',    href: '/reports',    icon: BarChart2, routeName: 'reports.index',    permission: 'view_reports' },
         ] },
-    // Own dropdown, added at the end of the list, so a regrouping of the
-    // items above (Finance, Diary, Insights) can keep this group intact.
     { label: 'Compliance', href: '/compliance', icon: ShieldAlert, routeName: 'compliance.group', groupOnly: true,
         children: [
             { label: 'Health check', href: '/compliance', icon: ClipboardList, routeName: 'compliance.index',
@@ -158,7 +161,9 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
             const needed = Array.isArray(item.permission) ? item.permission : [item.permission];
             if (!hasAnyPermission(user.permissions, needed)) return false;
         }
-        if (item.requiresFinances && !isFirmAdmin && !hasPermission(user.permissions, 'view_finances')) return false;
+        if (item.requiresFinances && !isFirmAdmin && !hasPermission(user.permissions, 'view_finances')) {
+            if (!(item.altPermission && hasPermission(user.permissions, item.altPermission))) return false;
+        }
         if (item.requiresReport && !user.can_view_health_report) return false;
         return true;
     };

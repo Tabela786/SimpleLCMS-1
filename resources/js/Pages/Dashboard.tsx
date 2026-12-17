@@ -33,6 +33,7 @@ interface Stats {
 interface Props {
     stats: Stats;
     viewFinancial: boolean;
+    awaitingClientPayments?: number;
     recentMatters: Matter[];
     upcomingTasks: Task[];
     reconciliationNotice?: string | null;
@@ -170,7 +171,7 @@ function getGreeting(): string {
     return 'Good evening';
 }
 
-export default function Dashboard({ stats, viewFinancial, recentMatters, upcomingTasks, reconciliationNotice, healthAttention = 0 }: Props) {
+export default function Dashboard({ stats, viewFinancial, awaitingClientPayments = 0, recentMatters, upcomingTasks, reconciliationNotice, healthAttention = 0 }: Props) {
     const { auth } = usePage<PageProps>().props;
     const canCreateMatter = hasPermission(auth.user?.permissions, 'create_matters');
     const greeting = getGreeting();
@@ -206,6 +207,15 @@ export default function Dashboard({ stats, viewFinancial, recentMatters, upcomin
                         <p className="mt-2 text-sm text-foreground">
                             <Link href="/compliance" className="font-medium text-primary hover:underline">
                                 {healthAttention === 1 ? '1 item needs attention' : `${healthAttention} items need attention`} on the health check.
+                            </Link>
+                        </p>
+                    )}
+                    {awaitingClientPayments > 0 && (
+                        <p className="mt-2 text-sm">
+                            <Link href="/ledger/awaiting-approval" className="font-medium text-primary hover:underline">
+                                {awaitingClientPayments === 1
+                                    ? '1 client account payment is waiting for approval.'
+                                    : `${awaitingClientPayments} client account payments are waiting for approval.`}
                             </Link>
                         </p>
                     )}

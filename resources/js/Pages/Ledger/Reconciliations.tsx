@@ -12,6 +12,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { cn, formatCurrency, formatDate, hasPermission, shortName } from '@/lib/utils';
 import { ArrowLeft, TriangleAlert, CircleCheck } from 'lucide-react';
+import { AccountBadge } from '@/components/AccountBadge';
 import type { BankReconciliation, PaginatedData, PageProps } from '@/types';
 
 interface Props {
@@ -88,7 +89,10 @@ export default function Reconciliations({ reconciliations, filters, attention, o
                         </Link>
                     </Button>
                     <div>
-                        <h1 className="text-2xl font-extrabold tracking-tight">5-Week Reconciliation</h1>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <h1 className="text-2xl font-extrabold tracking-tight">5-Week Reconciliation</h1>
+                            <AccountBadge account="client" />
+                        </div>
                         <p className="mt-0.5 text-sm text-muted-foreground">Bank statement = cash sheet = aggregate client ledgers (SRA Rule 8.5)</p>
                         <p className="mt-0.5 text-sm text-muted-foreground">Open a row to tick off the cash book, explain any difference and sign off.</p>
                     </div>

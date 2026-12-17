@@ -127,4 +127,25 @@ class Firm extends Model
 
         return "{$this->invoice_prefix}-".now()->year."-{$number}";
     }
+
+    /**
+     * Off unless a firm admin turns it on. Even then, the person who entered
+     * a payment may approve it only when they are the firm's only approver.
+     */
+    public function allowsClientPaymentSelfApproval(): bool
+    {
+        $settings = $this->settings ?? [];
+
+        return (bool) ($settings['allow_client_payment_self_approval'] ?? false);
+    }
+
+    /** Active people who may approve a client-account payment, including firm admins. */
+    public function clientPaymentApproverCount(): int
+    {
+        return $this->users()
+            ->where('is_active', true)
+            ->get()
+            ->filter(fn (User $user) => $user->canApproveClientAccountPayments())
+            ->count();
+    }
 }

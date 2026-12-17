@@ -10,36 +10,41 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { cn, formatCurrency, formatDate, hasPermission, hasAnyPermission } from '@/lib/utils';
+import { cn, clientMoneyLabel, formatCurrency, formatDate, hasPermission, hasAnyPermission } from '@/lib/utils';
 import { ArrowLeft, Plus, Minus, ArrowRightLeft, Undo2 } from 'lucide-react';
+import { AccountBadges, ApprovalTrail } from '@/components/AccountBadge';
 import type { LedgerPosting, PageProps } from '@/types';
+
+interface AwaitingRow {
+    id: string;
+    label: string;
+    amount: string;
+    narrative: string;
+    transaction_date: string;
+    creator: string | null;
+    created_at: string | null;
+}
 
 interface Props {
     matter: { id: string; name: string; matter_number: string; status: string };
     postings: LedgerPosting[];
     balances: { client: string; office: string };
+    awaiting?: AwaitingRow[];
 }
 
 type EntryKind = 'client_receipt' | 'client_payment' | 'client_to_office_transfer';
 
-const KIND_META: Record<EntryKind, { title: string; submit: string; needsReference: boolean }> = {
-    client_receipt: { title: 'Record Client Receipt', submit: 'Post Receipt', needsReference: false },
-    client_payment: { title: 'Record Client Payment', submit: 'Post Payment', needsReference: false },
-    client_to_office_transfer: { title: 'Transfer to Office', submit: 'Post Transfer', needsReference: true },
-};
-
-const TXN_LABEL: Record<string, string> = {
-    client_receipt: 'Receipt',
-    client_payment: 'Payment',
-    client_to_office_transfer: 'Transfer',
-    reversal: 'Reversal',
+const KIND_META: Record<EntryKind, { title: string; submit: string; needsReference: boolean; waits: boolean }> = {
+    client_receipt: { title: 'Record Client Receipt', submit: 'Post Receipt', needsReference: false, waits: false },
+    client_payment: { title: 'Record Client Payment', submit: 'Submit for approval', needsReference: false, waits: true },
+    client_to_office_transfer: { title: 'Transfer to Office', submit: 'Submit for approval', needsReference: true, waits: true },
 };
 
 function gbp(value: string | number): string {
     return formatCurrency(typeof value === 'string' ? parseFloat(value) : value);
 }
 
-export default function MatterLedger({ matter, postings, balances }: Props) {
+export default function MatterLedger({ matter, postings, balances, awaiting = [] }: Props) {
     const { auth } = usePage<PageProps>().props;
     // Page access already enforces assignment/admin, so every viewer may post
     // receipts and payments. Transfers and reversals move/lock firm money and
@@ -56,7 +61,7 @@ export default function MatterLedger({ matter, postings, balances }: Props) {
     const ledgerLocked = (matter.status === 'closed' || matter.status === 'archived') && !isFirmAdmin;
 
     const [entryKind, setEntryKind] = useState<EntryKind | null>(null);
-    const [form, setForm] = useState({ amount: '', transaction_date: new Date().toISOString().slice(0, 10), narrative: '', reference: '' });
+    const [form, setForm] = useState({ amount: '', transaction_date: new Date().toISOString().slice(0, 10), narrative: '', reference: '', payee_kind: 'client' });
     const [formErrors, setFormErrors] = useState<Record<string, string>>({});
     const [saving, setSaving] = useState(false);
     const [reversingId, setReversingId] = useState<string | null>(null);
@@ -66,7 +71,7 @@ export default function MatterLedger({ matter, postings, balances }: Props) {
     const officeBalance = parseFloat(balances.office);
 
     function openEntry(kind: EntryKind) {
-        setForm({ amount: '', transaction_date: new Date().toISOString().slice(0, 10), narrative: '', reference: '' });
+        setForm({ amount: '', transaction_date: new Date().toISOString().slice(0, 10), narrative: '', reference: '', payee_kind: 'client' });
         setFormErrors({});
         setEntryKind(kind);
     }
@@ -81,6 +86,7 @@ export default function MatterLedger({ matter, postings, balances }: Props) {
             transaction_date: form.transaction_date,
             narrative: form.narrative,
             reference: form.reference || undefined,
+            payee_kind: entryKind === 'client_payment' ? form.payee_kind : undefined,
         }, {
             preserveScroll: true,
             onSuccess: () => setEntryKind(null),
@@ -116,6 +122,7 @@ export default function MatterLedger({ matter, postings, balances }: Props) {
                             </Link>
                         </Button>
                         <h1 className="text-2xl font-extrabold tracking-tight">Matter Ledger</h1>
+                        <AccountBadges accounts={['client', 'office']} />
                     </div>
                     <div className="flex items-center gap-2">
                         {canPost && !ledgerLocked && (
@@ -153,6 +160,24 @@ export default function MatterLedger({ matter, postings, balances }: Props) {
                 </div>
             </div>
 
+            {awaiting.length > 0 && (
+                <div className="mb-4 rounded-xl border border-border/60 bg-card px-4 py-3">
+                    <p className="text-sm font-medium text-foreground">Not on the ledger yet</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                        These payments are waiting for a second person. They have not left the client account.
+                    </p>
+                    <ul className="mt-2 space-y-1">
+                        {awaiting.map((row) => (
+                            <li key={row.id} className="text-sm text-foreground">
+                                <Link href="/ledger/awaiting-approval" className="font-medium text-primary hover:underline">{row.label}</Link>
+                                <span className="text-muted-foreground"> · {gbp(row.amount)} · {row.narrative}</span>
+                                {row.creator && <span className="text-muted-foreground"> · entered by {row.creator}</span>}
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            )}
+
             <Card className="rounded-2xl border border-border/60 bg-card shadow-sm overflow-hidden">
                 <CardContent className="p-0">
                     {postings.length === 0 ? (
@@ -189,6 +214,17 @@ export default function MatterLedger({ matter, postings, balances }: Props) {
                                                 <TableCell className="whitespace-nowrap text-muted-foreground">{formatDate(posting.value_date)}</TableCell>
                                                 <TableCell className="max-w-[260px]">
                                                     <p className="truncate text-sm text-foreground" title={txn?.narrative}>{txn?.narrative ?? '—'}</p>
+                                                    {txn?.approver && (
+                                                        <ApprovalTrail
+                                                            paymentDate={txn.transaction_date}
+                                                            creator={txn.creator?.full_name}
+                                                            createdAt={txn.created_at}
+                                                            approver={txn.approver.full_name}
+                                                            approvedAt={txn.approved_at}
+                                                            selfApproved={txn.self_approved}
+                                                            selfApprovalReason={txn.self_approval_reason}
+                                                        />
+                                                    )}
                                                 </TableCell>
                                                 <TableCell className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">{txn?.reference ?? '—'}</TableCell>
                                                 <TableCell>
@@ -198,7 +234,7 @@ export default function MatterLedger({ matter, postings, balances }: Props) {
                                                             ? 'border-zinc-300 bg-zinc-100 text-zinc-600'
                                                             : 'border-border bg-muted/40 text-muted-foreground',
                                                     )}>
-                                                        {TXN_LABEL[txn?.transaction_type ?? ''] ?? '—'}
+                                                        {clientMoneyLabel(txn?.transaction_type, txn?.payee_kind)}
                                                     </span>
                                                 </TableCell>
                                                 <TableCell className="text-right tabular-nums">{isClient && posting.entry_type === 'debit' ? gbp(posting.amount) : '—'}</TableCell>
@@ -260,6 +296,26 @@ export default function MatterLedger({ matter, postings, balances }: Props) {
                                 {formErrors.transaction_date && <p className="text-xs text-destructive">{formErrors.transaction_date}</p>}
                             </div>
                         </div>
+                        {entryKind === 'client_payment' && (
+                            <div className="space-y-1.5">
+                                <Label htmlFor="payee_kind">What is this?</Label>
+                                <select
+                                    id="payee_kind"
+                                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                                    value={form.payee_kind}
+                                    onChange={(e) => setForm((p) => ({ ...p, payee_kind: e.target.value }))}
+                                >
+                                    <option value="client">Payment to the client</option>
+                                    <option value="third_party">Payment to a third party</option>
+                                    <option value="refund">Refund</option>
+                                </select>
+                            </div>
+                        )}
+                        {entryKind && KIND_META[entryKind].waits && (
+                            <p className="text-xs text-muted-foreground">
+                                This is saved as awaiting approval. It is not taken from the client account until a second authorised person approves it. No money moves at the bank.
+                            </p>
+                        )}
                         <div className="space-y-1.5">
                             <Label htmlFor="ledger_narrative">Narrative</Label>
                             <Textarea id="ledger_narrative" rows={2} placeholder="e.g. Funds received from PRs" value={form.narrative} onChange={(e) => setForm((p) => ({ ...p, narrative: e.target.value }))} />
@@ -277,7 +333,7 @@ export default function MatterLedger({ matter, postings, balances }: Props) {
                     <DialogFooter className="gap-2">
                         <Button variant="outline" onClick={() => setEntryKind(null)} disabled={saving}>Cancel</Button>
                         <Button onClick={submitEntry} disabled={saving || !form.amount || !form.narrative}>
-                            {saving ? 'Posting…' : (entryKind ? KIND_META[entryKind].submit : 'Post')}
+                            {saving ? 'Saving…' : (entryKind ? KIND_META[entryKind].submit : 'Post')}
                         </Button>
                     </DialogFooter>
                 </DialogContent>

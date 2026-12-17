@@ -157,13 +157,7 @@ class LedgerService
             $this->assertSufficientClientFunds($data['matter_id'], $amount);
 
             $transaction = $this->createTransaction($data, 'client_payment', $amount);
-
-            $clientLeg = $this->post($transaction, 'matter_client', 'debit', $amount, $data['transaction_date']);
-            $this->stampBalanceAfter($clientLeg);
-            $sheetLeg = $this->post($transaction, 'cash_sheet_client', 'credit', $amount, $data['transaction_date']);
-            $this->stampBalanceAfter($sheetLeg);
-
-            $this->syncTrustRow($data['matter_id'], 'disbursement', $amount, $data['transaction_date'], $data['reference'] ?? null, $data['narrative']);
+            $this->writeClientPaymentLegs($transaction, $data, $amount);
 
             return $transaction->load('postings');
         });
@@ -192,22 +186,126 @@ class LedgerService
             $this->assertSufficientClientFunds($data['matter_id'], $amount);
 
             $transaction = $this->createTransaction($data, 'client_to_office_transfer', $amount);
-
-            // Client side out…
-            $clientLeg = $this->post($transaction, 'matter_client', 'debit', $amount, $data['transaction_date']);
-            $this->stampBalanceAfter($clientLeg);
-            $clientSheet = $this->post($transaction, 'cash_sheet_client', 'credit', $amount, $data['transaction_date']);
-            $this->stampBalanceAfter($clientSheet);
-            // …office side in.
-            $officeSheet = $this->post($transaction, 'cash_sheet_business', 'debit', $amount, $data['transaction_date']);
-            $this->stampBalanceAfter($officeSheet);
-            $officeLeg = $this->post($transaction, 'matter_business', 'credit', $amount, $data['transaction_date']);
-            $this->stampBalanceAfter($officeLeg);
-
-            // Office money is not client money: only the client leg syncs.
-            $this->syncTrustRow($data['matter_id'], 'disbursement', $amount, $data['transaction_date'], $data['reference'] ?? null, $data['narrative']);
+            $this->writeTransferLegs($transaction, $data, $amount);
 
             return $transaction->load('postings');
+        });
+    }
+
+    /**
+     * Hold a payment out of the client account until a second person approves
+     * it. No ledger posting and no trust row are written here.
+     *
+     * @param  array{matter_id:string, transaction_date:string, narrative:string, reference?:?string, amount:string, transaction_type:string, payee_kind?:?string}  $data
+     *
+     * @throws SraComplianceException
+     */
+    public function queueOutflow(array $data): FinancialTransaction
+    {
+        $type = $data['transaction_type'];
+        if (! in_array($type, FinancialTransaction::CLIENT_OUTFLOW_TYPES, true)) {
+            throw new SraComplianceException('Only a payment out of the client account waits for a second approval.');
+        }
+
+        $amount = $this->normalizeAmount($data['amount']);
+
+        if ($type === 'client_to_office_transfer' && blank($data['reference'] ?? null)) {
+            throw new SraComplianceException('A client-to-office transfer must reference the delivered bill or invoice number.');
+        }
+
+        return DB::transaction(function () use ($data, $amount, $type) {
+            $this->assertAvailableForNewOutflow($data['matter_id'], $amount);
+
+            return $this->createTransaction($data, $type, $amount, [
+                'approval_status' => 'awaiting_approval',
+                'payee_kind' => $type === 'client_payment' ? ($data['payee_kind'] ?? null) : null,
+            ]);
+        });
+    }
+
+    /**
+     * Post a queued outflow onto the ledger. The value date is the day it is
+     * approved, so a reconciliation as at an earlier day does not include it.
+     *
+     * @param  array{approved_by:string, self_approved?:bool, self_approval_reason?:?string}  $approval
+     *
+     * @throws SraComplianceException
+     */
+    public function postQueuedOutflow(FinancialTransaction $transaction, array $approval): FinancialTransaction
+    {
+        return DB::transaction(function () use ($transaction, $approval) {
+            $this->lockMatter($transaction->matter_id);
+
+            $locked = FinancialTransaction::where('firm_id', $this->firmId)
+                ->where('id', $transaction->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($locked->approval_status !== 'awaiting_approval') {
+                throw new SraComplianceException('This payment is no longer waiting for approval.');
+            }
+
+            $amount = $this->normalizeAmount($locked->amount);
+            $this->assertSufficientClientFunds($locked->matter_id, $amount);
+
+            $legs = [
+                'transaction_date' => now()->toDateString(),
+                'narrative' => $locked->narrative,
+                'reference' => $locked->reference,
+            ];
+
+            if ($locked->transaction_type === 'client_to_office_transfer') {
+                $this->writeTransferLegs($locked, $legs, $amount);
+            } else {
+                $this->writeClientPaymentLegs($locked, $legs, $amount);
+            }
+
+            $locked->update([
+                'approval_status' => 'posted',
+                'approved_by' => $approval['approved_by'],
+                'approved_at' => now(),
+                'self_approved' => (bool) ($approval['self_approved'] ?? false),
+                'self_approval_reason' => $approval['self_approval_reason'] ?? null,
+            ]);
+
+            return $locked->load('postings');
+        });
+    }
+
+    /**
+     * Turn a queued outflow down. Nothing is posted.
+     *
+     * @throws SraComplianceException
+     */
+    public function rejectQueuedOutflow(FinancialTransaction $transaction, string $userId, string $reason): FinancialTransaction
+    {
+        $reason = trim($reason);
+        if ($reason === '') {
+            throw new SraComplianceException('A rejection needs a written reason.');
+        }
+
+        return DB::transaction(function () use ($transaction, $userId, $reason) {
+            $locked = FinancialTransaction::where('firm_id', $this->firmId)
+                ->where('id', $transaction->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($locked->approval_status !== 'awaiting_approval') {
+                throw new SraComplianceException('This payment is no longer waiting for approval.');
+            }
+
+            if ($locked->postings()->exists()) {
+                throw new SraComplianceException('This payment is already on the ledger and cannot be rejected.');
+            }
+
+            $locked->update([
+                'approval_status' => 'rejected',
+                'rejected_by' => $userId,
+                'rejected_at' => now(),
+                'rejection_reason' => $reason,
+            ]);
+
+            return $locked->fresh();
         });
     }
 
@@ -400,6 +498,35 @@ class LedgerService
     }
 
     /**
+     * Posted balance, less payments already waiting for approval on this matter.
+     * MUST be called inside a DB transaction.
+     *
+     * @throws SraComplianceException (SRA Rule 5.3)
+     */
+    public function assertAvailableForNewOutflow(string $matterId, string $withdrawalAmount): void
+    {
+        $this->lockMatter($matterId);
+
+        $raw = FinancialTransaction::where('firm_id', $this->firmId)
+            ->where('matter_id', $matterId)
+            ->where('approval_status', 'awaiting_approval')
+            ->whereIn('transaction_type', FinancialTransaction::CLIENT_OUTFLOW_TYPES)
+            ->sum('amount');
+        $pending = is_numeric($raw) ? bcadd((string) $raw, '0', 2) : '0.00';
+        $available = bcsub($this->clientBalance($matterId), $pending, 2);
+
+        if (bccomp(bcsub($available, $withdrawalAmount, 2), '0', 2) < 0) {
+            throw new SraComplianceException(
+                'Transaction Blocked: Insufficient client funds. Current available balance: £'
+                .number_format((float) $available, 2)
+                .' (including payments already waiting for approval). Requested withdrawal: £'
+                .number_format((float) $withdrawalAmount, 2)
+                .'. Overdrawing a client account violates SRA Accounts Rule 5.3.'
+            );
+        }
+    }
+
+    /**
      * MUST be called inside a DB transaction, after lockMatter().
      *
      * @throws SraComplianceException (SRA Rule 5.3)
@@ -455,18 +582,64 @@ class LedgerService
         return number_format((float) $amount, 2, '.', '');
     }
 
-    /** @param array{matter_id:string, transaction_date:string, narrative:string, reference?:?string} $data */
-    protected function createTransaction(array $data, string $type, string $amount): FinancialTransaction
+    /** @param array{matter_id:string, transaction_date:string, narrative:string, reference?:?string, payee_kind?:?string} $data */
+    protected function createTransaction(array $data, string $type, string $amount, array $extra = []): FinancialTransaction
     {
-        return FinancialTransaction::create([
+        return FinancialTransaction::create(array_merge([
             'firm_id' => $this->firmId,
             'matter_id' => $data['matter_id'],
             'transaction_date' => $data['transaction_date'],
             'reference' => $data['reference'] ?? null,
             'narrative' => $data['narrative'],
             'transaction_type' => $type,
+            'amount' => $amount,
+            'payee_kind' => $data['payee_kind'] ?? null,
+            'approval_status' => 'posted',
             'created_by' => $this->userId,
-        ]);
+        ], $extra));
+    }
+
+    /** @param array{transaction_date:string, narrative:string, reference?:?string} $data */
+    protected function writeClientPaymentLegs(FinancialTransaction $transaction, array $data, string $amount): void
+    {
+        $clientLeg = $this->post($transaction, 'matter_client', 'debit', $amount, $data['transaction_date']);
+        $this->stampBalanceAfter($clientLeg);
+        $sheetLeg = $this->post($transaction, 'cash_sheet_client', 'credit', $amount, $data['transaction_date']);
+        $this->stampBalanceAfter($sheetLeg);
+
+        $this->syncTrustRow(
+            $transaction->matter_id,
+            'disbursement',
+            $amount,
+            $data['transaction_date'],
+            $data['reference'] ?? null,
+            $data['narrative'],
+        );
+    }
+
+    /** @param array{transaction_date:string, narrative:string, reference?:?string} $data */
+    protected function writeTransferLegs(FinancialTransaction $transaction, array $data, string $amount): void
+    {
+        // Client side out…
+        $clientLeg = $this->post($transaction, 'matter_client', 'debit', $amount, $data['transaction_date']);
+        $this->stampBalanceAfter($clientLeg);
+        $clientSheet = $this->post($transaction, 'cash_sheet_client', 'credit', $amount, $data['transaction_date']);
+        $this->stampBalanceAfter($clientSheet);
+        // …office side in.
+        $officeSheet = $this->post($transaction, 'cash_sheet_business', 'debit', $amount, $data['transaction_date']);
+        $this->stampBalanceAfter($officeSheet);
+        $officeLeg = $this->post($transaction, 'matter_business', 'credit', $amount, $data['transaction_date']);
+        $this->stampBalanceAfter($officeLeg);
+
+        // Office money is not client money: only the client leg syncs.
+        $this->syncTrustRow(
+            $transaction->matter_id,
+            'disbursement',
+            $amount,
+            $data['transaction_date'],
+            $data['reference'] ?? null,
+            $data['narrative'],
+        );
     }
 
     protected function post(FinancialTransaction $transaction, string $accountType, string $entryType, string $amount, string $valueDate): LedgerPosting

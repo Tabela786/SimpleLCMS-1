@@ -12,6 +12,7 @@ import { Combobox } from '@/components/ui/combobox';
 import { formatCurrency, formatDuration, PRACTICE_AREA_LABELS, cn, matterComboboxOptions, hasAnyPermission } from '@/lib/utils';
 import { Download, TrendingUp, Users, Briefcase, Calendar, Filter, X, PoundSterling, Clock, BarChart3, PieChart } from 'lucide-react';
 import type { PageProps } from '@/types';
+import { AccountBadge } from '@/components/AccountBadge';
 
 interface FinancialSummary {
     total_invoiced: number;
@@ -225,6 +226,7 @@ export default function ReportsIndex({ financialSummary, timeByUser, mattersByPr
 
             {tab === 'financial' && (
                 <div className="space-y-6">
+                    <AccountBadge account="office" />
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 mb-6">
                         {[
                             { label: 'Total Invoiced', value: formatCurrency(financialSummary.total_invoiced), sub: hasActiveFilters ? 'Filtered' : 'All time', icon: PoundSterling, iconBg: 'bg-blue-50', iconColor: 'text-blue-600' },

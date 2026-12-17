@@ -16,6 +16,7 @@ import { Combobox } from '@/components/ui/combobox';
 import { Separator } from '@/components/ui/separator';
 import { cn, formatCurrency, formatDate, matterComboboxOptions, hasPermission } from '@/lib/utils';
 import { PoundSterling, TrendingUp, Clock, AlertCircle, Plus, CreditCard } from 'lucide-react';
+import { AccountBadge } from '@/components/AccountBadge';
 import type { PaginatedData, PageProps } from '@/types';
 
 interface TransactionRow {
@@ -183,7 +184,10 @@ export default function TransactionsIndex({ transactions, stats, matters, openIn
             <Head title="Transactions" />
 
             <div className="flex items-center justify-between mb-6">
-                <h1 className="text-2xl font-extrabold tracking-tight">Transactions</h1>
+                <div className="flex flex-wrap items-center gap-2">
+                    <h1 className="text-2xl font-extrabold tracking-tight">Transactions</h1>
+                    <AccountBadge account="office" />
+                </div>
                 {canRecordPayment && (
                 <Button onClick={() => setRecordOpen(true)} className="gap-2">
                     <Plus className="h-4 w-4" />

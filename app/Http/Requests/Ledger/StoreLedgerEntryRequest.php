@@ -26,6 +26,14 @@ class StoreLedgerEntryRequest extends FormRequest
             'narrative' => ['required', 'string', 'max:2000'],
             'reference' => ['nullable', 'string', 'max:100', 'required_if:transaction_type,client_to_office_transfer'],
             'amount' => ['required', 'numeric', 'min:0.01', 'max:999999999.99'],
+            'payee_kind' => ['nullable', 'required_if:transaction_type,client_payment', Rule::in(['client', 'third_party', 'refund'])],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'payee_kind.required_if' => 'Choose whether this is a payment to the client, a payment to a third party, or a refund.',
         ];
     }
 }

@@ -69,6 +69,7 @@ class RolePermissionSeeder extends Seeder
             'delete_tasks',
             'post_ledger',
             'transfer_client_funds',
+            'approve_client_account_payments',
             'view_reports', 'export_data',
             'manage_assignments',
             'manage_users', 'view_users', 'create_users', 'edit_users', 'delete_users',

@@ -32,6 +32,7 @@ class UpdateFirmRequest extends FormRequest
             'payment_terms_days' => ['nullable', 'integer', 'min:1'],
             'invoice_reminders_enabled' => ['nullable', 'boolean'],
             'invoice_from_email' => ['nullable', 'email', 'max:255'],
+            'allow_client_payment_self_approval' => ['nullable', 'boolean'],
             'bank_name' => ['nullable', 'string', 'max:255'],
             'bank_sort_code' => ['nullable', 'string', 'max:10'],
             'bank_account_number' => ['nullable', 'string', 'max:30'],

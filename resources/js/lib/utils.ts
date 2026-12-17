@@ -23,20 +23,43 @@ export function formatDate(date: string | null | undefined, opts?: Intl.DateTime
     }).format(new Date(date));
 }
 
-/** "03.05.2025" — day.month.year, UK time. Used on conflict checks. */
-export function formatUkDate(date: string | null | undefined): string {
+/**
+ * dd.mm.yyyy, or dd.mm.yyyy HH:mm in UK time when withTime is set.
+ * A date-only value (YYYY-MM-DD) is not shifted by the clock timezone.
+ */
+export function formatUkDate(date: string | null | undefined, withTime = false): string {
     if (!date) return '—';
+    if (!withTime) {
+        const match = date.match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (match) return `${match[3]}.${match[2]}.${match[1]}`;
+    }
+    const parsed = new Date(date);
+    if (Number.isNaN(parsed.getTime())) return '—';
     const parts = new Intl.DateTimeFormat('en-GB', {
         day: '2-digit',
         month: '2-digit',
         year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
         timeZone: 'Europe/London',
-    }).formatToParts(new Date(date));
-    const day = parts.find((part) => part.type === 'day')?.value;
-    const month = parts.find((part) => part.type === 'month')?.value;
-    const year = parts.find((part) => part.type === 'year')?.value;
-    if (!day || !month || !year) return '—';
-    return `${day}.${month}.${year}`;
+    }).formatToParts(parsed);
+    const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? '';
+    const clock = `${get('hour')}:${get('minute')}`;
+    return withTime ? `${get('day')}.${get('month')}.${get('year')} ${clock}` : `${get('day')}.${get('month')}.${get('year')}`;
+}
+
+/** Staff-facing name for a ledger movement, including refunds. */
+export function clientMoneyLabel(type?: string | null, payee?: string | null): string {
+    if (type === 'client_to_office_transfer') return 'Transfer to office';
+    if (type === 'client_receipt') return 'Receipt';
+    if (type === 'reversal') return 'Reversal';
+    if (type === 'client_payment') {
+        if (payee === 'third_party') return 'Payment to third party';
+        if (payee === 'refund') return 'Refund';
+        return 'Payment to client';
+    }
+    return 'Entry';
 }
 
 /** "12 Oct 2026, 14:30" UK time — date plus clock time. */
