@@ -23,7 +23,7 @@ class BackupArchive
 
     public static function directory(): string
     {
-        return storage_path('app/backups');
+        return BackupSettings::directory();
     }
 
     /**
@@ -54,19 +54,125 @@ class BackupArchive
         return $archivePath.'.meta.json';
     }
 
+    public static function macPathFor(string $archivePath): string
+    {
+        return $archivePath.'.mac';
+    }
+
+    public static function deleteSidecars(string $archivePath): void
+    {
+        @unlink(self::signaturePathFor($archivePath));
+        @unlink(self::metaPathFor($archivePath));
+        @unlink(self::macPathFor($archivePath));
+    }
+
+    public static function deleteArchive(string $archivePath): void
+    {
+        if (is_file($archivePath)) {
+            unlink($archivePath);
+        }
+
+        self::deleteSidecars($archivePath);
+    }
+
     /**
      * Cache what the archive contains next to it, so listing a directory of
      * multi-gigabyte backups never has to decompress them just to read a
      * manifest that sits at the end of the tar.
      */
-    public static function writeMeta(string $archivePath, bool $database, bool $files, ?string $createdAt = null): void
-    {
+    public static function writeMeta(
+        string $archivePath,
+        bool $database,
+        bool $files,
+        ?string $createdAt = null,
+        bool $encrypted = false,
+        bool $logos = false,
+        bool $avatars = false,
+        bool $checked = false,
+    ): void {
         file_put_contents(self::metaPathFor($archivePath), json_encode([
-            'contents' => ['database' => $database, 'files' => $files],
+            'contents' => [
+                'database' => $database,
+                'files' => $files,
+                'logos' => $logos,
+                'avatars' => $avatars,
+            ],
             'created_at' => $createdAt,
+            'encrypted' => $encrypted,
+            'checked' => $checked,
         ], JSON_PRETTY_PRINT));
 
         @chmod(self::metaPathFor($archivePath), 0600);
+    }
+
+    /**
+     * HMAC of the plaintext archive, stored beside the encrypted file.
+     */
+    public static function signatureOf(string $bytesPath): string
+    {
+        return self::computeSignature($bytesPath);
+    }
+
+    public static function writeSignature(string $archivePath, string $signature): void
+    {
+        file_put_contents(self::signaturePathFor($archivePath), $signature);
+        @chmod(self::signaturePathFor($archivePath), 0600);
+    }
+
+    /**
+     * Keyed checksum of the encrypted bytes, so the backups screen can see
+     * that a file is intact without decrypting it.
+     */
+    public static function writeCiphertextMac(string $archivePath): void
+    {
+        file_put_contents(self::macPathFor($archivePath), hash_hmac_file('sha256', $archivePath, self::key()));
+        @chmod(self::macPathFor($archivePath), 0600);
+    }
+
+    public static function ciphertextMacMatches(string $archivePath): bool
+    {
+        $macPath = self::macPathFor($archivePath);
+
+        if (! is_file($archivePath) || ! is_file($macPath)) {
+            return false;
+        }
+
+        $expected = trim((string) file_get_contents($macPath));
+        $actual = hash_hmac_file('sha256', $archivePath, self::key());
+
+        if (strlen($expected) !== strlen($actual)) {
+            return false;
+        }
+
+        return hash_equals($expected, $actual);
+    }
+
+    /**
+     * Decrypt in memory and confirm the plaintext matches the signature
+     * written before encryption. Used immediately after a backup is created.
+     */
+    public static function confirmEncryptedArchive(string $archivePath): void
+    {
+        if (! BackupCipher::isEncrypted($archivePath)) {
+            throw new RuntimeException('The backup was stored without encryption. Refusing to keep it.');
+        }
+
+        $signaturePath = self::signaturePathFor($archivePath);
+
+        if (! is_file($signaturePath)) {
+            throw new RuntimeException('The backup signature is missing, so the backup was not kept.');
+        }
+
+        BackupCipher::assertPlaintextMatches(
+            $archivePath,
+            trim((string) file_get_contents($signaturePath)),
+            self::hmacKey()
+        );
+    }
+
+    public static function hmacKey(): string
+    {
+        return self::key();
     }
 
     /**
@@ -81,18 +187,27 @@ class BackupArchive
     /**
      * Verify that an archive was produced by this installation and is intact.
      */
-    public static function verify(string $archivePath): bool
+    /**
+     * @param  string|null  $signatureOwnerPath  Archive the .sig file belongs to.
+     *                                           After decryption this is the encrypted
+     *                                           path, while $bytesPath is the plaintext.
+     */
+    public static function verify(string $bytesPath, ?string $signatureOwnerPath = null): bool
     {
-        $sigPath = self::signaturePathFor($archivePath);
+        $sigPath = self::signaturePathFor($signatureOwnerPath ?? $bytesPath);
 
-        if (! is_file($archivePath) || ! is_file($sigPath)) {
+        if (! is_file($bytesPath) || ! is_file($sigPath)) {
             return false;
         }
 
-        return hash_equals(
-            trim((string) file_get_contents($sigPath)),
-            self::computeSignature($archivePath)
-        );
+        $expected = trim((string) file_get_contents($sigPath));
+        $actual = self::computeSignature($bytesPath);
+
+        if (strlen($expected) !== strlen($actual)) {
+            return false;
+        }
+
+        return hash_equals($expected, $actual);
     }
 
     /**
@@ -133,6 +248,10 @@ class BackupArchive
     {
         if (! is_file($archivePath) || filesize($archivePath) === 0) {
             throw new RuntimeException('The uploaded file is empty.');
+        }
+
+        if (BackupCipher::isEncrypted($archivePath)) {
+            throw new RuntimeException('This backup is encrypted. It has to be decrypted with the backup key before it can be checked.');
         }
 
         if (filesize($archivePath) > self::MAX_UPLOAD_BYTES) {
@@ -211,8 +330,10 @@ class BackupArchive
 
         $database = (bool) ($manifest['contents']['database'] ?? false);
         $files = (bool) ($manifest['contents']['files'] ?? false);
+        $logos = (bool) ($manifest['contents']['logos'] ?? false);
+        $avatars = (bool) ($manifest['contents']['avatars'] ?? false);
 
-        if (! $database && ! $files) {
+        if (! $database && ! $files && ! $logos && ! $avatars) {
             throw new RuntimeException('The archive contains nothing to restore.');
         }
 
@@ -239,6 +360,8 @@ class BackupArchive
         return [
             'database' => $database,
             'files' => $files,
+            'logos' => $logos,
+            'avatars' => $avatars,
             'created_at' => is_string($manifest['created_at'] ?? null) ? $manifest['created_at'] : null,
             'top_level' => $topLevel,
         ];
@@ -253,7 +376,7 @@ class BackupArchive
      */
     public static function contents(string $archivePath): array
     {
-        $default = ['database' => true, 'files' => true, 'created_at' => null];
+        $default = ['database' => true, 'files' => true, 'logos' => false, 'avatars' => false, 'created_at' => null];
 
         $metaPath = self::metaPathFor($archivePath);
 
@@ -261,11 +384,7 @@ class BackupArchive
             $meta = json_decode((string) file_get_contents($metaPath), true);
 
             if (is_array($meta) && isset($meta['contents'])) {
-                return [
-                    'database' => (bool) ($meta['contents']['database'] ?? true),
-                    'files' => (bool) ($meta['contents']['files'] ?? true),
-                    'created_at' => $meta['created_at'] ?? null,
-                ];
+                return self::contentsFromManifest($meta);
             }
         }
 
@@ -288,10 +407,23 @@ class BackupArchive
             return $default;
         }
 
+        return self::contentsFromManifest($manifest);
+    }
+
+    /**
+     * @param  array<string, mixed>  $manifest
+     * @return array{database: bool, files: bool, logos: bool, avatars: bool, created_at: ?string}
+     */
+    private static function contentsFromManifest(array $manifest): array
+    {
+        $contents = is_array($manifest['contents'] ?? null) ? $manifest['contents'] : [];
+
         return [
-            'database' => (bool) ($manifest['contents']['database'] ?? true),
-            'files' => (bool) ($manifest['contents']['files'] ?? true),
-            'created_at' => $manifest['created_at'] ?? null,
+            'database' => (bool) ($contents['database'] ?? true),
+            'files' => (bool) ($contents['files'] ?? true),
+            'logos' => (bool) ($contents['logos'] ?? false),
+            'avatars' => (bool) ($contents['avatars'] ?? false),
+            'created_at' => is_string($manifest['created_at'] ?? null) ? $manifest['created_at'] : null,
         ];
     }
 }
