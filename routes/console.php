@@ -48,3 +48,8 @@ Schedule::command('app:backup --cleanup --scheduled')
     ->dailyAt(BackupSettings::scheduleTime())
     ->timezone(BackupSettings::timezone())
     ->withoutOverlapping();
+
+// Uploaded import files are private and are removed after the retention
+// period (30 days unless IMPORT_FILE_RETENTION_DAYS says otherwise). The
+// import record itself is kept.
+Schedule::command('app:purge-import-files')->daily();

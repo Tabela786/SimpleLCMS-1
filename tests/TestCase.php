@@ -47,7 +47,7 @@ abstract class TestCase extends BaseTestCase
             'send_letters', 'manage_letter_templates',
             'view_calendar', 'create_events', 'edit_events',
             'view_tasks', 'create_tasks', 'edit_tasks',
-            'post_ledger',
+            'post_ledger', 'manage_data_import',
         ], ['view_finances', 'manage_finances']) as $permission) {
             Permission::firstOrCreate(['name' => $permission, 'guard_name' => 'web']);
         }
@@ -139,7 +139,11 @@ abstract class TestCase extends BaseTestCase
             ])->save();
         }
 
-        $this->actingAs($user);
+        // An API call switches the default guard to Sanctum for the rest of
+        // this process. Firm pages always sign in on the session guard.
+        auth()->shouldUse('web');
+        $this->flushHeaders();
+        $this->actingAs($user, 'web');
         session(['totp_verified' => true]);
 
         return $this;

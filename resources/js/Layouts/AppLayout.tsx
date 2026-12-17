@@ -4,6 +4,7 @@ import {
     LayoutDashboard, Briefcase, Users, FileText, Clock, PoundSterling,
     Calendar, CheckSquare, LogOut, Menu, Search, Radio, ChevronDown, UserRound, X,
     Building2, Shield, ShieldCheck, Activity, BarChart2, Landmark, CreditCard, Database, ScrollText, Scale, Settings,
+    Upload, BookOpen,
 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -64,6 +65,8 @@ const adminItems: NavItem[] = [
             { label: 'Roles',      href: '/settings?section=roles',     icon: Shield,      routeName: 'settings.roles', adminOnly: true },
             { label: 'Firm Setup', href: '/settings?section=company',   icon: Building2,  routeName: 'settings.company', adminOnly: true },
             { label: 'Letter templates', href: '/settings?section=letters', icon: FileText, routeName: 'settings.letters', adminOnly: true },
+            { label: 'Import data', href: '/settings/import', icon: Upload, routeName: 'settings.import', adminOnly: true, permission: 'manage_data_import' },
+            { label: 'API guide', href: '/settings/import/guide', icon: BookOpen, routeName: 'settings.import.guide', adminOnly: true, permission: 'manage_data_import' },
         ] },
 ];
 
