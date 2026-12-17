@@ -35,6 +35,7 @@ interface Props {
     viewFinancial: boolean;
     recentMatters: Matter[];
     upcomingTasks: Task[];
+    reconciliationNotice?: string | null;
 }
 
 interface KpiCard {
@@ -168,7 +169,7 @@ function getGreeting(): string {
     return 'Good evening';
 }
 
-export default function Dashboard({ stats, viewFinancial, recentMatters, upcomingTasks }: Props) {
+export default function Dashboard({ stats, viewFinancial, recentMatters, upcomingTasks, reconciliationNotice }: Props) {
     const { auth } = usePage<PageProps>().props;
     const canCreateMatter = hasPermission(auth.user?.permissions, 'create_matters');
     const greeting = getGreeting();
@@ -207,6 +208,12 @@ export default function Dashboard({ stats, viewFinancial, recentMatters, upcomin
                 </Button>
                 )}
             </div>
+
+            {reconciliationNotice && (
+                <p className="mb-4 text-sm text-amber-800">
+                    <Link href="/ledger/reconciliations" className="underline decoration-amber-800/40 underline-offset-2">{reconciliationNotice}</Link>
+                </p>
+            )}
 
             {/* Matter states */}
             <div className="mb-3.5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">

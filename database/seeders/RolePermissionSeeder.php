@@ -77,6 +77,7 @@ class RolePermissionSeeder extends Seeder
             'manage_data_import',
             'approve_invoices',
             'conflicts.clear',
+            'sign_reconciliation',
         ];
 
         foreach ($permissions as $permission) {

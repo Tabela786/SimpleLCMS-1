@@ -317,6 +317,7 @@ export interface BankReconciliation {
     aggregate_client_ledger_balance: string;
     discrepancy: string;
     status: 'balanced' | 'discrepancy_found';
+    workflow_status?: 'snapshot' | 'draft' | 'signed_off';
     notes: string | null;
     performer?: Pick<User, 'id' | 'full_name'>;
 }
