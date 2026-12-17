@@ -1,6 +1,7 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
+import { CollapsiblePanel } from '@/components/CollapsiblePanel';
 import { Card, CardContent } from '@/components/ui/card';
 import { DynamicTable, type DynamicColumn } from '@/components/table/DynamicTable';
 import type { TablePreferences } from '@/lib/tablePreferences';
@@ -564,6 +565,7 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
                         </Button>
                     )}
                 </div>
+                <CollapsiblePanel className="mb-0">
                 <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
                     {[
                         { label: 'Opened', value: buckets?.opened ?? 0, href: '/matters?category=opened', strip: 'bg-emerald-500' },
@@ -580,6 +582,7 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
                         </Link>
                     ))}
                 </div>
+                </CollapsiblePanel>
                 <div className="flex items-center gap-1 self-start rounded-lg border border-border/60 bg-muted/40 p-1" role="tablist" aria-label="Matter categories">
                     {CATEGORY_TABS.map((tab) => {
                         const active = category === tab.value;

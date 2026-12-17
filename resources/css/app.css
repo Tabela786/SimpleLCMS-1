@@ -15,10 +15,10 @@
     :root {
         /* Firm palette (user-supplied):
            Ink Navy #142D3A (primary) + Muted Teal #007A78 (monogram/accent)
-           + Slate #475569 (supporting text) + Warm Ivory #F4F1EA (background).
+           + Slate #475569 (supporting text) + Light Ivory #FFFDF5 (background).
            Semantic hues stay semantic: coral destructive, amber warning,
            green success, sky info. Sidebar is Ink Navy. */
-        --background: 42 31% 94%;
+        --background: 48 100% 98%; /* #FFFDF5 */
         --foreground: 201 45% 12%;
 
         --card: 0 0% 100%;

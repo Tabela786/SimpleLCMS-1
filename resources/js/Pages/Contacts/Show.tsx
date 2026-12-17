@@ -1,6 +1,7 @@
 import { Head, Link } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
+import { CollapsiblePanel } from '@/components/CollapsiblePanel';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { PageTabs } from '@/components/ui/page-tabs';
 import { Badge } from '@/components/ui/badge';
@@ -378,8 +379,9 @@ export default function ShowContact({ contact, invoices = [], documents = [], ca
                 </CardContent>
             </Card>
 
-            {/* Financial Summary Strip — Colored Icons */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 mb-6">
+            {/* Money totals. The same figures are on this contact's Billing and Transactions tabs. */}
+            <CollapsiblePanel>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
                 {[
                     { label: 'Matters', value: String(allMatters.length), icon: Briefcase, bg: 'bg-blue-50', color: 'text-blue-600' },
                     { label: 'Total Invoiced', value: formatCurrency(totalInvoiced), icon: Receipt, bg: 'bg-amber-50', color: 'text-amber-600' },
@@ -397,6 +399,7 @@ export default function ShowContact({ contact, invoices = [], documents = [], ca
                     </div>
                 ))}
             </div>
+            </CollapsiblePanel>
 
             <PageTabs
                 value={tab}

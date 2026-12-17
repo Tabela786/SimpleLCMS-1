@@ -1,6 +1,7 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
+import { CollapsiblePanel } from '@/components/CollapsiblePanel';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
     Table, TableHeader, TableHeaderRow, TableBody, TableFooter, TableRow, TableHead, TableCell, SortableTh,
@@ -191,8 +192,9 @@ export default function TransactionsIndex({ transactions, stats, matters, openIn
                 )}
             </div>
 
-            {/* Stats - enterprise matter style */}
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 mb-6">
+            {/* Receipt totals. Date filters below still narrow the list when this is closed. */}
+            <CollapsiblePanel>
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 {statsCards.map((s) => (
                     <button
                         key={s.label}
@@ -214,6 +216,7 @@ export default function TransactionsIndex({ transactions, stats, matters, openIn
                     </button>
                 ))}
             </div>
+            </CollapsiblePanel>
 
             {/* Filters */}
             <div className="flex flex-wrap items-center gap-3 mb-4">
