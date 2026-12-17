@@ -3,13 +3,16 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\SortsIndexTables;
+use App\Models\ConflictCheck;
 use App\Models\Contact;
 use App\Models\Document;
 use App\Models\Invoice;
 use App\Models\Matter;
 use App\Models\TablePreference;
+use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
@@ -71,11 +74,13 @@ class ContactController extends Controller
         ]);
     }
 
-    public function create(): Response
+    public function create(Request $request): Response
     {
         $this->authorize('create', Contact::class);
 
-        return Inertia::render('Contacts/Create');
+        return Inertia::render('Contacts/Create', [
+            'canClearConflicts' => $request->user()->hasPermissionTo('conflicts.clear'),
+        ]);
     }
 
     public function store(Request $request): SymfonyResponse
@@ -87,11 +92,13 @@ class ContactController extends Controller
             'prefix' => ['nullable', 'string', 'max:20'],
             'first_name' => ['nullable', 'string', 'max:255'],
             'middle_name' => ['nullable', 'string', 'max:255'],
-            'last_name' => ['nullable', 'string', 'max:255'],
+            'last_name' => $this->lastNameRules($request),
             'name' => ['required', 'string', 'max:255'],
             'email' => ['nullable', 'email', 'max:255'],
             'email_secondary' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:50'],
+            'phone_secondary' => ['nullable', 'string', 'max:50'],
+            'company_number' => ['nullable', 'string', 'max:30'],
             'national_insurance_number' => ['nullable', 'string'],
             'dob' => ['nullable', 'date'],
             'address' => ['nullable', 'array'],
@@ -101,6 +108,8 @@ class ContactController extends Controller
             'contact_person_name' => ['nullable', 'string', 'max:255'],
             'contact_person_email' => ['nullable', 'email', 'max:255'],
             'contact_person_phone' => ['nullable', 'string', 'max:50'],
+        ], [
+            'last_name.required' => 'Please enter the last name.',
         ]);
 
         $duplicate = Contact::where('firm_id', $request->user()->firm_id)
@@ -113,10 +122,20 @@ class ContactController extends Controller
                 ->with('show_duplicate_warning', true);
         }
 
+        $check = $this->clientConflictCheck($request, $validated);
+        if ($check instanceof SymfonyResponse) {
+            return $check;
+        }
+
         $contact = Contact::create([
             ...$validated,
             'firm_id' => $request->user()->firm_id,
+            'conflict_check_cleared_at' => $check?->allowsOpening() ? now() : null,
         ]);
+
+        if ($check) {
+            $check->update(['contact_id' => $contact->id]);
+        }
 
         activity()->causedBy($request->user())->performedOn($contact)->log('created');
 
@@ -145,8 +164,13 @@ class ContactController extends Controller
         $visibleIds = Matter::where('firm_id', $request->user()->firm_id)
             ->visibleTo($request->user())
             ->pluck('id');
-        $invoices = $request->user()->canViewFinances() && $matterIds->isNotEmpty()
-            ? Invoice::whereIn('matter_id', $matterIds->intersect($visibleIds))
+        $moneyIds = Matter::where('firm_id', $request->user()->firm_id)
+            ->whereIn('id', $matterIds->intersect($visibleIds))
+            ->get()
+            ->filter(fn (Matter $matter) => $request->user()->canSeeMatterMoney($matter))
+            ->pluck('id');
+        $invoices = $moneyIds->isNotEmpty()
+            ? Invoice::whereIn('matter_id', $moneyIds)
                 ->with(['matter', 'payments'])
                 ->orderBy('created_at', 'desc')
                 ->get()
@@ -162,6 +186,27 @@ class ContactController extends Controller
                 ->get(['id', 'matter_id', 'uploaded_by_id', 'name', 'original_name', 'mime_type', 'size_bytes', 'created_at'])
             : collect();
 
+        $visibleMatterIds = $matterIds->intersect($visibleIds);
+        $conflictChecks = ConflictCheck::where('firm_id', $request->user()->firm_id)
+            ->where(function ($query) use ($contact, $visibleMatterIds) {
+                $query->where('contact_id', $contact->id);
+                if ($visibleMatterIds->isNotEmpty()) {
+                    $query->orWhereIn('matter_id', $visibleMatterIds);
+                }
+            })
+            ->with(['performer:id,full_name', 'reviewer:id,full_name', 'matter:id,matter_number,name'])
+            ->orderByDesc('performed_at')
+            ->get()
+            ->map(function (ConflictCheck $check) use ($visibleIds) {
+                $presented = $check->present();
+                if ($check->matter_id && ! $visibleIds->contains($check->matter_id)) {
+                    $presented['matter'] = null;
+                    $presented['matter_id'] = null;
+                }
+
+                return $presented;
+            });
+
         return Inertia::render('Contacts/Show', [
             'contact' => $contact,
             'invoices' => $invoices,
@@ -170,7 +215,81 @@ class ContactController extends Controller
             // Anyone viewing the contact sees the tab; the rows above are
             // already scoped to matters they can see.
             'canViewDocuments' => true,
+            'conflictChecks' => $conflictChecks,
+            'canClearConflicts' => $request->user()->hasPermissionTo('conflicts.clear'),
         ]);
+    }
+
+    /**
+     * A new client (a person or a company) is checked against this firm's
+     * records before the contact is saved. Other-party contacts are checked
+     * when they are added to a matter instead.
+     *
+     * @param  array<string, mixed>  $validated
+     */
+    private function clientConflictCheck(Request $request, array $validated): ConflictCheck|SymfonyResponse|null
+    {
+        if (! in_array($validated['type'], ['individual', 'company'], true)) {
+            return null;
+        }
+
+        $messageFound = 'A possible conflict was found. A partner must review it before this client can be added.';
+        $messageConfirmed = 'A conflict was confirmed for this client. Do not add them.';
+
+        $checkId = $request->input('conflict_check_id');
+        if ($checkId) {
+            $check = ConflictCheck::where('firm_id', $request->user()->firm_id)->where('id', $checkId)->first();
+            if (! $check || ! $check->coversNames([$validated['name']])) {
+                return $this->conflictBlock($request, $check, 'Run a conflict check for this client before saving them.');
+            }
+            if ($check->result === ConflictCheck::RESULT_CONFIRMED) {
+                return $this->conflictBlock($request, $check, $messageConfirmed);
+            }
+            if ($check->result === ConflictCheck::RESULT_FOUND) {
+                return $this->conflictBlock($request, $check, $messageFound);
+            }
+            if (! $check->allowsOpening()) {
+                return $this->conflictBlock($request, $check, 'The conflict check is not clear.');
+            }
+
+            return $check;
+        }
+
+        $check = app(ConflictCheckController::class)->record($request->user(), [[
+            'name' => $validated['name'],
+            'role' => 'client',
+            'type' => $validated['type'],
+            'email' => $validated['email'] ?? null,
+            'phone' => $validated['phone'] ?? null,
+            'date_of_birth' => $validated['dob'] ?? null,
+            'postcode' => $validated['address']['postcode'] ?? null,
+            'company_number' => $validated['company_number'] ?? null,
+        ]], null, null);
+
+        if ($check->result === ConflictCheck::RESULT_CLEAR) {
+            return $check;
+        }
+
+        return $this->conflictBlock($request, $check, $messageFound);
+    }
+
+    private function conflictBlock(Request $request, ?ConflictCheck $check, string $message): SymfonyResponse
+    {
+        if ($check) {
+            $check->load(['performer:id,full_name', 'reviewer:id,full_name']);
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => $message,
+                'errors' => ['conflict_check' => [$message]],
+                'conflict_check' => $check?->present(),
+            ], 422);
+        }
+
+        return back()
+            ->withErrors(['conflict_check' => $message])
+            ->with('conflict_check', $check?->present());
     }
 
     public function edit(Contact $contact): Response
@@ -191,11 +310,13 @@ class ContactController extends Controller
             'prefix' => ['nullable', 'string', 'max:20'],
             'first_name' => ['nullable', 'string', 'max:255'],
             'middle_name' => ['nullable', 'string', 'max:255'],
-            'last_name' => ['nullable', 'string', 'max:255'],
+            'last_name' => $this->lastNameRules($request, $contact),
             'name' => ['sometimes', 'string', 'max:255'],
             'email' => ['nullable', 'email'],
             'email_secondary' => ['nullable', 'email'],
             'phone' => ['nullable', 'string'],
+            'phone_secondary' => ['nullable', 'string', 'max:50'],
+            'company_number' => ['nullable', 'string', 'max:30'],
             'national_insurance_number' => ['nullable', 'string'],
             'dob' => ['nullable', 'date'],
             'address' => ['nullable', 'array'],
@@ -206,6 +327,8 @@ class ContactController extends Controller
             'contact_person_name' => ['nullable', 'string', 'max:255'],
             'contact_person_email' => ['nullable', 'email', 'max:255'],
             'contact_person_phone' => ['nullable', 'string', 'max:50'],
+        ], [
+            'last_name.required' => 'Please enter the last name.',
         ]));
 
         activity()->causedBy($request->user())->performedOn($contact)->log('updated');
@@ -224,5 +347,54 @@ class ContactController extends Controller
         activity()->causedBy($request->user())->performedOn($contact)->log('deleted');
 
         return redirect()->route('contacts.index')->with('success', 'Contact deleted.');
+    }
+
+    /**
+     * Individuals already on file with no surname. Firm admins only, and
+     * only their own firm. Nothing is changed; staff open the contact to
+     * fill the name in.
+     */
+    public function missingSurnames(Request $request): Response
+    {
+        $user = $request->user();
+        abort_unless($user->is_active && $user->isFirmAdmin(), 403);
+
+        $contacts = Contact::where('firm_id', $user->firm_id)
+            ->where('type', 'individual')
+            ->where(function ($q) {
+                $q->whereNull('last_name')
+                    ->orWhereRaw("TRIM(COALESCE(last_name, '')) = ''");
+            })
+            ->orderBy('name')
+            ->orderBy('created_at')
+            ->get(['id', 'firm_id', 'type', 'name', 'prefix', 'first_name', 'middle_name', 'last_name', 'email', 'phone', 'created_at'])
+            ->each->append('full_name');
+
+        return Inertia::render('Contacts/MissingSurnames', [
+            'contacts' => $contacts,
+        ]);
+    }
+
+    /**
+     * Individuals must have a surname. Companies and other parties do not.
+     * Blank and whitespace-only values count as missing.
+     *
+     * @return array<int, mixed>
+     */
+    private function lastNameRules(Request $request, ?Contact $contact = null): array
+    {
+        $type = $request->input('type', $contact?->type);
+
+        return [
+            Rule::requiredIf(fn () => $type === 'individual'),
+            'nullable',
+            'string',
+            'max:255',
+            function (string $attribute, mixed $value, Closure $fail) use ($type): void {
+                if ($type === 'individual' && is_string($value) && trim($value) === '') {
+                    $fail('Please enter the last name.');
+                }
+            },
+        ];
     }
 }

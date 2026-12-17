@@ -1,6 +1,8 @@
 import { Head, Link } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
+import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import AppLayout from '@/Layouts/AppLayout';
+import { CollapsiblePanel } from '@/components/CollapsiblePanel';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { PageTabs } from '@/components/ui/page-tabs';
 import { Badge } from '@/components/ui/badge';
@@ -13,9 +15,10 @@ import { cn, formatDate, formatCurrency, CONTACT_TYPE_LABELS, LEAD_STATUS_LABELS
 import {
     ArrowLeft, ChevronRight, Mail, Phone, MapPin, Edit, Briefcase, User, Building2,
     Receipt, CreditCard, Calendar, MessageSquare, Plus, Trash2, PhoneCall, Mails,
-    Users as UsersIcon, FileText, Wallet, TrendingUp, Paperclip, Download, PoundSterling,
+    Users as UsersIcon, FileText, Wallet, TrendingUp, Paperclip, Download, PoundSterling, ShieldCheck,
 } from 'lucide-react';
-import type { Contact, Matter, Invoice } from '@/types';
+import type { Contact, Matter, Invoice, ConflictCheckView } from '@/types';
+import ConflictHistory from '@/components/conflicts/ConflictHistory';
 
 interface ContactNote {
     id: string;
@@ -42,6 +45,7 @@ interface Props {
     documents?: ContactDocument[];
     canEditContact?: boolean;
     canViewDocuments?: boolean;
+    conflictChecks?: ConflictCheckView[];
 }
 
 const formatBytes = (bytes?: number | null) => {
@@ -80,7 +84,7 @@ const typeAccent: Record<string, string> = {
     individual: 'bg-foreground/70', company: 'bg-primary/40', other_party: 'bg-warning',
 };
 
-export default function ShowContact({ contact, invoices = [], documents = [], canEditContact = false, canViewDocuments = false }: Props) {
+export default function ShowContact({ contact, invoices = [], documents = [], canEditContact = false, canViewDocuments = false, conflictChecks = [] }: Props) {
     const getTabFromLocation = () => {
         if (typeof window === 'undefined') return 'dashboard';
         return new URL(window.location.href).searchParams.get('tab') ?? 'dashboard';
@@ -108,6 +112,8 @@ export default function ShowContact({ contact, invoices = [], documents = [], ca
     const [noteError, setNoteError] = useState<string | null>(null);
     const [editingNote, setEditingNote] = useState<ContactNote | null>(null);
     const [noteForm, setNoteForm] = useState<{ body: string; type: string }>({ body: '', type: 'note' });
+    const [noteBaseline, setNoteBaseline] = useState<{ body: string; type: string }>({ body: '', type: 'note' });
+    useUnsavedChanges(noteModalOpen && (noteForm.body !== noteBaseline.body || noteForm.type !== noteBaseline.type));
 
     const sendJson = async (method: string, url: string, body?: Record<string, unknown>) => {
         const token = (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement | null)?.content;
@@ -127,7 +133,9 @@ export default function ShowContact({ contact, invoices = [], documents = [], ca
     const openNoteModal = (note: ContactNote | null = null) => {
         setNoteError(null);
         setEditingNote(note);
-        setNoteForm({ body: note?.body ?? '', type: note?.type ?? 'note' });
+        const next = { body: note?.body ?? '', type: note?.type ?? 'note' };
+        setNoteForm(next);
+        setNoteBaseline(next);
         setNoteModalOpen(true);
     };
 
@@ -378,8 +386,9 @@ export default function ShowContact({ contact, invoices = [], documents = [], ca
                 </CardContent>
             </Card>
 
-            {/* Financial Summary Strip — Colored Icons */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 mb-6">
+            {/* Money totals. The same figures are on this contact's Billing and Transactions tabs. */}
+            <CollapsiblePanel>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
                 {[
                     { label: 'Matters', value: String(allMatters.length), icon: Briefcase, bg: 'bg-blue-50', color: 'text-blue-600' },
                     { label: 'Total Invoiced', value: formatCurrency(totalInvoiced), icon: Receipt, bg: 'bg-amber-50', color: 'text-amber-600' },
@@ -397,6 +406,19 @@ export default function ShowContact({ contact, invoices = [], documents = [], ca
                     </div>
                 ))}
             </div>
+            </CollapsiblePanel>
+
+            <Card className="rounded-2xl border border-border/60 bg-card shadow-sm overflow-hidden mb-6">
+                <CardHeader className="py-4 px-6 border-b border-border/60 bg-muted/[0.12]">
+                    <CardTitle className="text-sm font-bold tracking-tight flex items-center gap-2">
+                        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-foreground text-background"><ShieldCheck className="h-3.5 w-3.5" /></span>
+                        Conflict checks
+                    </CardTitle>
+                </CardHeader>
+                <CardContent className="p-0">
+                    <ConflictHistory checks={conflictChecks} emptyLabel="No conflict check recorded" />
+                </CardContent>
+            </Card>
 
             <PageTabs
                 value={tab}

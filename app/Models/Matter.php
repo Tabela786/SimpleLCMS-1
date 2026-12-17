@@ -109,7 +109,7 @@ class Matter extends Model
         'firm_id', 'matter_number', 'name', 'description', 'status', 'priority',
         'practice_area', 'fee_arrangement', 'responsible_user_id',
         'originating_user_id', 'court', 'court_reference',
-        'opened_at', 'closed_at', 'custom_fields',
+        'opened_at', 'closed_at', 'deadline', 'custom_fields',
     ];
 
     protected function casts(): array
@@ -117,6 +117,8 @@ class Matter extends Model
         return [
             'opened_at' => 'datetime',
             'closed_at' => 'datetime',
+            // A calendar date set by staff. Separate from task due dates.
+            'deadline' => 'date',
             'custom_fields' => 'array',
         ];
     }
@@ -148,6 +150,16 @@ class Matter extends Model
         return $this->belongsToMany(Contact::class, 'matter_contacts')
             ->withPivot('role')
             ->withTimestamps();
+    }
+
+    public function otherParties(): HasMany
+    {
+        return $this->hasMany(MatterOtherParty::class);
+    }
+
+    public function conflictChecks(): HasMany
+    {
+        return $this->hasMany(ConflictCheck::class);
     }
 
     /**
@@ -184,8 +196,8 @@ class Matter extends Model
     }
 
     /**
-     * Staff assigned to this matter. Assignment is the visibility gate for
-     * non-admin users (see scopeVisibleTo).
+     * Staff assigned to this matter. Assignment decides who sees this
+     * matter's money. Opening the file is firm-wide (see scopeVisibleTo).
      */
     public function assignees(): BelongsToMany
     {
@@ -222,21 +234,15 @@ class Matter extends Model
 
     public function scopeVisibleTo($query, User $user)
     {
-        if ($user->hasRole('super_admin') || $user->hasRole('firm_admin')) {
-            return $query;
-        }
-        // The all-matters override: lets an admin grant firm-wide file
-        // visibility (e.g. a supervisor) without making them firm_admin.
-        // Read-only widening -- every mutation still needs its own module
-        // permission plus the closed-file freeze, checked at the endpoint.
-        if ($user->hasPermissionTo('view_all_matters')) {
-            return $query;
+        // Everyone working in the firm can open every matter of that firm.
+        // Callers already limit the query to one firm. An inactive user sees none.
+        // Another firm's matters never appear: the tenant scope and firm_id
+        // filters exclude them, and the policy returns 404 for a cross-firm id.
+        if (! $user->is_active) {
+            return $query->whereRaw('0 = 1');
         }
 
-        return $query->where(function ($q) use ($user) {
-            $q->whereHas('assignees', fn ($qq) => $qq->where('users.id', $user->id))
-                ->orWhere('responsible_user_id', $user->id);
-        });
+        return $query;
     }
 
     public function timeEntries(): HasMany
@@ -312,6 +318,21 @@ class Matter extends Model
         return $this->hasMany(Note::class);
     }
 
+    public function handovers(): HasMany
+    {
+        return $this->hasMany(MatterHandover::class);
+    }
+
+    public function closures(): HasMany
+    {
+        return $this->hasMany(MatterClosure::class);
+    }
+
+    public function fileReviews(): HasMany
+    {
+        return $this->hasMany(FileReview::class);
+    }
+
     public function trustEntries(): HasMany
     {
         return $this->hasMany(TrustEntry::class);
@@ -341,16 +362,14 @@ class Matter extends Model
         return $task?->title;
     }
 
+    /**
+     * The date staff set on the matter itself. Date-only (no clock time),
+     * so the screens treat it as due all day. Task due dates are separate
+     * and do not change this.
+     */
     public function getNextDeadlineAttribute(): ?string
     {
-        $task = $this->tasks()
-            ->whereIn('status', ['todo', 'in_progress'])
-            ->whereNull('completed_at')
-            ->whereNotNull('due_date')
-            ->orderBy('due_date')
-            ->first();
-
-        return $task?->due_date?->format('Y-m-d H:i:s');
+        return $this->deadline?->format('Y-m-d');
     }
 
     public function getClientNamesAttribute(): ?string

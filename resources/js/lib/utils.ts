@@ -11,30 +11,78 @@ export function formatCurrency(amount: number, currency = 'GBP'): string {
 
 export function formatDate(date: string | null | undefined, opts?: Intl.DateTimeFormatOptions): string {
     if (!date) return '—';
-    return new Intl.DateTimeFormat('en-GB', {
+    // Staff-facing dates are UK dd.mm.yyyy. A date-only value is not shifted
+    // by the clock timezone. Callers that pass extra options (a time, for
+    // example) still get a numeric day and month with dots.
+    if (!opts) {
+        return formatUkDate(date, false);
+    }
+    const formatted = new Intl.DateTimeFormat('en-GB', {
         day: '2-digit',
-        month: 'short',
         year: 'numeric',
-        // The whole app runs on UK time (APP_TIMEZONE=Europe/London), so pin
-        // formatting here too — otherwise a device in another zone would show
-        // a different day/time for the same stored instant.
         timeZone: 'Europe/London',
         ...opts,
-    }).format(new Date(date));
+        month: '2-digit',
+    }).format(new Date(/^\d{4}-\d{2}-\d{2}$/.test(date) ? `${date}T12:00:00` : date));
+    return formatted.replace(/\//g, '.');
 }
 
-/** "12 Oct 2026, 14:30" UK time — date plus clock time. */
-export function formatDateTime(date: string | null | undefined): string {
+/**
+ * dd.mm.yyyy, or dd.mm.yyyy HH:mm in UK time when withTime is set.
+ * A date-only value (YYYY-MM-DD) is not shifted by the clock timezone.
+ */
+export function formatUkDate(date: string | null | undefined, withTime = false): string {
     if (!date) return '—';
-    return new Intl.DateTimeFormat('en-GB', {
+    if (!withTime) {
+        const match = date.match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (match) return `${match[3]}.${match[2]}.${match[1]}`;
+    }
+    const parsed = new Date(date);
+    if (Number.isNaN(parsed.getTime())) return '—';
+    const parts = new Intl.DateTimeFormat('en-GB', {
         day: '2-digit',
-        month: 'short',
+        month: '2-digit',
         year: 'numeric',
         hour: '2-digit',
         minute: '2-digit',
         hour12: false,
         timeZone: 'Europe/London',
-    }).format(new Date(date));
+    }).formatToParts(parsed);
+    const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? '';
+    const clock = `${get('hour')}:${get('minute')}`;
+    return withTime ? `${get('day')}.${get('month')}.${get('year')} ${clock}` : `${get('day')}.${get('month')}.${get('year')}`;
+}
+
+/** Staff-facing name for a ledger movement, including refunds. */
+export function clientMoneyLabel(type?: string | null, payee?: string | null): string {
+    if (type === 'client_to_office_transfer') return 'Transfer to office';
+    if (type === 'client_receipt') return 'Receipt';
+    if (type === 'bill') return 'Bill';
+    if (type === 'invoice_payment') return 'Invoice payment';
+    if (type === 'reversal') return 'Reversal';
+    if (type === 'client_payment') {
+        if (payee === 'third_party') return 'Payment to third party';
+        if (payee === 'refund') return 'Refund';
+        return 'Payment to client';
+    }
+    return 'Entry';
+}
+
+/** "16.12.2026" in UK time. A date-only value stays on that calendar day. */
+export function formatDmy(date: string | null | undefined): string {
+    if (!date) return '—';
+    const value = /^\d{4}-\d{2}-\d{2}$/.test(date) ? `${date}T12:00:00` : date;
+    return new Intl.DateTimeFormat('en-GB', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        timeZone: 'Europe/London',
+    }).format(new Date(value)).replace(/\//g, '.');
+}
+
+/** "16.12.2026 14:30" in UK time. */
+export function formatDateTime(date: string | null | undefined): string {
+    return formatUkDate(date, true);
 }
 
 /** "14:30" UK time — for hearing times and anywhere a clock time accompanies a date. */
@@ -223,6 +271,7 @@ export const PRACTICE_AREA_LABELS: Record<string, string> = {
     personal_injury: 'Personal Injury',
     discrimination: 'Discrimination',
     civil_litigation: 'Civil Litigation',
+    sar: 'Subject access request (SAR)',
     custom: 'Custom',
 };
 
@@ -230,6 +279,9 @@ export const ROLE_LABELS: Record<string, string> = {
     super_admin: 'Super Admin',
     firm_admin: 'Firm Admin',
     lawyer: 'Lawyer',
+    partner: 'Partner',
+    cofa: 'COFA',
+    accounts: 'Accounts',
 };
 
 export function hasPermission(permissions: string[] | undefined, required: string): boolean {

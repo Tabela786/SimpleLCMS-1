@@ -1,4 +1,5 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { allowNextNavigation, useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import AppLayout from '@/Layouts/AppLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -28,7 +29,7 @@ export default function EditContact({ contact }: Props) {
     const { auth } = usePage<PageProps>().props;
     // Backend ContactPolicy::delete mirrors this (delete_contacts).
     const canDeleteContact = hasAnyPermission(auth.user?.permissions, ['delete_contacts', 'manage_contacts']);
-    const { data, setData, put, processing, errors } = useForm({
+    const { data, setData, put, processing, errors, isDirty } = useForm({
         type: contact.type,
         prefix: contact.prefix || '',
         first_name: contact.first_name || '',
@@ -70,13 +71,17 @@ export default function EditContact({ contact }: Props) {
         }
     };
 
+    useUnsavedChanges(isDirty);
+
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
+        allowNextNavigation();
         put(`/contacts/${contact.id}`);
     };
 
     const handleDelete = () => {
         if (confirm('Are you sure you want to delete this contact?')) {
+            allowNextNavigation();
             router.delete(`/contacts/${contact.id}`);
         }
     };
@@ -86,6 +91,7 @@ export default function EditContact({ contact }: Props) {
     };
 
     const isIndividual = data.type === 'individual' || data.type === 'other_party';
+    const surnameRequired = data.type === 'individual';
 
     return (
         <AppLayout title={`Edit ${contact.name}`}>
@@ -175,11 +181,12 @@ export default function EditContact({ contact }: Props) {
                                             />
                                         </div>
                                         <div className="space-y-3">
-                                            <Label htmlFor="last_name" className="text-sm font-medium">Last Name *</Label>
+                                            <Label htmlFor="last_name" className="text-sm font-medium">Last Name{surnameRequired ? ' *' : ''}</Label>
                                             <Input
                                                 id="last_name"
                                                 value={data.last_name}
                                                 onChange={(e) => handleFieldChange('last_name', e.target.value)}
+                                                required={surnameRequired}
                                                 className="h-11"
                                             />
                                             {errors.last_name && <p className="text-xs text-destructive mt-1">{errors.last_name}</p>}

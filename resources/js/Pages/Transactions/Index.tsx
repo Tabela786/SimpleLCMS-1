@@ -1,6 +1,7 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
+import { CollapsiblePanel } from '@/components/CollapsiblePanel';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
     Table, TableHeader, TableHeaderRow, TableBody, TableFooter, TableRow, TableHead, TableCell, SortableTh,
@@ -15,6 +16,7 @@ import { Combobox } from '@/components/ui/combobox';
 import { Separator } from '@/components/ui/separator';
 import { cn, formatCurrency, formatDate, matterComboboxOptions, hasPermission } from '@/lib/utils';
 import { PoundSterling, TrendingUp, Clock, AlertCircle, Plus, CreditCard } from 'lucide-react';
+import { AccountBadge } from '@/components/AccountBadge';
 import type { PaginatedData, PageProps } from '@/types';
 
 interface TransactionRow {
@@ -60,12 +62,18 @@ interface Props {
 }
 
 const METHOD_LABELS: Record<string, string> = {
-    cash:          'Cash',
-    cheque:        'Cheque',
+    cash: 'Cash',
+    cheque: 'Cheque',
+    bacs: 'BACS',
+    faster_payments: 'Faster Payments',
+    chaps: 'CHAPS',
+    card: 'Card',
     bank_transfer: 'Bank Transfer',
-    stripe_card:   'Card Payment',
-    stripe_sepa:   'Bank Debit (SEPA)',
+    stripe_card: 'Card',
+    stripe_sepa: 'Bank Debit (SEPA)',
 };
+
+const METHOD_CHOICES = ['bacs', 'faster_payments', 'chaps', 'card', 'cheque', 'cash'] as const;
 
 const METHOD_COLOURS: Record<string, string> = {
     cash:          'bg-amber-100 text-amber-800',
@@ -73,6 +81,10 @@ const METHOD_COLOURS: Record<string, string> = {
     bank_transfer: 'bg-green-100 text-green-800',
     stripe_card:   'bg-primary/10 text-primary dark:bg-primary/20 dark:text-primary',
     stripe_sepa:   'bg-sky-100 text-sky-800 dark:bg-sky-900/30 dark:text-sky-400',
+    bacs: 'bg-green-100 text-green-800',
+    faster_payments: 'bg-green-100 text-green-800',
+    chaps: 'bg-green-100 text-green-800',
+    card: 'bg-primary/10 text-primary',
 };
 
 export default function TransactionsIndex({ transactions, stats, matters, openInvoices, filters }: Props) {
@@ -95,7 +107,7 @@ export default function TransactionsIndex({ transactions, stats, matters, openIn
     const [recForm, setRecForm] = useState({
         invoice_id: '',
         amount: '',
-        method: 'bank_transfer',
+        method: 'bacs',
         paid_at: new Date().toISOString().slice(0, 10),
         notes: '',
     });
@@ -119,7 +131,7 @@ export default function TransactionsIndex({ transactions, stats, matters, openIn
             onFinish: () => {
                 setRecSaving(false);
                 setRecordOpen(false);
-                setRecForm({ invoice_id: '', amount: '', method: 'bank_transfer', paid_at: new Date().toISOString().slice(0, 10), notes: '' });
+                setRecForm({ invoice_id: '', amount: '', method: 'bacs', paid_at: new Date().toISOString().slice(0, 10), notes: '' });
             },
         });
     }
@@ -182,7 +194,10 @@ export default function TransactionsIndex({ transactions, stats, matters, openIn
             <Head title="Transactions" />
 
             <div className="flex items-center justify-between mb-6">
-                <h1 className="text-2xl font-extrabold tracking-tight">Transactions</h1>
+                <div className="flex flex-wrap items-center gap-2">
+                    <h1 className="text-2xl font-extrabold tracking-tight">Transactions</h1>
+                    <AccountBadge account="office" />
+                </div>
                 {canRecordPayment && (
                 <Button onClick={() => setRecordOpen(true)} className="gap-2">
                     <Plus className="h-4 w-4" />
@@ -191,8 +206,9 @@ export default function TransactionsIndex({ transactions, stats, matters, openIn
                 )}
             </div>
 
-            {/* Stats - enterprise matter style */}
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 mb-6">
+            {/* Receipt totals. Date filters below still narrow the list when this is closed. */}
+            <CollapsiblePanel>
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 {statsCards.map((s) => (
                     <button
                         key={s.label}
@@ -214,6 +230,7 @@ export default function TransactionsIndex({ transactions, stats, matters, openIn
                     </button>
                 ))}
             </div>
+            </CollapsiblePanel>
 
             {/* Filters */}
             <div className="flex flex-wrap items-center gap-3 mb-4">
@@ -404,8 +421,8 @@ export default function TransactionsIndex({ transactions, stats, matters, openIn
                             <Select value={recForm.method} onValueChange={(v) => setRecForm((p) => ({ ...p, method: v }))}>
                             <SelectTrigger><SelectValue /></SelectTrigger>
                             <SelectContent>
-                                {Object.entries(METHOD_LABELS).map(([k, v]) => (
-                                    <SelectItem key={k} value={k}>{v}</SelectItem>
+                                {METHOD_CHOICES.map((k) => (
+                                    <SelectItem key={k} value={k}>{METHOD_LABELS[k]}</SelectItem>
                                 ))}
                             </SelectContent>
                         </Select>

@@ -129,7 +129,7 @@ class TransactionController extends Controller
         $validated = $request->validate([
             'invoice_id' => ['required', 'uuid', Rule::exists('invoices', 'id')->where(fn ($q) => $q->where('firm_id', $request->user()->firm_id))],
             'amount' => ['required', 'numeric', 'min:0.01'],
-            'method' => ['required', 'in:cash,cheque,bank_transfer,stripe_card,stripe_sepa'],
+            'method' => ['required', 'in:cash,cheque,bacs,faster_payments,chaps,card,bank_transfer,stripe_card'],
             'paid_at' => ['required', 'date'],
             'notes' => ['nullable', 'string', 'max:500'],
         ]);

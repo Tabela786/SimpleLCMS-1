@@ -21,10 +21,14 @@ export interface Firm {
     timezone: string;
     default_hourly_rate: number;
     invoice_prefix: string;
+    matter_prefix?: string | null;
     invoice_sequence: number;
     vat_rate: number;
+    vat_registered?: boolean;
     payment_terms_days: number;
+    file_retention_years?: number;
     invoice_reminders_enabled: boolean;
+    invoice_from_email?: string | null;
     bank_name: string | null;
     bank_sort_code: string | null;
     bank_account_number: string | null;
@@ -32,6 +36,9 @@ export interface Firm {
     bank_iban: string | null;
     bank_swift_code: string | null;
     payment_instructions: string | null;
+    settings?: {
+        allow_client_payment_self_approval?: boolean;
+    } | null;
 }
 
 export interface User {
@@ -49,6 +56,7 @@ export interface User {
     last_login_at: string | null;
     avatar_url: string | null;
     firm?: Pick<Firm, 'id' | 'name' | 'logo_path' | 'plan' | 'vat_rate' | 'invoice_prefix'>;
+    can_view_health_report?: boolean;
 }
 
 export interface Contact {
@@ -96,7 +104,7 @@ export interface Matter {
     description: string | null;
     status: 'open' | 'pending_court_date' | 'awaiting_client' | 'awaiting_opponent' | 'on_hold' | 'closed' | 'archived' | 'actively_progressing' | 'reviewing' | 'being_worked' | 'in_progress' | 'in_review' | 'awaiting_response' | 'awaiting_third_party' | 'awaiting_respondent_solicitors' | 'awaiting_claimant_solicitors';
     priority: 'low' | 'medium' | 'high';
-    practice_area: 'conveyancing' | 'family_law' | 'litigation' | 'employment' | 'wills_probate' | 'corporate' | 'immigration' | 'criminal' | 'personal_injury' | 'custom';
+    practice_area: 'conveyancing' | 'family_law' | 'litigation' | 'employment' | 'wills_probate' | 'corporate' | 'immigration' | 'criminal' | 'personal_injury' | 'discrimination' | 'civil_litigation' | 'sar' | 'custom';
     fee_arrangement: 'hourly_rate' | 'fixed_fee' | 'contingency' | 'retainer';
     responsible_user_id: string | null;
     opened_at: string | null;
@@ -117,6 +125,7 @@ export interface Matter {
         role?: string;
     };
     next_step?: string | null;
+    deadline?: string | null;
     next_deadline?: string | null;
     client_names?: string | null;
     hearing_date?: string | null;
@@ -143,8 +152,8 @@ export interface Invoice {
     id: string;
     firm_id: string;
     matter_id: string;
-    invoice_number: string;
-    status: 'draft' | 'sent' | 'partial' | 'paid' | 'written_off' | 'cancelled';
+    invoice_number: string | null;
+    status: 'draft' | 'approved' | 'sent' | 'partial' | 'paid' | 'written_off' | 'cancelled' | 'credited';
     subtotal: number;
     vat_amount: number;
     vat_rate: number;
@@ -170,16 +179,20 @@ export interface Invoice {
 export interface InvoiceEmail {
     id: string;
     invoice_id: string;
-    type: 'invoice' | 'reminder_manual' | 'reminder_due_soon' | 'reminder_due_today' | 'reminder_overdue_7' | 'reminder_overdue_14' | 'reminder_overdue_30';
+    type: 'invoice' | 'reminder_manual' | 'reminder_due_soon' | 'reminder_due_today' | 'reminder_overdue_7' | 'reminder_overdue_14' | 'reminder_overdue_30' | 'payment_receipt';
     recipient_email: string;
     recipient_name: string | null;
     subject: string;
     message: string | null;
-    status: 'queued' | 'sent' | 'failed';
+    status: 'queued' | 'sent' | 'failed' | 'ready_to_send' | 'not_sent';
     attempts: number;
     last_error: string | null;
     sent_at: string | null;
+    declined_at?: string | null;
     created_at: string;
+    payment?: { id: string; amount: number | string } | null;
+    sent_by?: { id: string; full_name: string } | null;
+    declined_by?: { id: string; full_name: string } | null;
 }
 
 export interface InvoiceLineItem {
@@ -234,6 +247,7 @@ export interface Expense {
     description: string;
     amount: number;
     vat_amount?: number | null;
+    vatable?: boolean;
     category?: string | null;
     billable: boolean;
     billed: boolean;
@@ -283,6 +297,18 @@ export interface FinancialTransaction {
     transaction_type: 'client_receipt' | 'client_payment' | 'client_to_office_transfer' | 'reversal';
     reversal_of_id: string | null;
     created_by: string;
+    amount?: string | null;
+    approval_status?: 'posted' | 'awaiting_approval' | 'rejected';
+    payee_kind?: 'client' | 'third_party' | 'refund' | null;
+    created_at?: string | null;
+    approved_at?: string | null;
+    self_approved?: boolean;
+    self_approval_reason?: string | null;
+    rejected_at?: string | null;
+    rejection_reason?: string | null;
+    creator?: Pick<User, 'id' | 'full_name'> | null;
+    approver?: Pick<User, 'id' | 'full_name'> | null;
+    rejector?: Pick<User, 'id' | 'full_name'> | null;
 }
 
 export interface LedgerPosting {
@@ -295,7 +321,7 @@ export interface LedgerPosting {
     amount: string;
     value_date: string;
     balance_after: string | null;
-    transaction?: Pick<FinancialTransaction, 'id' | 'transaction_date' | 'reference' | 'narrative' | 'transaction_type'>;
+    transaction?: FinancialTransaction;
     matter?: Pick<Matter, 'id' | 'name' | 'matter_number'>;
 }
 
@@ -309,6 +335,7 @@ export interface BankReconciliation {
     aggregate_client_ledger_balance: string;
     discrepancy: string;
     status: 'balanced' | 'discrepancy_found';
+    workflow_status?: 'snapshot' | 'draft' | 'signed_off';
     notes: string | null;
     performer?: Pick<User, 'id' | 'full_name'>;
 }
@@ -336,6 +363,47 @@ export interface PaginatedData<T> {
     links: { url: string | null; label: string; active: boolean }[];
 }
 
+export interface ConflictMatch {
+    kind: string;
+    record_id: string;
+    label: string;
+    detail?: string;
+    matched_on: string[];
+    reasons: string[];
+}
+
+export interface ConflictCheckView {
+    id: string;
+    result: 'clear' | 'conflict_found' | 'reviewed_and_cleared' | 'conflict_confirmed';
+    result_label: string;
+    search_term: string;
+    search_terms?: { subjects?: { name: string; role?: string; email?: string; phone?: string }[] };
+    matches: ConflictMatch[];
+    notes?: string | null;
+    review_reason?: string | null;
+    performed_at?: string | null;
+    reviewed_at?: string | null;
+    performed_by?: string | null;
+    reviewed_by?: string | null;
+    contact_id?: string | null;
+    matter_id?: string | null;
+    matter?: { id: string; matter_number: string; name: string } | null;
+}
+
+export interface OtherPartyView {
+    id: string;
+    name: string;
+    type: 'individual' | 'company';
+    role: string;
+    role_label: string;
+    company_number?: string | null;
+    email?: string | null;
+    phone?: string | null;
+    postcode?: string | null;
+    date_of_birth?: string | null;
+    notes?: string | null;
+}
+
 export interface PageProps {
     [key: string]: unknown;
     auth: {
@@ -345,6 +413,7 @@ export interface PageProps {
         success: string | null;
         error: string | null;
         warning: string | null;
+        conflict_check?: ConflictCheckView | null;
     };
     ziggy: {
         location: string;
@@ -355,6 +424,8 @@ export interface PageProps {
     };
     unreadNotificationsCount: number;
     theme: string;
+    /** True when every user must set up two-step login before using the app. */
+    twoFactorRequired: boolean;
     /** Running (or paused) timer, if any — shared on every response so the header pill follows it across pages. */
     activeTimer: {
         matter_id: string;

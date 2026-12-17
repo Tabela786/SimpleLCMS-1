@@ -11,10 +11,12 @@ import { applyTheme, type ThemeChoice } from '@/lib/theme';
 import FirmSetupForm from '@/components/settings/FirmSetupForm';
 import UsersManager, { type UserItem, type RoleOption } from '@/components/settings/UsersManager';
 import RolesManager, { type RoleData } from '@/components/settings/RolesManager';
+import HealthCheckSettings, { type HealthCheckSettingsData } from '@/components/settings/HealthCheckSettings';
 import {
-    Building2, KeyRound, Moon, Monitor, Palette, Sun, UserRound, Users,
-    ShieldCheck,
+    Building2, FileText, KeyRound, Moon, Monitor, Palette, Sun, UserRound, Users,
+    ShieldCheck, ShieldAlert,
 } from 'lucide-react';
+import LetterTemplatesPanel, { type LetterKind, type LetterTemplateRow, type MergeField } from '@/components/settings/LetterTemplatesPanel';
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { Firm, PageProps } from '@/types';
@@ -30,10 +32,17 @@ interface Props {
     roles?: RoleData[];
     groupedPermissions?: Record<string, { id: number; name: string }[]>;
     canManageRoles?: boolean;
+    canManageLetterTemplates?: boolean;
+    letterTemplateRows?: LetterTemplateRow[];
+    letterKinds?: LetterKind[];
+    letterMergeFields?: MergeField[];
+    letterFromEmail?: string;
+    letterFromFallback?: string;
+    healthCheck?: HealthCheckSettingsData | null;
 }
 
 type Category = 'account' | 'firm';
-type SectionKey = 'profile' | 'appearance' | 'security' | 'company' | 'users' | 'roles';
+type SectionKey = 'profile' | 'appearance' | 'security' | 'company' | 'users' | 'roles' | 'letters' | 'health';
 
 interface Section {
     key: SectionKey;
@@ -54,20 +63,23 @@ const THEMES: { value: ThemeChoice; label: string; hint: string; icon: LucideIco
 ];
 
 function sectionCategory(section: SectionKey): Category {
-    return section === 'company' || section === 'users' || section === 'roles' ? 'firm' : 'account';
+    return section === 'company' || section === 'users' || section === 'roles' || section === 'letters' || section === 'health' ? 'firm' : 'account';
 }
 
 export default function SettingsIndex({
-    preferences, canEditFirm, canManageTeam, canManageRoles, firm, isSuperAdmin,
+    preferences, canEditFirm, canManageTeam, canManageRoles, canManageLetterTemplates, firm, isSuperAdmin,
     users, availableRoles, roles, groupedPermissions,
+    letterTemplateRows, letterKinds, letterMergeFields, letterFromEmail, letterFromFallback, healthCheck,
 }: Props) {
-    const { auth, theme: activeTheme } = usePage<PageProps>().props;
+    const { auth, theme: activeTheme, twoFactorRequired } = usePage<PageProps>().props;
     const user = auth.user!;
 
     const firmSections: Section[] = [
         ...(canEditFirm && firm ? [{ key: 'company', label: 'Company', icon: Building2 } as Section] : []),
+        ...(canManageLetterTemplates ? [{ key: 'letters', label: 'Letter templates', icon: FileText } as Section] : []),
         ...(canManageTeam && users && availableRoles ? [{ key: 'users', label: 'Users', icon: Users } as Section] : []),
         ...(canManageRoles && roles && groupedPermissions ? [{ key: 'roles', label: 'Roles', icon: ShieldCheck } as Section] : []),
+        ...(canEditFirm && healthCheck ? [{ key: 'health', label: 'Health check', icon: ShieldAlert } as Section] : []),
     ];
     const showFirmCategory = firmSections.length > 0;
 
@@ -271,9 +283,15 @@ export default function SettingsIndex({
                                             <ShieldCheck className="h-4 w-4" />
                                         </span>
                                         <div>
-                                            <p className="text-sm font-semibold text-foreground">Two-factor authentication</p>
+                                            <p className="text-sm font-semibold text-foreground">Two-step login</p>
                                             <p className="text-xs text-muted-foreground">
-                                                {user.totp_enabled ? 'Enabled — your account requires a code at sign-in.' : 'Not enabled — add an authenticator app for extra protection.'}
+                                                {twoFactorRequired
+                                                    ? (user.totp_enabled
+                                                        ? 'On (required for every user).'
+                                                        : 'Required for every user. Set it up to continue.')
+                                                    : (user.totp_enabled
+                                                        ? 'On — your account asks for a code at sign-in.'
+                                                        : 'Not set up yet.')}
                                             </p>
                                         </div>
                                     </div>
@@ -289,11 +307,24 @@ export default function SettingsIndex({
                         <FirmSetupForm firm={firm} isSuperAdmin={isSuperAdmin} />
                     )}
 
+                    {section === 'letters' && canManageLetterTemplates && letterTemplateRows && letterKinds && letterMergeFields && (
+                        <LetterTemplatesPanel
+                            rows={letterTemplateRows}
+                            kinds={letterKinds}
+                            mergeFields={letterMergeFields}
+                            fromEmail={letterFromEmail ?? ''}
+                            fromFallback={letterFromFallback ?? ''}
+                        />
+                    )}
+
                     {section === 'users' && canManageTeam && users && availableRoles && (
                         <UsersManager users={users} availableRoles={availableRoles} />
                     )}
                     {section === 'roles' && canManageRoles && roles && groupedPermissions && (
                         <RolesManager roles={roles} groupedPermissions={groupedPermissions} />
+                    )}
+                    {section === 'health' && healthCheck && (
+                        <HealthCheckSettings settings={healthCheck} />
                     )}
                 </div>
             </div>

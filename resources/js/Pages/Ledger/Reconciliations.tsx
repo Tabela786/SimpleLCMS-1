@@ -12,18 +12,21 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { cn, formatCurrency, formatDate, hasPermission, shortName } from '@/lib/utils';
 import { ArrowLeft, TriangleAlert, CircleCheck } from 'lucide-react';
+import { AccountBadge } from '@/components/AccountBadge';
 import type { BankReconciliation, PaginatedData, PageProps } from '@/types';
 
 interface Props {
     reconciliations: PaginatedData<BankReconciliation>;
     filters?: { sort_by?: string | null; sort_dir?: 'asc' | 'desc' | null };
+    attention?: string | null;
+    openDraft?: { id: string; as_at_display: string } | null;
 }
 
 function gbp(value: string | number): string {
     return formatCurrency(typeof value === 'string' ? parseFloat(value) : value);
 }
 
-export default function Reconciliations({ reconciliations, filters }: Props) {
+export default function Reconciliations({ reconciliations, filters, attention, openDraft }: Props) {
     // Server-side column sort, mirrored in the URL (none -> asc -> desc).
     const [sortBy, setSortBy] = useState<string | null>(filters?.sort_by ?? null);
     const [sortDir, setSortDir] = useState<'asc' | 'desc'>(filters?.sort_dir === 'desc' ? 'desc' : 'asc');
@@ -40,7 +43,9 @@ export default function Reconciliations({ reconciliations, filters }: Props) {
     const canRunReconciliation = userRoles.includes('firm_admin') || userRoles.includes('super_admin')
         || hasPermission(auth.user?.permissions, 'manage_finances');
     const [open, setOpen] = useState(false);
+    const [prepareOpen, setPrepareOpen] = useState(false);
     const [form, setForm] = useState({ as_at_date: new Date().toISOString().slice(0, 10), paper_statement_balance: '', notes: '' });
+    const [prepareForm, setPrepareForm] = useState({ as_at_date: new Date().toISOString().slice(0, 10), paper_statement_balance: '', notes: '' });
     const [formErrors, setFormErrors] = useState<Record<string, string>>({});
     const [saving, setSaving] = useState(false);
 
@@ -53,6 +58,19 @@ export default function Reconciliations({ reconciliations, filters }: Props) {
         }, {
             preserveScroll: true,
             onSuccess: () => { setOpen(false); setForm((p) => ({ ...p, paper_statement_balance: '', notes: '' })); },
+            onError: (errors) => setFormErrors(errors as Record<string, string>),
+            onFinish: () => setSaving(false),
+        });
+    }
+
+    function prepare() {
+        setSaving(true);
+        router.post('/ledger/reconciliations/prepare', {
+            as_at_date: prepareForm.as_at_date,
+            paper_statement_balance: prepareForm.paper_statement_balance,
+            notes: prepareForm.notes || undefined,
+        }, {
+            preserveScroll: true,
             onError: (errors) => setFormErrors(errors as Record<string, string>),
             onFinish: () => setSaving(false),
         });
@@ -71,16 +89,35 @@ export default function Reconciliations({ reconciliations, filters }: Props) {
                         </Link>
                     </Button>
                     <div>
-                        <h1 className="text-2xl font-extrabold tracking-tight">5-Week Reconciliation</h1>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <h1 className="text-2xl font-extrabold tracking-tight">5-Week Reconciliation</h1>
+                            <AccountBadge account="client" />
+                        </div>
                         <p className="mt-0.5 text-sm text-muted-foreground">Bank statement = cash sheet = aggregate client ledgers (SRA Rule 8.5)</p>
+                        <p className="mt-0.5 text-sm text-muted-foreground">Open a row to tick off the cash book, explain any difference and sign off.</p>
                     </div>
                 </div>
                 {canRunReconciliation && (
-                <Button size="sm" className="gap-2" onClick={() => { setFormErrors({}); setOpen(true); }}>
-                    Run Reconciliation
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                    {openDraft ? (
+                        <Button asChild size="sm" variant="outline">
+                            <Link href={`/ledger/reconciliations/${openDraft.id}`}>Continue reconciliation</Link>
+                        </Button>
+                    ) : (
+                        <Button size="sm" variant="outline" onClick={() => { setFormErrors({}); setPrepareOpen(true); }}>
+                            Prepare reconciliation
+                        </Button>
+                    )}
+                    <Button size="sm" className="gap-2" onClick={() => { setFormErrors({}); setOpen(true); }}>
+                        Run Reconciliation
+                    </Button>
+                </div>
                 )}
             </div>
+
+            {attention && (
+                <p className="mb-4 text-sm text-amber-800">{attention}</p>
+            )}
 
             <Card className="rounded-2xl border border-border/60 bg-card shadow-sm overflow-hidden">
                 <CardContent className="p-0">
@@ -106,8 +143,10 @@ export default function Reconciliations({ reconciliations, filters }: Props) {
                                 </TableHeader>
                                 <TableBody>
                                     {reconciliations.data.map((rec) => (
-                                        <TableRow key={rec.id} className={cn(rec.status === 'discrepancy_found' && 'bg-red-50/40')}>
-                                            <TableCell className="whitespace-nowrap text-muted-foreground">{formatDate(rec.as_at_date)}</TableCell>
+                                        <TableRow key={rec.id} className={cn((!rec.workflow_status || rec.workflow_status === 'snapshot') && rec.status === 'discrepancy_found' && 'bg-red-50/40')}>
+                                            <TableCell className="whitespace-nowrap text-muted-foreground">
+                                                <Link href={`/ledger/reconciliations/${rec.id}`} className="text-foreground hover:underline">{formatDate(rec.as_at_date)}</Link>
+                                            </TableCell>
                                             <TableCell className="whitespace-nowrap text-muted-foreground">{formatDate(rec.reconciliation_date)}</TableCell>
                                             <TableCell className="whitespace-nowrap text-sm">{rec.performer?.full_name ? shortName(rec.performer.full_name) : '—'}</TableCell>
                                             <TableCell className="text-right tabular-nums">{gbp(rec.paper_statement_balance)}</TableCell>
@@ -117,7 +156,15 @@ export default function Reconciliations({ reconciliations, filters }: Props) {
                                                 {gbp(rec.discrepancy)}
                                             </TableCell>
                                             <TableCell>
-                                                {rec.status === 'balanced' ? (
+                                                {rec.workflow_status === 'draft' ? (
+                                                    <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800">
+                                                        In progress
+                                                    </span>
+                                                ) : rec.workflow_status === 'signed_off' ? (
+                                                    <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700">
+                                                        Signed off
+                                                    </span>
+                                                ) : rec.status === 'balanced' ? (
                                                     <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">
                                                         <CircleCheck className="h-3 w-3" />Balanced
                                                     </span>
@@ -178,6 +225,41 @@ export default function Reconciliations({ reconciliations, filters }: Props) {
                         <Button variant="outline" onClick={() => setOpen(false)} disabled={saving}>Cancel</Button>
                         <Button onClick={submit} disabled={saving || !form.paper_statement_balance}>
                             {saving ? 'Running…' : 'Run & Store'}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            <Dialog open={prepareOpen} onOpenChange={setPrepareOpen}>
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Prepare reconciliation</DialogTitle>
+                        <DialogDescription>
+                            Type the closing balance from the client account bank statement. You can then tick off the cash book. A CSV file is optional.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-4 py-2">
+                        <div className="grid grid-cols-2 gap-3">
+                            <div className="space-y-1.5">
+                                <Label htmlFor="prep_as_at">Statement date</Label>
+                                <Input id="prep_as_at" type="date" max={new Date().toISOString().slice(0, 10)} value={prepareForm.as_at_date} onChange={(e) => setPrepareForm((p) => ({ ...p, as_at_date: e.target.value }))} />
+                                {formErrors.as_at_date && <p className="text-xs text-destructive">{formErrors.as_at_date}</p>}
+                            </div>
+                            <div className="space-y-1.5">
+                                <Label htmlFor="prep_paper">Statement balance (£)</Label>
+                                <Input id="prep_paper" inputMode="decimal" placeholder="0.00" value={prepareForm.paper_statement_balance} onChange={(e) => setPrepareForm((p) => ({ ...p, paper_statement_balance: e.target.value }))} />
+                                {formErrors.paper_statement_balance && <p className="text-xs text-destructive">{formErrors.paper_statement_balance}</p>}
+                            </div>
+                        </div>
+                        <div className="space-y-1.5">
+                            <Label htmlFor="prep_notes">Notes (optional)</Label>
+                            <Textarea id="prep_notes" rows={2} value={prepareForm.notes} onChange={(e) => setPrepareForm((p) => ({ ...p, notes: e.target.value }))} />
+                        </div>
+                    </div>
+                    <DialogFooter className="gap-2">
+                        <Button variant="outline" onClick={() => setPrepareOpen(false)} disabled={saving}>Cancel</Button>
+                        <Button onClick={prepare} disabled={saving || prepareForm.paper_statement_balance === ''}>
+                            {saving ? 'Starting…' : 'Start'}
                         </Button>
                     </DialogFooter>
                 </DialogContent>

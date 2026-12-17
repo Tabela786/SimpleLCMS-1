@@ -26,7 +26,11 @@ class MatterStatusTest extends TestCase
 
         foreach (Matter::ALL_STATUSES as $status) {
             $this->actingAsUser($admin)
-                ->patch("/matters/{$matter->id}", ['status' => $status])
+                ->patch("/matters/{$matter->id}", [
+                    'status' => $status,
+                    'final_bill_settled' => true,
+                    'documents_filed' => true,
+                ])
                 ->assertRedirect();
 
             $this->assertDatabaseHas('matters', ['id' => $matter->id, 'status' => $status]);
@@ -159,7 +163,11 @@ class MatterStatusTest extends TestCase
         $matter = Matter::factory()->forFirm($firm, $admin)->create(['status' => 'open']);
 
         $this->actingAsUser($admin)
-            ->patch("/matters/{$matter->id}", ['status' => 'closed'])
+            ->patch("/matters/{$matter->id}", [
+                'status' => 'closed',
+                'final_bill_settled' => true,
+                'documents_filed' => true,
+            ])
             ->assertRedirect();
 
         $this->assertDatabaseHas('matters', ['id' => $matter->id, 'status' => 'closed']);
@@ -194,20 +202,22 @@ class MatterStatusTest extends TestCase
         [$firm, $admin] = $this->createFirmAndAdmin();
 
         // Created newest-first so creation order opposes deadline order.
-        $noDeadline = Matter::factory()->forFirm($firm, $admin)->create(['status' => 'open']);
-        $far = Matter::factory()->forFirm($firm, $admin)->create(['status' => 'open']);
-        Task::factory()->forFirm($firm, $admin)->create([
-            'matter_id' => $far->id, 'status' => 'todo', 'due_date' => now()->addDays(11)->toDateString(),
+        $noDeadline = Matter::factory()->forFirm($firm, $admin)->create([
+            'status' => 'open', 'deadline' => null, 'created_at' => now(),
         ]);
-        $near = Matter::factory()->forFirm($firm, $admin)->create(['status' => 'open']);
-        Task::factory()->forFirm($firm, $admin)->create([
-            'matter_id' => $near->id, 'status' => 'todo', 'due_date' => now()->addDay()->toDateString(),
+        $far = Matter::factory()->forFirm($firm, $admin)->create([
+            'status' => 'open', 'deadline' => now()->addDays(11)->toDateString(), 'created_at' => now()->subHour(),
         ]);
-        $overdue = Matter::factory()->forFirm($firm, $admin)->create(['status' => 'open']);
-        Task::factory()->forFirm($firm, $admin)->create([
-            'matter_id' => $overdue->id, 'status' => 'in_progress', 'due_date' => now()->subDays(13)->toDateString(),
+        $near = Matter::factory()->forFirm($firm, $admin)->create([
+            'status' => 'open', 'deadline' => now()->addDay()->toDateString(), 'created_at' => now()->subDay(),
         ]);
-        // Done and deleted tasks must not drag a matter upward.
+        $overdue = Matter::factory()->forFirm($firm, $admin)->create([
+            'status' => 'open', 'deadline' => now()->subDays(13)->toDateString(), 'created_at' => now()->subDays(2),
+        ]);
+        // An earlier open task, and a done task, must not drag a matter upward.
+        Task::factory()->forFirm($firm, $admin)->create([
+            'matter_id' => $far->id, 'status' => 'todo', 'due_date' => now()->subDays(40)->toDateString(),
+        ]);
         Task::factory()->forFirm($firm, $admin)->done()->create([
             'matter_id' => $noDeadline->id, 'due_date' => now()->subDays(30)->toDateString(),
         ]);
@@ -248,7 +258,11 @@ class MatterStatusTest extends TestCase
 
         // Closing stamps closed_at.
         $this->actingAsUser($lawyer)
-            ->put("/matters/{$matter->id}/status", ['status' => 'closed'])
+            ->put("/matters/{$matter->id}/status", [
+                'status' => 'closed',
+                'final_bill_settled' => true,
+                'documents_filed' => true,
+            ])
             ->assertRedirect();
         $this->assertSame('closed', $matter->fresh()->status);
         $this->assertNotNull($matter->fresh()->closed_at);
@@ -264,14 +278,15 @@ class MatterStatusTest extends TestCase
             ->assertSessionHasErrors('status');
     }
 
-    public function test_inline_status_endpoint_refuses_unassigned_lawyer(): void
+    public function test_any_colleague_in_the_firm_can_change_an_open_matter(): void
     {
         [$firm, $lawyer] = $this->createFirmAndUser(['role' => 'lawyer']);
         $matter = Matter::factory()->forFirm($firm)->create(['status' => 'open']);
 
         $this->actingAsUser($lawyer)
             ->put("/matters/{$matter->id}/status", ['status' => 'on_hold'])
-            ->assertForbidden();
+            ->assertRedirect();
+        $this->assertSame('on_hold', $matter->fresh()->status);
     }
 
     public function test_category_tabs_match_state_buckets_exactly(): void

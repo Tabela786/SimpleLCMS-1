@@ -5,7 +5,7 @@ import {
     Table, TableHeader, TableHeaderRow, TableBody, TableRow, TableHead, TableCell,
 } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { formatDate, cn, shortName } from '@/lib/utils';
+import { formatDateTime, cn, shortName } from '@/lib/utils';
 import type { PaginatedData } from '@/types';
 
 interface ActivityItem {
@@ -72,13 +72,7 @@ export default function ActivitiesIndex({ activities }: Props) {
                                     {activities.data.map((item) => (
                                         <TableRow key={item.id}>
                                             <TableCell className="text-muted-foreground whitespace-nowrap">
-                                                {formatDate(item.created_at, {
-                                                    day: '2-digit',
-                                                    month: 'short',
-                                                    year: 'numeric',
-                                                    hour: '2-digit',
-                                                    minute: '2-digit',
-                                                })}
+                                                {formatDateTime(item.created_at)}
                                             </TableCell>
                                             <TableCell className="font-medium text-foreground">
                                                 {item.causer?.full_name ? shortName(item.causer.full_name) : 'System'}

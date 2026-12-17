@@ -1,4 +1,5 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { allowNextNavigation, useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { useState } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -38,7 +39,7 @@ export default function EditMatter({ matter, users, contacts, viewFinancial }: P
     // Backend MatterPolicy::delete mirrors this (delete_matters).
     const canDeleteMatter = hasAnyPermission(auth.user?.permissions, ['delete_matters']);
 
-    const { data, setData, put, processing, errors } = useForm({
+    const { data, setData, put, processing, errors, isDirty } = useForm({
         name: matter.name,
         description: matter.description || '',
         status: matter.status || 'open',
@@ -64,13 +65,17 @@ export default function EditMatter({ matter, users, contacts, viewFinancial }: P
     const setCustomField = (key: string, value: string) =>
         setData('custom_fields', { ...data.custom_fields, [key]: value });
 
+    useUnsavedChanges(isDirty);
+
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
+        allowNextNavigation();
         put(`/matters/${matter.id}`);
     };
 
     const handleDelete = () => {
         if (confirm('Are you sure you want to delete this matter?')) {
+            allowNextNavigation();
             router.delete(`/matters/${matter.id}`);
         }
     };
@@ -228,6 +233,7 @@ export default function EditMatter({ matter, users, contacts, viewFinancial }: P
                                             <SelectItem value="personal_injury">Personal Injury</SelectItem>
                                             <SelectItem value="discrimination">Discrimination</SelectItem>
                                             <SelectItem value="civil_litigation">Civil Litigation</SelectItem>
+                                            <SelectItem value="sar">Subject access request (SAR)</SelectItem>
                                             <SelectItem value="custom">Custom</SelectItem>
                                         </SelectContent>
                                     </Select>

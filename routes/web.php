@@ -7,19 +7,30 @@ use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\PasswordResetController;
-use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\Auth\TwoFactorController;
 use App\Http\Controllers\CalendarController;
+use App\Http\Controllers\ClientAccountPaymentController;
+use App\Http\Controllers\ClientAccountReconciliationController;
+use App\Http\Controllers\ConflictCheckController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\ContactNoteController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DataImportController;
 use App\Http\Controllers\DocumentController;
+use App\Http\Controllers\FileReviewController;
 use App\Http\Controllers\FirmSetupController;
+use App\Http\Controllers\HealthCheckController;
+use App\Http\Controllers\HolidayCoverController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\LedgerController;
+use App\Http\Controllers\LetterTemplateController;
 use App\Http\Controllers\MatterController;
 use App\Http\Controllers\MatterExpenseController;
+use App\Http\Controllers\MatterHandoverController;
+use App\Http\Controllers\MatterLetterController;
 use App\Http\Controllers\MatterNoteController;
+use App\Http\Controllers\MatterOtherPartyController;
+use App\Http\Controllers\MatterSummaryController;
 use App\Http\Controllers\MatterTimeEntryController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ProfileController;
@@ -36,6 +47,7 @@ use App\Http\Controllers\TimeController;
 use App\Http\Controllers\TransactionController;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Foundation\Auth\EmailVerificationRequest;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -51,8 +63,14 @@ Route::get('/', function () {
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'create'])->name('login');
     Route::post('/login', [LoginController::class, 'store'])->name('login.store');
-    Route::get('/register', [RegisterController::class, 'create'])->name('register');
-    Route::post('/register', [RegisterController::class, 'store'])->name('register.store');
+
+    // Public self-registration is closed. Only the platform super admin
+    // creates firms, from Super Admin > Firms. Old links land on the login
+    // page and create nothing. RegisterController and the Register page are
+    // kept, but they are not routed.
+    Route::match(['get', 'post'], '/register', function () {
+        return redirect()->route('login');
+    })->withoutMiddleware(PreventRequestForgery::class);
 
     Route::get('/forgot-password', [PasswordResetController::class, 'create'])->name('password.request');
     Route::post('/forgot-password', [PasswordResetController::class, 'store'])
@@ -81,8 +99,10 @@ Route::middleware('auth')->group(function () {
         ->middleware('throttle:5,1')
         ->name('two-factor.verify');
 
-    // Enrolling in or removing 2FA requires a session that has already cleared
-    // the challenge -- otherwise a stolen password alone could disable it.
+    // Setup is reachable before enrolment (two-step login is compulsory).
+    // Changing or removing it still requires a session that has cleared the
+    // challenge — otherwise a stolen password alone could reach these actions.
+    // Disable stays registered so a request to switch it off is refused.
     Route::middleware('requires.two.factor')->group(function () {
         Route::get('/two-factor/setup', [TwoFactorController::class, 'setup'])->name('two-factor.setup');
         Route::post('/two-factor/enable', [TwoFactorController::class, 'enable'])
@@ -102,7 +122,9 @@ Route::middleware('auth')->group(function () {
 });
 
 // --- Email verification ---
-Route::middleware('auth')->group(function () {
+// Same gate as the rest of the app: a user who has not set up two-step
+// login is sent to setup, not left on the "check your email" page.
+Route::middleware(['auth', 'requires.two.factor'])->group(function () {
     Route::get('/email/verify', fn (Request $request) => inertia('Auth/VerifyEmail', [
         'status' => session('status'),
         'email' => $request->user()->email,
@@ -133,7 +155,9 @@ Route::middleware('auth')->group(function () {
 });
 
 // --- Authenticated & Tenant-Scoped ---
-Route::middleware(['auth', 'verified', 'set.tenant', 'requires.two.factor', 'redirect.super.admin'])->group(function () {
+// Two-step login is checked before the email-verified gate, so a user who
+// has not set it up is sent to the setup page rather than anywhere else.
+Route::middleware(['auth', 'requires.two.factor', 'verified', 'set.tenant', 'redirect.super.admin'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
     // Matters
@@ -145,24 +169,52 @@ Route::middleware(['auth', 'verified', 'set.tenant', 'requires.two.factor', 'red
     Route::put('/matters/{matter}/deadline', [MatterController::class, 'updateDeadline'])->name('matters.deadline');
     Route::put('/matters/{matter}/responsible', [MatterController::class, 'updateResponsible'])->name('matters.responsible');
     Route::put('/matters/{matter}/status', [MatterController::class, 'updateStatus'])->name('matters.status');
+    Route::get('/matters/{matter}/summary', [MatterSummaryController::class, 'show'])->name('matters.summary');
+    Route::get('/matters/{matter}/summary/pdf', [MatterSummaryController::class, 'pdf'])->name('matters.summary.pdf');
+    Route::put('/matters/{matter}/handovers/{handover}', [MatterHandoverController::class, 'update'])->name('matters.handovers.update');
+    Route::post('/matters/{matter}/handovers/{handover}/read', [MatterHandoverController::class, 'markRead'])->name('matters.handovers.read');
+    Route::post('/matters/{matter}/reviews', [FileReviewController::class, 'store'])->name('matters.reviews.store');
     Route::post('/matters/{matter}/notes', [MatterNoteController::class, 'store'])->name('matters.notes.store');
     Route::put('/matters/{matter}/notes/{note}', [MatterNoteController::class, 'update'])->name('matters.notes.update');
     Route::delete('/matters/{matter}/notes/{note}', [MatterNoteController::class, 'destroy'])->name('matters.notes.destroy');
     Route::post('/matters/{matter}/time-entries', [MatterTimeEntryController::class, 'store'])->name('matters.time-entries.store');
+    Route::post('/matters/{matter}/invoices/draft', [InvoiceController::class, 'prepareForMatter'])->name('matters.invoices.draft');
+    Route::post('/matters/{matter}/other-parties', [MatterOtherPartyController::class, 'store'])->name('matters.other-parties.store');
     Route::post('/matters/{matter}/expenses', [MatterExpenseController::class, 'store'])->name('matters.expenses.store');
     Route::put('/matters/{matter}/expenses/{expense}', [MatterExpenseController::class, 'update'])->name('matters.expenses.update');
     Route::delete('/matters/{matter}/expenses/{expense}', [MatterExpenseController::class, 'destroy'])->name('matters.expenses.destroy');
+    Route::get('/matters/{matter}/letters/{letter}/download', [MatterLetterController::class, 'download'])->name('matters.letters.download');
+    Route::get('/matters/{matter}/letters/{letter}/preview', [MatterLetterController::class, 'preview'])->name('matters.letters.preview');
+    Route::post('/matters/{matter}/letters/{letter}/replace', [MatterLetterController::class, 'replace'])->name('matters.letters.replace');
+    Route::post('/matters/{matter}/letters/{letter}/send', [MatterLetterController::class, 'send'])->middleware('throttle:10,1')->name('matters.letters.send');
+    Route::post('/matters/{matter}/letters/{letter}/posted', [MatterLetterController::class, 'posted'])->name('matters.letters.posted');
+    Route::post('/matters/{matter}/letters/{letter}/signed', [MatterLetterController::class, 'signed'])->name('matters.letters.signed');
+    Route::get('/matters/{matter}/letters/{letter}/signed', [MatterLetterController::class, 'downloadSigned'])->name('matters.letters.signed.download');
+    Route::get('/matters/{matter}/letters/{letter}/chaser', [MatterLetterController::class, 'downloadChaser'])->name('matters.letters.chaser.download');
+    Route::post('/matters/{matter}/letters/{letter}/chaser/replace', [MatterLetterController::class, 'replaceChaser'])->name('matters.letters.chaser.replace');
+    Route::post('/matters/{matter}/letters/{letter}/chaser/send', [MatterLetterController::class, 'sendChaser'])->middleware('throttle:10,1')->name('matters.letters.chaser.send');
 
-    // Contacts
+    // Contacts. The missing-surnames list must be registered before the
+    // resource, or "missing-surnames" is treated as a contact id.
+    Route::get('/contacts/missing-surnames', [ContactController::class, 'missingSurnames'])->name('contacts.missing-surnames');
     Route::resource('contacts', ContactController::class);
     Route::post('/contacts/{contact}/notes', [ContactNoteController::class, 'store'])->name('contacts.notes.store');
     Route::put('/contacts/{contact}/notes/{note}', [ContactNoteController::class, 'update'])->name('contacts.notes.update');
     Route::delete('/contacts/{contact}/notes/{note}', [ContactNoteController::class, 'destroy'])->name('contacts.notes.destroy');
 
+    // Conflict checks are kept permanently: there is no delete route.
+    Route::get('/conflict-checks', [ConflictCheckController::class, 'index'])->name('conflict-checks.index');
+    Route::post('/conflict-checks', [ConflictCheckController::class, 'store'])->name('conflict-checks.store');
+    Route::get('/conflict-checks/{conflictCheck}', [ConflictCheckController::class, 'show'])->name('conflict-checks.show');
+    Route::post('/conflict-checks/{conflictCheck}/review', [ConflictCheckController::class, 'review'])->name('conflict-checks.review');
+
     // Billing
     Route::get('/billing', [InvoiceController::class, 'index'])->name('billing.index');
     Route::get('/billing/create', [InvoiceController::class, 'create'])->name('billing.create');
     Route::post('/billing', [InvoiceController::class, 'store'])->name('billing.store');
+    Route::get('/billing/month-end', [InvoiceController::class, 'monthEnd'])->name('billing.month-end');
+    Route::post('/billing/month-end', [InvoiceController::class, 'prepareMonthEnd'])->name('billing.month-end.store');
+    Route::get('/billing/chasers', [InvoiceController::class, 'chasers'])->name('billing.chasers');
     Route::get('/billing/{invoice}', [InvoiceController::class, 'show'])->name('billing.show');
     Route::post('/billing/{invoice}', [InvoiceController::class, 'update'])->name('billing.update');
     Route::delete('/billing/{invoice}', [InvoiceController::class, 'destroy'])->name('billing.destroy');
@@ -170,6 +222,12 @@ Route::middleware(['auth', 'verified', 'set.tenant', 'requires.two.factor', 'red
     Route::post('/billing/{invoice}/send-email', [InvoiceController::class, 'sendEmail'])->name('billing.send-email');
     Route::post('/billing/{invoice}/reminder', [InvoiceController::class, 'sendReminder'])->name('billing.reminder');
     Route::post('/billing/{invoice}/emails/{invoiceEmail}/retry', [InvoiceController::class, 'retryEmail'])->name('billing.emails.retry');
+    Route::get('/billing/{invoice}/emails/{invoiceEmail}/preview', [InvoiceController::class, 'previewReceipt'])->name('billing.emails.preview');
+    Route::post('/billing/{invoice}/emails/{invoiceEmail}/send', [InvoiceController::class, 'sendReceipt'])->name('billing.emails.send');
+    Route::post('/billing/{invoice}/emails/{invoiceEmail}/do-not-send', [InvoiceController::class, 'declineReceipt'])->name('billing.emails.decline');
+    Route::post('/billing/{invoice}/approve', [InvoiceController::class, 'approve'])->name('billing.approve');
+    Route::post('/billing/{invoice}/credit-note', [InvoiceController::class, 'creditNote'])->name('billing.credit-note');
+    Route::post('/billing/{invoice}/chaser', [InvoiceController::class, 'sendChaser'])->name('billing.chaser');
     Route::post('/billing/{invoice}/duplicate', [InvoiceController::class, 'duplicate'])->name('billing.duplicate');
     Route::post('/billing/{invoice}/write-off', [InvoiceController::class, 'writeOff'])->name('billing.write-off');
     Route::get('/billing/{invoice}/pdf', [InvoiceController::class, 'downloadPdf'])->name('billing.pdf');
@@ -199,6 +257,28 @@ Route::middleware(['auth', 'verified', 'set.tenant', 'requires.two.factor', 'red
     Route::put('/tasks/{task}', [TaskController::class, 'update'])->name('tasks.update');
     Route::delete('/tasks/{task}', [TaskController::class, 'destroy'])->name('tasks.destroy');
 
+    Route::get('/file-care', function (Request $request) {
+        $user = $request->user();
+        abort_unless($user->is_active, 403);
+        if ($user->isFirmAdmin()
+            || $user->hasPermissionTo('view_matters')
+            || $user->hasPermissionTo('view_all_matters')
+            || $user->hasPermissionTo('view_tasks')
+            || $user->hasPermissionTo('view_calendar')) {
+            return redirect()->route('holiday-cover.index');
+        }
+        if ($user->hasPermissionTo('manage_supervision')) {
+            return redirect()->route('file-reviews.index');
+        }
+        abort(403);
+    })->name('file-care.home');
+    Route::get('/holiday-cover', [HolidayCoverController::class, 'index'])->name('holiday-cover.index');
+    Route::get('/holiday-cover/print', [HolidayCoverController::class, 'print'])->name('holiday-cover.print');
+    Route::get('/holiday-cover/pdf', [HolidayCoverController::class, 'pdf'])->name('holiday-cover.pdf');
+    Route::post('/holiday-cover/assign', [HolidayCoverController::class, 'assign'])->name('holiday-cover.assign');
+    Route::post('/holiday-cover/assign-all', [HolidayCoverController::class, 'assignAll'])->name('holiday-cover.assign-all');
+    Route::get('/file-reviews', [FileReviewController::class, 'index'])->name('file-reviews.index');
+
     // Calendar
     Route::get('/calendar', [CalendarController::class, 'index'])->name('calendar.index');
     Route::post('/calendar', [CalendarController::class, 'store'])->name('calendar.store');
@@ -208,8 +288,9 @@ Route::middleware(['auth', 'verified', 'set.tenant', 'requires.two.factor', 'red
     // Documents
     Route::get('/documents', [DocumentController::class, 'index'])->name('documents.index');
     Route::post('/documents', [DocumentController::class, 'store'])->name('documents.store');
-    Route::get('/documents/{document}/view', [DocumentController::class, 'view'])->name('documents.view');
-    Route::get('/documents/{document}/download', [DocumentController::class, 'download'])->name('documents.download');
+    Route::get('/documents/{document}/view', [DocumentController::class, 'view'])->name('documents.view')->withTrashed();
+    Route::get('/documents/{document}/download', [DocumentController::class, 'download'])->name('documents.download')->withTrashed();
+    Route::post('/documents/{document}/restore', [DocumentController::class, 'restore'])->name('documents.restore')->withTrashed();
     Route::delete('/documents/{document}', [DocumentController::class, 'destroy'])->name('documents.destroy');
 
     // Accounts
@@ -221,6 +302,13 @@ Route::middleware(['auth', 'verified', 'set.tenant', 'requires.two.factor', 'red
     // Reports
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
 
+    // Compliance health check. Staff only; the controller filters each alert.
+    Route::get('/compliance', [HealthCheckController::class, 'index'])->name('compliance.index');
+    Route::get('/compliance/report', [HealthCheckController::class, 'report'])->name('compliance.report');
+    Route::get('/compliance/report/pdf', [HealthCheckController::class, 'livePdf'])->name('compliance.report.pdf');
+    Route::get('/compliance/report/{report}/pdf', [HealthCheckController::class, 'download'])->name('compliance.report.download');
+    Route::post('/compliance/{alert}/review', [HealthCheckController::class, 'review'])->name('compliance.review');
+
     // Global search (the header's command palette)
     Route::get('/search', [SearchController::class, 'index'])->name('search');
 
@@ -230,19 +318,68 @@ Route::middleware(['auth', 'verified', 'set.tenant', 'requires.two.factor', 'red
 
     // Self-service settings (scoped to the authenticated user / their firm).
     Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index');
+
+    // Bringing in data from another system. Firm admins only; the controller
+    // checks the import permission (and the accounts permission for balances).
+    Route::prefix('settings/import')->name('settings.import.')->group(function () {
+        Route::get('/', [DataImportController::class, 'index'])->name('index');
+        Route::get('/guide', [DataImportController::class, 'guide'])->name('guide');
+        Route::get('/templates/{type}', [DataImportController::class, 'template'])->name('template');
+        Route::post('/', [DataImportController::class, 'store'])->name('store');
+        Route::post('/tokens', [DataImportController::class, 'storeToken'])->name('tokens.store');
+        Route::delete('/tokens/{token}', [DataImportController::class, 'destroyToken'])->name('tokens.destroy')->whereNumber('token');
+        Route::get('/batches/{batch}', [DataImportController::class, 'status'])->name('status');
+        Route::get('/{batch}', [DataImportController::class, 'show'])->name('show');
+        Route::put('/{batch}/map', [DataImportController::class, 'updateMap'])->name('map');
+        Route::post('/{batch}/check', [DataImportController::class, 'check'])->name('check');
+        Route::post('/{batch}/run', [DataImportController::class, 'run'])->name('run');
+        Route::post('/{batch}/undo', [DataImportController::class, 'undo'])->name('undo');
+    });
     Route::put('/settings/profile', [SettingsController::class, 'updateProfile'])->name('settings.profile');
     Route::put('/settings/preferences', [SettingsController::class, 'updatePreferences'])->name('settings.preferences');
     Route::put('/settings/password', [SettingsController::class, 'updatePassword'])
         ->middleware('throttle:5,1')
         ->name('settings.password');
+    Route::post('/settings/letter-templates', [LetterTemplateController::class, 'store'])->name('settings.letter-templates.store');
+    Route::delete('/settings/letter-templates/{template}', [LetterTemplateController::class, 'destroy'])->name('settings.letter-templates.destroy');
+    Route::get('/settings/letter-templates/{template}/download', [LetterTemplateController::class, 'download'])->name('settings.letter-templates.download');
+    Route::put('/settings/letter-from-email', [LetterTemplateController::class, 'updateFromEmail'])->name('settings.letter-from-email');
+    Route::put('/settings/health-check', [SettingsController::class, 'updateHealthCheck'])->name('settings.health-check');
 
     // SRA ledger: no update/delete routes exist by design (reversals only).
+    // Awaiting approval is registered before the matter ledger so the fixed
+    // path is not captured as a matter id.
+    Route::get('/ledger/awaiting-approval', [ClientAccountPaymentController::class, 'index'])->name('ledger.awaiting-approval');
+    Route::post('/ledger/awaiting-approval/{transaction}/approve', [ClientAccountPaymentController::class, 'approve'])->name('ledger.awaiting-approval.approve');
+    Route::post('/ledger/awaiting-approval/{transaction}/reject', [ClientAccountPaymentController::class, 'reject'])->name('ledger.awaiting-approval.reject');
     Route::get('/ledger/cash-sheet', [LedgerController::class, 'cashSheet'])->name('ledger.cash-sheet');
     Route::get('/ledger/matters/{matter}', [LedgerController::class, 'matterLedger'])->name('ledger.matters.show');
     Route::post('/ledger/entries', [LedgerController::class, 'store'])->name('ledger.entries.store');
     Route::post('/ledger/reversals/{transaction}', [LedgerController::class, 'reverse'])->name('ledger.reversals.store');
     Route::get('/ledger/reconciliations', [LedgerController::class, 'reconciliations'])->name('ledger.reconciliations.index');
     Route::post('/ledger/reconciliations', [LedgerController::class, 'reconcile'])->name('ledger.reconciliations.store');
+    Route::get('/ledger/reconciliations/sample-csv', [ClientAccountReconciliationController::class, 'sampleCsv'])->name('ledger.reconciliations.sample');
+    Route::post('/ledger/reconciliations/prepare', [ClientAccountReconciliationController::class, 'prepare'])->name('ledger.reconciliations.prepare');
+    Route::get('/ledger/reconciliations/{reconciliation}', [ClientAccountReconciliationController::class, 'show'])->whereUuid('reconciliation')->name('ledger.reconciliations.show');
+    Route::put('/ledger/reconciliations/{reconciliation}', [ClientAccountReconciliationController::class, 'update'])->whereUuid('reconciliation')->name('ledger.reconciliations.update');
+    Route::post('/ledger/reconciliations/{reconciliation}/refresh', [ClientAccountReconciliationController::class, 'refresh'])->whereUuid('reconciliation')->name('ledger.reconciliations.refresh');
+    Route::post('/ledger/reconciliations/{reconciliation}/tick-all', [ClientAccountReconciliationController::class, 'tickAll'])->whereUuid('reconciliation')->name('ledger.reconciliations.tick-all');
+    Route::post('/ledger/reconciliations/{reconciliation}/items/{item}/tick', [ClientAccountReconciliationController::class, 'tick'])->whereUuid(['reconciliation', 'item'])->name('ledger.reconciliations.items.tick');
+    Route::put('/ledger/reconciliations/{reconciliation}/items/{item}/explanation', [ClientAccountReconciliationController::class, 'explainItem'])->whereUuid(['reconciliation', 'item'])->name('ledger.reconciliations.items.explain');
+    Route::post('/ledger/reconciliations/{reconciliation}/statement', [ClientAccountReconciliationController::class, 'upload'])->whereUuid('reconciliation')->name('ledger.reconciliations.statement.store');
+    Route::put('/ledger/reconciliations/{reconciliation}/mapping', [ClientAccountReconciliationController::class, 'applyMapping'])->whereUuid('reconciliation')->name('ledger.reconciliations.mapping');
+    Route::delete('/ledger/reconciliations/{reconciliation}/statement', [ClientAccountReconciliationController::class, 'removeStatement'])->whereUuid('reconciliation')->name('ledger.reconciliations.statement.destroy');
+    Route::get('/ledger/reconciliations/{reconciliation}/statement', [ClientAccountReconciliationController::class, 'downloadStatement'])->whereUuid('reconciliation')->name('ledger.reconciliations.statement.download');
+    Route::post('/ledger/reconciliations/{reconciliation}/suggest', [ClientAccountReconciliationController::class, 'suggest'])->whereUuid('reconciliation')->name('ledger.reconciliations.suggest');
+    Route::post('/ledger/reconciliations/{reconciliation}/matches', [ClientAccountReconciliationController::class, 'match'])->whereUuid('reconciliation')->name('ledger.reconciliations.matches.store');
+    Route::delete('/ledger/reconciliations/{reconciliation}/matches/{match}', [ClientAccountReconciliationController::class, 'unmatch'])->whereUuid('reconciliation')->name('ledger.reconciliations.matches.destroy');
+    Route::post('/ledger/reconciliations/{reconciliation}/lines/{line}/confirm', [ClientAccountReconciliationController::class, 'confirmSuggestion'])->whereUuid(['reconciliation', 'line'])->name('ledger.reconciliations.lines.confirm');
+    Route::post('/ledger/reconciliations/{reconciliation}/lines/{line}/dismiss', [ClientAccountReconciliationController::class, 'dismissSuggestion'])->whereUuid(['reconciliation', 'line'])->name('ledger.reconciliations.lines.dismiss');
+    Route::put('/ledger/reconciliations/{reconciliation}/lines/{line}/explanation', [ClientAccountReconciliationController::class, 'explainLine'])->whereUuid(['reconciliation', 'line'])->name('ledger.reconciliations.lines.explain');
+    Route::put('/ledger/reconciliations/{reconciliation}/ledgers/{flag}/explanation', [ClientAccountReconciliationController::class, 'explainLedger'])->whereUuid(['reconciliation', 'flag'])->name('ledger.reconciliations.ledgers.explain');
+    Route::put('/ledger/reconciliations/{reconciliation}/differences', [ClientAccountReconciliationController::class, 'explainDifferences'])->whereUuid('reconciliation')->name('ledger.reconciliations.differences');
+    Route::post('/ledger/reconciliations/{reconciliation}/sign-off', [ClientAccountReconciliationController::class, 'signOff'])->whereUuid('reconciliation')->name('ledger.reconciliations.sign-off');
+    Route::get('/ledger/reconciliations/{reconciliation}/pdf', [ClientAccountReconciliationController::class, 'pdf'])->whereUuid('reconciliation')->name('ledger.reconciliations.pdf');
 
     // Profile — every signed-in user can manage their own picture.
     Route::get('/profile', [ProfileController::class, 'show'])->name('profile.show');
@@ -279,7 +416,7 @@ Route::middleware(['auth', 'verified', 'set.tenant', 'requires.two.factor', 'red
 });
 
 // --- Super Admin (Platform Owner) ---
-Route::middleware(['auth', 'verified', 'requires.two.factor', 'role:super_admin'])->prefix('superadmin')->name('superadmin.')->group(function () {
+Route::middleware(['auth', 'requires.two.factor', 'verified', 'role:super_admin'])->prefix('superadmin')->name('superadmin.')->group(function () {
     Route::get('/dashboard', [SuperAdminDashboardController::class, 'index'])->name('dashboard');
 
     Route::get('/firms', [SuperAdminFirmController::class, 'index'])->name('firms.index');
@@ -292,6 +429,9 @@ Route::middleware(['auth', 'verified', 'requires.two.factor', 'role:super_admin'
     Route::put('/users/{user}', [SuperAdminUserController::class, 'update'])->name('users.update');
     Route::delete('/users/{user}', [SuperAdminUserController::class, 'destroy'])->name('users.destroy');
     Route::put('/users/{user}/reset-password', [SuperAdminUserController::class, 'resetPassword'])->name('users.reset-password');
+    Route::post('/users/{user}/reset-two-factor', [SuperAdminUserController::class, 'resetTwoFactor'])
+        ->middleware('throttle:10,1')
+        ->name('users.reset-two-factor');
 
     // Backup System
     Route::get('/backups', [BackupController::class, 'index'])->name('backups.index');

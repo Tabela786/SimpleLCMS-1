@@ -4,12 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\SortsIndexTables;
 use App\Models\Expense;
-use App\Models\Invoice;
 use App\Models\Matter;
 use App\Models\TimeEntry;
 use App\Models\TimeSession;
 use App\Models\User;
-use App\Support\InvoiceNumberGenerator;
+use App\Services\Billing\InvoiceWorkflow;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -73,7 +72,13 @@ class TimeController extends Controller
             // Staff see their own entries plus entries on assigned matters.
             $query->where(function ($q) use ($user) {
                 $q->where('user_id', $user->id)
-                    ->orWhereHas('matter', fn ($qq) => $qq->visibleTo($user));
+                    ->orWhereHas('matter', function ($qq) use ($user) {
+                        if ($user->canViewFinances()) {
+                            return;
+                        }
+                        $qq->where('responsible_user_id', $user->id)
+                            ->orWhereHas('assignees', fn ($team) => $team->where('users.id', $user->id));
+                    });
             });
         }
 
@@ -115,7 +120,13 @@ class TimeController extends Controller
         if (! $canManageAll) {
             $statsBase->where(function ($q) use ($user) {
                 $q->where('user_id', $user->id)
-                    ->orWhereHas('matter', fn ($qq) => $qq->visibleTo($user));
+                    ->orWhereHas('matter', function ($qq) use ($user) {
+                        if ($user->canViewFinances()) {
+                            return;
+                        }
+                        $qq->where('responsible_user_id', $user->id)
+                            ->orWhereHas('assignees', fn ($team) => $team->where('users.id', $user->id));
+                    });
             });
         }
 
@@ -272,12 +283,12 @@ class TimeController extends Controller
         // Null-safe: if the matter itself is gone there is nothing to protect.
         $entry->matter?->ensureMutableBy($request->user());
 
-        if ($entry->is_locked || $entry->billed) {
+        if ($entry->is_locked || $entry->billed || $entry->invoice_id) {
             if ($request->expectsJson()) {
                 return response()->json(['error' => 'Entry is locked or already billed.'], 422);
             }
 
-            return back()->with('error', 'This entry is locked or already billed.');
+            return back()->with('error', 'This entry is locked or already on an invoice.');
         }
 
         $validated = $request->validate([
@@ -322,7 +333,7 @@ class TimeController extends Controller
         // Same freeze as update: owners cannot delete entries off closed files.
         $entry->matter?->ensureMutableBy($request->user());
 
-        if ($entry->is_locked || $entry->billed) {
+        if ($entry->is_locked || $entry->billed || $entry->invoice_id) {
             if ($request->expectsJson()) {
                 return response()->json(['error' => 'Entry is locked or billed.'], 422);
             }
@@ -766,6 +777,7 @@ class TimeController extends Controller
         $entries = TimeEntry::whereIn('id', $validated['entry_ids'])
             ->where('firm_id', $firmId)
             ->where('billed', false)
+            ->whereNull('invoice_id')
             ->whereHas('matter', fn ($q) => $q->visibleTo($user))
             ->with(['user'])
             ->get();
@@ -798,6 +810,7 @@ class TimeController extends Controller
                 ->where('firm_id', $firmId)
                 ->where('matter_id', $matter->id)
                 ->where('billed', false)
+                ->whereNull('invoice_id')
                 ->get();
 
             if ($expenses->count() !== count($validated['expense_ids'])) {
@@ -805,82 +818,17 @@ class TimeController extends Controller
             }
         }
 
-        $invoiceId = null;
+        $invoice = app(InvoiceWorkflow::class)->draftFromSelection(
+            $matter,
+            $user,
+            $entries,
+            $expenses,
+            $validated['due_date'],
+            $validated['notes'] ?? null,
+        );
 
-        DB::transaction(function () use ($entries, $expenses, $matter, $firmId, $user, $validated, &$invoiceId) {
-            $firm = $user->firm;
-
-            // Reserved under a row lock so two solicitors billing at the same
-            // moment cannot receive the same invoice number.
-            $invoiceNumber = InvoiceNumberGenerator::claim($firmId);
-
-            $vatRate = (float) ($firm->vat_rate ?? 0);
-            $lineItems = [];
-
-            foreach ($entries as $entry) {
-                $amount = (float) $entry->amount;
-                $vatAmt = round($amount * $vatRate / 100, 2);
-                $label = $entry->description ?: 'Legal services';
-                $duration = $entry->duration_formatted;
-                $lineItems[] = [
-                    'description' => "{$label} — {$entry->user->full_name} ({$duration})",
-                    'quantity' => round($entry->duration_minutes / 60, 2),
-                    'unit_rate' => (float) $entry->rate,
-                    'amount' => $amount,
-                    'vat_amount' => $vatAmt,
-                    'type' => 'time',
-                ];
-            }
-
-            foreach ($expenses as $expense) {
-                $amount = (float) $expense->amount;
-                $vatAmt = (float) ($expense->vat_amount ?? 0);
-                $label = $expense->description;
-                if ($expense->vendor) {
-                    $label .= ' ('.$expense->vendor.')';
-                }
-                $lineItems[] = [
-                    'description' => $label,
-                    'quantity' => 1,
-                    'unit_rate' => $amount,
-                    'amount' => $amount,
-                    'vat_amount' => $vatAmt,
-                    'type' => 'expense',
-                ];
-            }
-
-            $subtotal = collect($lineItems)->sum('amount');
-            $vatTotal = collect($lineItems)->sum('vat_amount');
-            $total = $subtotal + $vatTotal;
-
-            $invoice = Invoice::create([
-                'firm_id' => $firmId,
-                'matter_id' => $matter->id,
-                'invoice_number' => $invoiceNumber,
-                'status' => 'draft',
-                'subtotal' => $subtotal,
-                'vat_amount' => $vatTotal,
-                'vat_rate' => $vatRate,
-                'total' => $total,
-                'discount_amount' => 0,
-                'due_date' => $validated['due_date'],
-                'notes' => $validated['notes'] ?? null,
-            ]);
-
-            foreach ($lineItems as $item) {
-                $invoice->lineItems()->create($item);
-            }
-
-            $entries->each(fn ($e) => $e->update(['billed' => true, 'invoice_id' => $invoice->id]));
-            $expenses->each(fn ($e) => $e->update(['billed' => true, 'invoice_id' => $invoice->id]));
-
-            activity()->causedBy($user)->performedOn($invoice)->log('invoice_created_from_time_entries');
-
-            $invoiceId = $invoice->id;
-        });
-
-        return redirect()->route('billing.show', $invoiceId)
-            ->with('success', 'Invoice created. Time entries marked as billed.');
+        return redirect()->route('billing.show', $invoice)
+            ->with('success', 'Draft invoice prepared. Time is marked as billed when the invoice is approved. Nothing has been sent.');
     }
 
     /**

@@ -28,9 +28,14 @@ export default function FirmSetupForm({ firm, isSuperAdmin }: FirmSetupFormProps
         postcode: firm.postcode ?? '',
         default_hourly_rate: firm.default_hourly_rate ?? 250,
         vat_rate: firm.vat_rate ?? 20,
+        vat_registered: firm.vat_registered ?? true,
         invoice_prefix: firm.invoice_prefix ?? 'INV',
+        matter_prefix: firm.matter_prefix ?? '',
         payment_terms_days: firm.payment_terms_days ?? 30,
+        file_retention_years: firm.file_retention_years ?? 6,
         invoice_reminders_enabled: firm.invoice_reminders_enabled ?? false,
+        invoice_from_email: firm.invoice_from_email ?? '',
+        allow_client_payment_self_approval: Boolean(firm.settings?.allow_client_payment_self_approval),
         bank_name: firm.bank_name ?? '',
         bank_sort_code: firm.bank_sort_code ?? '',
         bank_account_number: firm.bank_account_number ?? '',
@@ -160,6 +165,21 @@ export default function FirmSetupForm({ firm, isSuperAdmin }: FirmSetupFormProps
                             <CardTitle>Billing Defaults</CardTitle>
                         </CardHeader>
                         <CardContent className="space-y-4">
+                            <div className="flex items-start gap-3 rounded-lg border p-4">
+                                <input
+                                    id="vat_registered"
+                                    type="checkbox"
+                                    className="mt-0.5 h-4 w-4 rounded accent-primary"
+                                    checked={data.vat_registered}
+                                    onChange={(e) => setData('vat_registered', e.target.checked)}
+                                />
+                                <div>
+                                    <Label htmlFor="vat_registered">VAT registered</Label>
+                                    <p className="mt-1 text-xs text-muted-foreground">
+                                        When this is on, VAT is added at the rate below. The VAT number, if you enter one, is printed on invoices. Leave the number blank until you have it.
+                                    </p>
+                                </div>
+                            </div>
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="space-y-2">
                                     <Label htmlFor="default_hourly_rate">Default hourly rate (£)</Label>
@@ -187,6 +207,17 @@ export default function FirmSetupForm({ firm, isSuperAdmin }: FirmSetupFormProps
                             </div>
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="space-y-2">
+                                    <Label htmlFor="matter_prefix">Matter reference prefix</Label>
+                                    <Input
+                                        id="matter_prefix"
+                                        value={data.matter_prefix}
+                                        onChange={(e) => setData('matter_prefix', e.target.value.toUpperCase())}
+                                        placeholder="GA"
+                                        maxLength={8}
+                                        className="h-10"
+                                    />
+                                    <p className="text-xs text-muted-foreground">New matters are numbered PREFIX-YEAR-SEQUENCE, for example GA-2026-0001. Leave this blank to use the initials of the firm name (Godwin Austen Solicitors becomes GA). It is never taken from the invoice prefix. Existing numbers stay as they are.</p>
+                                    {errors.matter_prefix && <p className="text-xs text-destructive">{errors.matter_prefix}</p>}
                                     <Label htmlFor="invoice_prefix">Invoice prefix</Label>
                                     <Input
                                         id="invoice_prefix"
@@ -207,6 +238,33 @@ export default function FirmSetupForm({ firm, isSuperAdmin }: FirmSetupFormProps
                                     />
                                 </div>
                             </div>
+                            <div className="space-y-2">
+                                <Label htmlFor="file_retention_years">File retention (years)</Label>
+                                <Input
+                                    id="file_retention_years"
+                                    type="number"
+                                    min="1"
+                                    max="100"
+                                    value={data.file_retention_years}
+                                    onChange={(e) => setData('file_retention_years', parseInt(e.target.value))}
+                                />
+                                <p className="text-xs text-muted-foreground">
+                                    When a file is closed, the destruction date starts this many years ahead. 6 years is the usual starting point.
+                                </p>
+                            </div>
+
+                            <div className="space-y-2">
+                                <Label htmlFor="invoice_from_email">Sending address</Label>
+                                <Input
+                                    id="invoice_from_email"
+                                    type="email"
+                                    value={data.invoice_from_email}
+                                    onChange={(e) => setData('invoice_from_email', e.target.value)}
+                                    placeholder="accounts@yourfirm.co.uk"
+                                />
+                                <p className="text-xs text-muted-foreground">Invoices and chasers are sent from this address. If it is left blank, the application's usual mail-from address is used.</p>
+                                {errors.invoice_from_email && <p className="text-xs text-destructive">{errors.invoice_from_email}</p>}
+                            </div>
 
                             <div className="flex items-start gap-3 rounded-lg border p-4">
                                 <input
@@ -219,8 +277,25 @@ export default function FirmSetupForm({ firm, isSuperAdmin }: FirmSetupFormProps
                                 <div>
                                     <Label htmlFor="invoice_reminders_enabled">Automatic payment reminders</Label>
                                     <p className="mt-1 text-xs text-muted-foreground">
-                                        Email clients when an invoice is due in 7 days, due today, and 7, 14 and 30 days overdue.
-                                        Each reminder is sent once per invoice. Off by default.
+                                        Leave this off. Chasers are listed under Billing and are only emailed when someone clicks Send. This older switch, if turned on, still emails on its own.
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="flex items-start gap-3 rounded-lg border p-4">
+                                <input
+                                    id="allow_client_payment_self_approval"
+                                    type="checkbox"
+                                    className="mt-0.5 h-4 w-4 rounded accent-primary"
+                                    checked={data.allow_client_payment_self_approval}
+                                    onChange={(e) => setData('allow_client_payment_self_approval', e.target.checked)}
+                                />
+                                <div>
+                                    <Label htmlFor="allow_client_payment_self_approval">Allow the only authorised person to approve their own payment</Label>
+                                    <p className="mt-1 text-xs text-muted-foreground">
+                                        Off by default. Payments out of the client account need a second person.
+                                        Turn this on only if the firm has one person who can approve them. They must write a reason, and the payment is flagged.
+                                        This does not move money at the bank.
                                     </p>
                                 </div>
                             </div>

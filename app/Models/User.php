@@ -11,13 +11,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Laravel\Sanctum\HasApiTokens;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 use Spatie\Permission\Traits\HasRoles;
 
 class User extends Authenticatable implements MustVerifyEmail
 {
-    use HasFactory, HasRoles, HasUuids, LogsActivity, Notifiable, SoftDeletes;
+    use HasApiTokens, HasFactory, HasRoles, HasUuids, LogsActivity, Notifiable, SoftDeletes;
 
     protected $keyType = 'string';
 
@@ -140,8 +141,83 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->is_active && ($this->isFirmAdmin() || $this->hasPermissionTo('manage_finances'));
     }
 
+    /**
+     * Bringing in data from another system is a firm-admin act, and only
+     * when the firm admin still holds the import permission.
+     */
+    public function canImportData(): bool
+    {
+        return $this->is_active
+            && $this->hasRole('firm_admin')
+            && $this->hasPermissionTo('manage_data_import');
+    }
+
+    /**
+     * May approve a payment out of the client account. Firm admins always
+     * hold this; other people only when a role grants it.
+     */
+    public function canApproveClientAccountPayments(): bool
+    {
+        return $this->is_active && ($this->isFirmAdmin() || $this->hasPermissionTo('approve_client_account_payments'));
+    }
+
     public function canAccessFinancials(): bool
     {
         return $this->canViewFinances();
+    }
+
+    /**
+     * Working on a matter means the existing assignment: responsible fee
+     * earner, or a row on matter_user. view_all_matters is not attachment.
+     */
+    public function worksOn(Matter $matter): bool
+    {
+        return $this->is_active
+            && $this->firm_id
+            && (string) $matter->firm_id === (string) $this->firm_id
+            && $matter->isAssignedTo($this);
+    }
+
+    /**
+     * Money on one matter: the people working on it, and anyone who can
+     * see firm-wide finance.
+     */
+    public function canSeeMatterMoney(Matter $matter): bool
+    {
+        if (! $this->is_active || ! $this->firm_id || (string) $matter->firm_id !== (string) $this->firm_id) {
+            return false;
+        }
+
+        return $this->canViewFinances() || $this->worksOn($matter);
+    }
+
+    /**
+     * A draft invoice for a matter the person works on. Numbering and
+     * sending stay behind their own permissions.
+     */
+    public function canRaiseDraftInvoice(Matter $matter): bool
+    {
+        if (! $this->is_active || ! $this->firm_id || (string) $matter->firm_id !== (string) $this->firm_id) {
+            return false;
+        }
+
+        if ($matter->isClosed() && ! $this->isFirmAdmin()) {
+            return false;
+        }
+
+        if ($this->isFirmAdmin() || $this->canManageFinances()) {
+            return true;
+        }
+
+        return $this->worksOn($matter);
+    }
+
+    /**
+     * May approve a draft invoice. Firm admins hold every permission;
+     * everyone else needs approve_invoices granted to them.
+     */
+    public function canApproveInvoices(): bool
+    {
+        return $this->is_active && ($this->isFirmAdmin() || $this->hasPermissionTo('approve_invoices'));
     }
 }

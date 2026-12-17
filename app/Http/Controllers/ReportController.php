@@ -27,6 +27,7 @@ class ReportController extends Controller
         );
 
         $firmId = $request->user()->firm_id;
+        $showMoney = $request->user()->canViewFinances();
 
         $request->validate([
             'timeframe' => 'nullable|in:today,week,month,quarter,ytd,custom,all',
@@ -175,6 +176,20 @@ class ReportController extends Controller
             'users' => User::where('firm_id', $firmId)->where('is_active', true)->get(['id', 'full_name']),
         ];
 
+        if (! $showMoney) {
+            $financialSummary = [
+                'total_invoiced' => 0,
+                'total_collected' => 0,
+                'total_outstanding' => 0,
+                'invoices_by_matter' => [],
+            ];
+            $timeByUser = $timeByUser->map(function ($row) {
+                $row['total_value'] = 0;
+
+                return $row;
+            });
+        }
+
         if ($request->input('export') === 'csv') {
             // Exporting firm data out of the system is a separate grant from
             // viewing it on screen.
@@ -182,6 +197,9 @@ class ReportController extends Controller
                 $request->user()->isFirmAdmin() || $request->user()->hasPermissionTo('export_data'),
                 403
             );
+            if ($request->input('tab', 'financial') === 'financial') {
+                abort_unless($showMoney, 403);
+            }
 
             return $this->exportCsv($request->input('tab', 'financial'), $financialSummary, $timeByUser, $mattersByPracticeArea);
         }
@@ -192,6 +210,7 @@ class ReportController extends Controller
             'mattersByPracticeArea' => $mattersByPracticeArea,
             'filters' => $filters,
             'filterOptions' => $filterOptions,
+            'showMoney' => $showMoney,
         ]);
     }
 

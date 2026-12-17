@@ -2,6 +2,8 @@
 
 namespace Tests;
 
+use App\Models\ConflictCheck;
+use App\Models\Contact;
 use App\Models\Firm;
 use App\Models\Matter;
 use App\Models\User;
@@ -44,10 +46,12 @@ abstract class TestCase extends BaseTestCase
             'view_time_entries', 'create_time_entries', 'edit_time_entries',
             'create_expenses', 'edit_expenses', 'delete_expenses',
             'view_documents', 'upload_documents',
+            'send_letters', 'manage_letter_templates',
             'view_calendar', 'create_events', 'edit_events',
             'view_tasks', 'create_tasks', 'edit_tasks',
-            'post_ledger',
-        ], ['view_finances', 'manage_finances']) as $permission) {
+            'post_ledger', 'manage_data_import',
+            'approve_client_account_payments',
+        ], ['view_finances', 'manage_finances', 'approve_invoices', 'conflicts.clear', 'sign_reconciliation', 'manage_supervision']) as $permission) {
             Permission::firstOrCreate(['name' => $permission, 'guard_name' => 'web']);
         }
 
@@ -121,9 +125,57 @@ abstract class TestCase extends BaseTestCase
         $user->givePermissionTo($manage ? ['view_finances', 'manage_finances'] : ['view_finances']);
     }
 
-    protected function actingAsUser(User $user): static
+    /**
+     * A clear check covering one client, so older tests can still open a
+     * matter. The check is recorded; it does not search again.
+     */
+    protected function clearedConflictCheckId(User $user, Contact $contact): string
     {
-        $this->actingAs($user);
+        $check = ConflictCheck::create([
+            'firm_id' => $user->firm_id,
+            'contact_id' => $contact->id,
+            'performed_by_id' => $user->id,
+            'search_term' => $contact->name,
+            'search_terms' => [
+                'subjects' => [[
+                    'name' => $contact->name,
+                    'role' => 'client',
+                    'contact_id' => $contact->id,
+                    'email' => $contact->email,
+                    'phone' => $contact->phone,
+                ]],
+                'contact_ids' => [$contact->id],
+            ],
+            'matches' => [],
+            'result' => 'clear',
+            'performed_at' => now(),
+        ]);
+
+        return $check->id;
+    }
+
+    /**
+     * Sign in as someone who has finished two-step login.
+     *
+     * Existing tests mean "this person is fully signed in". Two-step login
+     * is required, so the helper records that setup is done and this session
+     * has already presented a code. Pass $withTwoFactor false only when the
+     * test is about someone who has not set it up yet.
+     */
+    protected function actingAsUser(User $user, bool $withTwoFactor = true): static
+    {
+        if ($withTwoFactor && ! $user->totp_enabled) {
+            $user->forceFill([
+                'totp_enabled' => true,
+                'totp_secret' => $user->totp_secret ?: 'ABCDEFGHIJKLMNOP',
+            ])->save();
+        }
+
+        // An API call switches the default guard to Sanctum for the rest of
+        // this process. Firm pages always sign in on the session guard.
+        auth()->shouldUse('web');
+        $this->flushHeaders();
+        $this->actingAs($user, 'web');
         session(['totp_verified' => true]);
 
         return $this;

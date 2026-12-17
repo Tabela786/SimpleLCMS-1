@@ -1,5 +1,6 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import AppLayout from '@/Layouts/AppLayout';
+import { CollapsiblePanel } from '@/components/CollapsiblePanel';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { TaskDueBadge } from '@/components/ui/task-due-badge';
@@ -32,8 +33,11 @@ interface Stats {
 interface Props {
     stats: Stats;
     viewFinancial: boolean;
+    awaitingClientPayments?: number;
     recentMatters: Matter[];
     upcomingTasks: Task[];
+    reconciliationNotice?: string | null;
+    healthAttention?: number;
 }
 
 interface KpiCard {
@@ -167,7 +171,7 @@ function getGreeting(): string {
     return 'Good evening';
 }
 
-export default function Dashboard({ stats, viewFinancial, recentMatters, upcomingTasks }: Props) {
+export default function Dashboard({ stats, viewFinancial, awaitingClientPayments = 0, recentMatters, upcomingTasks, reconciliationNotice, healthAttention = 0 }: Props) {
     const { auth } = usePage<PageProps>().props;
     const canCreateMatter = hasPermission(auth.user?.permissions, 'create_matters');
     const greeting = getGreeting();
@@ -199,6 +203,27 @@ export default function Dashboard({ stats, viewFinancial, recentMatters, upcomin
                 <div>
                     <h1 className="text-[1.65rem] font-bold tracking-[-0.03em] text-foreground">{greeting}</h1>
                     <p className="mt-1 text-sm text-muted-foreground">Here's what's happening across your matters today.</p>
+                    {(healthAttention > 0 || awaitingClientPayments > 0 || reconciliationNotice) && (
+                        <p className="mt-2 text-sm text-foreground">
+                            {healthAttention > 0 && (
+                                <Link href="/compliance" className="font-medium text-primary hover:underline">
+                                    {healthAttention === 1 ? '1 item needs attention' : `${healthAttention} items need attention`} on the health check
+                                </Link>
+                            )}
+                            {healthAttention > 0 && (awaitingClientPayments > 0 || reconciliationNotice) ? ' · ' : ''}
+                            {awaitingClientPayments > 0 && (
+                                <Link href="/ledger/awaiting-approval" className="font-medium text-primary hover:underline">
+                                    {awaitingClientPayments === 1
+                                        ? '1 client account payment is waiting for approval'
+                                        : `${awaitingClientPayments} client account payments are waiting for approval`}
+                                </Link>
+                            )}
+                            {awaitingClientPayments > 0 && reconciliationNotice ? ' · ' : ''}
+                            {reconciliationNotice && (
+                                <Link href="/ledger/reconciliations" className="font-medium text-primary hover:underline">{reconciliationNotice}</Link>
+                            )}
+                        </p>
+                    )}
                 </div>
                 {canCreateMatter && (
                 <Button asChild className="h-10 rounded-xl px-5 shadow-sm bg-primary hover:bg-primary-hover text-white font-medium">
@@ -217,7 +242,8 @@ export default function Dashboard({ stats, viewFinancial, recentMatters, upcomin
                 {workKpis.map((kpi) => <KpiCard key={kpi.label} kpi={kpi} />)}
             </div>
 
-            {/* Lists */}
+            {/* Lists stay on the page, closed until asked for. Matters and Tasks in the menu open the full lists. */}
+            <CollapsiblePanel showLabel="Show more" hideLabel="Show less" className="mb-0">
             <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[1.45fr_1fr]">
                 {/* Recent matters */}
                 <div className="overflow-hidden rounded-2xl border border-border/40 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
@@ -290,6 +316,7 @@ export default function Dashboard({ stats, viewFinancial, recentMatters, upcomin
                     </div>
                 </div>
             </div>
+            </CollapsiblePanel>
         </AppLayout>
     );
 }

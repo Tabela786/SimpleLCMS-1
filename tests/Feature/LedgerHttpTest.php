@@ -58,14 +58,16 @@ class LedgerHttpTest extends TestCase
         $this->actingAsUser($secretary)->get('/ledger/reconciliations')->assertForbidden();
         $this->actingAsUser($secretary)->get("/ledger/matters/{$matter->id}")->assertForbidden();
 
-        // View-flagged but unassigned: listings open (scoped), the matter
-        // page itself stays closed, and nothing can be posted or run.
+        // view_finances opens every matter ledger. Posting still needs
+        // post_ledger, which this person does not have.
         $this->grantFinances($secretary);
         $this->actingAsUser($secretary)->get('/ledger/cash-sheet')->assertOk();
         $this->actingAsUser($secretary)->get('/ledger/reconciliations')->assertOk();
-        $this->actingAsUser($secretary)->get("/ledger/matters/{$matter->id}")->assertNotFound();
+        $this->actingAsUser($secretary)->get("/ledger/matters/{$matter->id}")->assertOk();
 
-        $this->actingAsUser($secretary)->post('/ledger/entries', $this->entryPayload($matter->id))->assertForbidden();
+        $this->actingAsUser($secretary)->post('/ledger/entries', $this->entryPayload($matter->id))
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
         $this->actingAsUser($secretary)->post('/ledger/reconciliations', [
             'as_at_date' => now()->toDateString(), 'paper_statement_balance' => '0',
         ])->assertForbidden();
@@ -106,6 +108,17 @@ class LedgerHttpTest extends TestCase
 
         $this->actingAsUser($admin)
             ->post('/ledger/entries', $this->entryPayload($matter->id, 'client_to_office_transfer', '200.00'))
+            ->assertRedirect()->assertSessionHasNoErrors();
+
+        // A transfer out of the client account waits for a second person.
+        $transfer = FinancialTransaction::where('transaction_type', 'client_to_office_transfer')->firstOrFail();
+        $this->assertSame('awaiting_approval', $transfer->approval_status);
+        $this->assertSame(0, $transfer->postings()->count());
+
+        $approver = User::factory()->firmAdmin()->forFirm($firm)->create();
+        $approver->assignRole('firm_admin');
+        $this->actingAsUser($approver)
+            ->post("/ledger/awaiting-approval/{$transfer->id}/approve")
             ->assertRedirect()->assertSessionHasNoErrors();
 
         $txnId = FinancialTransaction::where('transaction_type', 'client_receipt')->first()->id;

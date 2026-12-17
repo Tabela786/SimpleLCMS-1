@@ -44,4 +44,17 @@ class UserFactory extends Factory
     {
         return $this->state(fn () => ['email_verified_at' => null]);
     }
+
+    /**
+     * A user who has already set up two-step login. Tests that sign someone
+     * in as a normal user of the system should use this (or actingAsUser,
+     * which applies the same state).
+     */
+    public function withTwoFactor(string $secret = 'ABCDEFGHIJKLMNOP'): static
+    {
+        return $this->state(fn () => [
+            'totp_enabled' => true,
+            'totp_secret' => $secret,
+        ]);
+    }
 }

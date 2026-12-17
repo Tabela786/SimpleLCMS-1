@@ -5,13 +5,19 @@ namespace App\Http\Controllers;
 use App\Http\Requests\Matter\StoreMatterRequest;
 use App\Http\Requests\Matter\UpdateMatterRequest;
 use App\Models\CalendarEvent;
+use App\Models\ConflictCheck;
+use App\Models\Firm;
 use App\Models\Contact;
 use App\Models\Matter;
+use App\Models\MatterOtherParty;
 use App\Models\TablePreference;
-use App\Models\Task;
 use App\Models\TimeSession;
 use App\Models\User;
 use App\Services\Accounting\LedgerService;
+use App\Services\FileCare\HandoverNoteBuilder;
+use App\Services\FileCare\MatterClosureService;
+use App\Services\MatterLetterService;
+use App\Services\MatterSinceLastLook;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -41,14 +47,10 @@ class MatterController extends Controller
 
         if (! $sortApplied) {
             $sortBy = null;
-            // Default sort is deadline urgency: most overdue first, then the
-            // nearest upcoming deadline; matters with no open-task deadline
-            // sink to the bottom. Mirrors getNextDeadlineAttribute (open,
-            // non-deleted tasks) so the list order matches the badges shown.
-            $query->orderByRaw(
-                "COALESCE((SELECT MIN(due_date) FROM tasks WHERE tasks.matter_id = matters.id AND tasks.deleted_at IS NULL AND tasks.status IN (?, ?) AND tasks.completed_at IS NULL), '9999-12-31') ASC",
-                ['todo', 'in_progress']
-            );
+            // Default sort is the matter's own deadline: most overdue first,
+            // then the nearest upcoming date. Matters with no deadline sink
+            // to the bottom. Task due dates are not used.
+            $query->orderByRaw("COALESCE(matters.deadline, CAST('9999-12-31' AS DATE)) ASC");
         }
         $query->orderBy('matters.created_at', 'desc');
 
@@ -178,9 +180,10 @@ class MatterController extends Controller
                 ->get(['id', 'full_name', 'role']),
             'contacts' => Contact::where('firm_id', $firmId)
                 ->orderBy('name')
-                ->get(['id', 'name', 'type', 'email']),
+                ->get(['id', 'name', 'type', 'email', 'phone', 'company_number', 'dob', 'address']),
             'prefill_contact_id' => $prefillContactId,
             'viewFinancial' => $request->user()->canAccessFinancials(),
+            'canClearConflicts' => $request->user()->hasPermissionTo('conflicts.clear'),
         ]);
     }
 
@@ -201,37 +204,88 @@ class MatterController extends Controller
             abort_if($others !== [], 403, 'Only a firm admin can assign other users when opening a matter.');
         }
 
+        $parties = $request->validate([
+            'other_parties' => ['nullable', 'array', 'max:20'],
+            'other_parties.*.name' => ['required', 'string', 'max:255'],
+            'other_parties.*.type' => ['required', Rule::in(MatterOtherParty::TYPES)],
+            'other_parties.*.role' => ['required', Rule::in(MatterOtherParty::ROLES)],
+            'other_parties.*.company_number' => ['nullable', 'string', 'max:30'],
+            'other_parties.*.email' => ['nullable', 'email', 'max:255'],
+            'other_parties.*.phone' => ['nullable', 'string', 'max:50'],
+            'other_parties.*.postcode' => ['nullable', 'string', 'max:20'],
+            'other_parties.*.date_of_birth' => ['nullable', 'date'],
+            'other_parties.*.notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $contactNames = Contact::where('firm_id', $request->user()->firm_id)
+            ->whereIn('id', $request->input('contact_ids', []))
+            ->pluck('name')
+            ->all();
+        $partyNames = collect($parties['other_parties'] ?? [])->pluck('name')->filter()->all();
+        $check = app(ConflictCheckController::class)->assertOpeningCheck(
+            $request->user(),
+            $request->input('conflict_check_id'),
+            [...$contactNames, ...$partyNames],
+        );
+
         $firm = $request->user()->firm;
         $number = $firm->nextInvoiceNumber();
 
-        $matter = Matter::create([
-            ...$request->validated(),
-            'firm_id' => $request->user()->firm_id,
-            'matter_number' => $this->generateMatterNumber($request->user()->firm_id, $request->contact_ids[0] ?? null),
-            'opened_at' => now(),
-        ]);
+        $matter = DB::transaction(function () use ($request, $parties, $check) {
+            $matter = Matter::create([
+                ...$request->validated(),
+                'firm_id' => $request->user()->firm_id,
+                'matter_number' => $this->generateMatterNumber($request->user()->firm_id, $request->contact_ids[0] ?? null),
+                'opened_at' => now(),
+            ]);
 
-        // The responsible user is always assigned: a matter must never be
-        // invisible to the person running it.
-        $assigneeIds = array_values(array_unique(array_filter(array_merge(
-            $request->validated()['assignee_ids'] ?? [],
-            [$matter->responsible_user_id]
-        ))));
-        if ($assigneeIds !== []) {
-            $matter->assignees()->sync($assigneeIds);
-        }
-
-        if ($request->filled('contact_ids')) {
-            foreach ($request->contact_ids as $contactId) {
-                $matter->contacts()->attach($contactId, ['role' => 'client']);
+            // The responsible user is always assigned: a matter must never be
+            // invisible to the person running it.
+            $assigneeIds = array_values(array_unique(array_filter(array_merge(
+                $request->validated()['assignee_ids'] ?? [],
+                [$matter->responsible_user_id]
+            ))));
+            if ($assigneeIds !== []) {
+                $matter->assignees()->sync($assigneeIds);
             }
-        }
 
-        activity()->causedBy($request->user())->performedOn($matter)->log('created');
+            if ($request->filled('contact_ids')) {
+                foreach ($request->contact_ids as $contactId) {
+                    $matter->contacts()->attach($contactId, ['role' => 'client']);
+                }
+            }
 
-        // Opening a matter with a team grants file access to each assignee:
-        // attributable in the audit trail from day one.
-        $this->logAssigneeChanges($request->user(), $matter, null, [], false);
+            foreach ($parties['other_parties'] ?? [] as $party) {
+                $matter->otherParties()->create([
+                    'firm_id' => $matter->firm_id,
+                    'name' => $party['name'],
+                    'type' => $party['type'],
+                    'role' => $party['role'],
+                    'company_number' => $party['company_number'] ?? null,
+                    'email' => $party['email'] ?? null,
+                    'phone' => $party['phone'] ?? null,
+                    'postcode' => $party['postcode'] ?? null,
+                    'date_of_birth' => $party['date_of_birth'] ?? null,
+                    'notes' => $party['notes'] ?? null,
+                    'added_by_id' => $request->user()->id,
+                ]);
+            }
+
+            $check->update([
+                'matter_id' => $matter->id,
+                'contact_id' => $check->contact_id ?: ($request->contact_ids[0] ?? null),
+            ]);
+
+            activity()->causedBy($request->user())->performedOn($matter)->log('created');
+
+            // Opening a matter with a team grants file access to each assignee:
+            // attributable in the audit trail from day one.
+            $this->logAssigneeChanges($request->user(), $matter, null, [], false);
+
+            app(MatterLetterService::class)->prepareForNewMatter($matter, $request->user());
+
+            return $matter;
+        });
 
         return redirect()->route('matters.show', $matter)->with('success', 'Matter created successfully.');
     }
@@ -246,7 +300,10 @@ class MatterController extends Controller
             activity()->causedBy($request->user())->performedOn($matter)->log('viewed_closed_matter');
         }
 
-        $viewFinancial = $request->user()->canAccessFinancials();
+        $letterService = app(MatterLetterService::class);
+        $letterService->prepareDueChasersFor($matter);
+
+        $viewFinancial = $request->user()->canSeeMatterMoney($matter);
 
         $matter->load([
             'responsibleUser', 'originatingUser', 'contacts', 'nextHearing',
@@ -255,7 +312,10 @@ class MatterController extends Controller
             'tasks' => fn ($q) => $q->where('status', '!=', 'done')->orderBy('due_date'),
             'timeEntries' => fn ($q) => $q->latest()->take(10),
             'timeEntries.user',
-            'documents' => fn ($q) => $q->latest()->take(10),
+            // Every document on this matter, newest first. Soft-deleted
+            // rows stay out of this list. The Documents tab badge is the
+            // length of this collection, so it is the true total.
+            'documents' => fn ($q) => $q->where('firm_id', $matter->firm_id)->latest(),
             'documents.uploadedBy',
         ]);
 
@@ -276,6 +336,13 @@ class MatterController extends Controller
                 'expenses.user',
                 'trustEntries' => fn ($q) => $q->latest()->take(10),
             ]);
+        } elseif ($matter->relationLoaded('timeEntries')) {
+            // Time can be recorded without opening the firm's finances.
+            // Rates and amounts stay off matters this person is not working on.
+            $matter->timeEntries->each(function ($entry) {
+                $entry->setAttribute('amount', null);
+                $entry->setAttribute('rate', null);
+            });
         }
 
         $timerKey = 'active_timer_'.$request->user()->id;
@@ -301,7 +368,7 @@ class MatterController extends Controller
         // SRA matter summary badge (client CR / office DR), for roles that can
         // view the ledger. Two aggregate sums — no postings payload here.
         $ledgerBalances = null;
-        if ($request->user()->canViewFinances()) {
+        if ($viewFinancial) {
             $svc = new LedgerService($matter->firm_id, $request->user()->id);
             $ledgerBalances = [
                 'client' => $svc->clientBalance($matter->id),
@@ -309,14 +376,60 @@ class MatterController extends Controller
             ];
         }
 
+        // Removed documents stay on file. Only a firm admin of this firm
+        // may see them, and only for this matter.
+        $deletedDocuments = $request->user()->isFirmAdmin()
+            ? $matter->documents()
+                ->onlyTrashed()
+                ->where('firm_id', $matter->firm_id)
+                ->with('uploadedBy:id,full_name')
+                ->latest()
+                ->get()
+            : collect();
+
+        $conflictChecks = $matter->conflictChecks()
+            ->with(['performer:id,full_name', 'reviewer:id,full_name'])
+            ->orderByDesc('performed_at')
+            ->get()
+            ->map(fn (ConflictCheck $check) => $check->present());
+
+        $balance = app(MatterClosureService::class)->blockingBalance($matter);
+        $closure = $matter->isClosed()
+            ? $matter->closures()->with('closedBy:id,full_name')->latest('closed_at')->first()
+            : null;
+
         return Inertia::render('Matters/Show', [
             'matter' => $matter,
+            'deletedDocuments' => $deletedDocuments,
+            'letters' => $letterService->present($matter, $request->user()),
             'users' => User::where('firm_id', $matter->firm_id)
                 ->where('is_active', true)
                 ->get(['id', 'full_name']),
             'viewFinancial' => $viewFinancial,
             'activeTimer' => $activeTimer,
             'ledgerBalances' => $ledgerBalances,
+            'conflictChecks' => $conflictChecks,
+            'otherParties' => $matter->otherParties()->orderBy('name')->get(),
+            'canClearConflicts' => $request->user()->hasPermissionTo('conflicts.clear'),
+            'handovers' => $matter->handovers()
+                ->with(['fromUser:id,full_name', 'toUser:id,full_name'])
+                ->latest()
+                ->limit(10)
+                ->get(),
+            'fileReviews' => $matter->fileReviews()
+                ->with(['reviewer:id,full_name', 'actions'])
+                ->latest('reviewed_on')
+                ->limit(20)
+                ->get(),
+            'closure' => $closure,
+            'closureDefaults' => [
+                'retention_until' => $matter->firm->defaultRetentionDate(),
+                'retention_years' => $matter->firm->retentionYears(),
+                'client_money_nil' => bccomp($balance, '0.00', 2) === 0,
+                'client_money_balance' => $viewFinancial ? $balance : null,
+            ],
+            'canSupervise' => $request->user()->isFirmAdmin() || $request->user()->hasPermissionTo('manage_supervision'),
+            'sinceLastLook' => app(MatterSinceLastLook::class)->forVisit($matter, $request->user()),
         ]);
     }
 
@@ -358,6 +471,12 @@ class MatterController extends Controller
 
         $this->ensureAssignmentUnchanged($request->user(), $matter, $validated, $previousAssignees);
 
+        $incomingStatus = array_key_exists('status', $validated) ? (string) $validated['status'] : (string) $matter->status;
+        $becomingClosed = in_array($incomingStatus, Matter::CLOSED_STATUSES, true) && ! $matter->isClosed();
+        $checklist = $becomingClosed
+            ? app(MatterClosureService::class)->validate($request, $matter, $request->user())
+            : null;
+
         $matter->fill($validated);
 
         // Keep closed_at in step with the Open/Closed buckets: stamp it the
@@ -365,7 +484,7 @@ class MatterController extends Controller
         if ($matter->isDirty('status')) {
             $matter->closed_at = $matter->isClosed() ? ($matter->closed_at ?? now()) : null;
         }
-        $matter->save();
+        $this->saveMatter($matter, $becomingClosed, $checklist, $request->user());
 
         // Full-sync semantics from the edit form; the responsible user can
         // never be removed (they would lose the matter entirely). Skips the
@@ -391,6 +510,13 @@ class MatterController extends Controller
         $this->logAssigneeChanges($request->user(), $matter, $previousResponsible, $previousAssignees);
 
         activity()->causedBy($request->user())->performedOn($matter)->log('updated');
+
+        app(HandoverNoteBuilder::class)->prepare(
+            $matter,
+            $previousResponsible,
+            (string) $matter->responsible_user_id,
+            $request->user()
+        );
 
         // Always land on the matter itself: back() from the edit form just
         // redisplays the edit form (its own referer), stranding the user.
@@ -635,55 +761,15 @@ class MatterController extends Controller
 
         $validated = $request->validate([
             'deadline' => ['nullable', 'date'],
+            // The existing screen still sends a time. The matter deadline
+            // is a date only, so the time is accepted and not stored, and
+            // no task is created or changed.
             'deadline_time' => ['nullable', 'date_format:H:i'],
         ]);
 
         $date = $validated['deadline'] ?? null;
-
-        // Time comes from its own field; fall back to any time embedded in
-        // the date string, then to 16:00 so old date-only submissions keep
-        // working.
-        $dueAt = null;
-        if ($date) {
-            $time = $validated['deadline_time'] ?? null;
-            if ($time === null && preg_match('/(\d{1,2}):(\d{2})/', (string) $date, $m)) {
-                $time = sprintf('%02d:%02d', (int) $m[1], (int) $m[2]);
-            }
-            $time ??= '16:00';
-            $dueAt = Carbon::parse(substr((string) $date, 0, 10).' '.$time);
-        }
-
-        // Find the task that currently represents the deadline (earliest non-null due_date)
-        $task = $matter->tasks()
-            ->whereIn('status', ['todo', 'in_progress'])
-            ->whereNull('completed_at')
-            ->whereNotNull('due_date')
-            ->orderBy('due_date')
-            ->first();
-
-        if ($task) {
-            $task->update(['due_date' => $dueAt]);
-        } elseif ($dueAt) {
-            // No task has a due_date — update the first open task or create one
-            $firstTask = $matter->tasks()
-                ->whereIn('status', ['todo', 'in_progress'])
-                ->whereNull('completed_at')
-                ->first();
-
-            if ($firstTask) {
-                $firstTask->update(['due_date' => $dueAt]);
-            } else {
-                Task::create([
-                    'firm_id' => $matter->firm_id,
-                    'matter_id' => $matter->id,
-                    'created_by_id' => $request->user()->id,
-                    'title' => 'Deadline — '.$matter->name,
-                    'priority' => 'high',
-                    'status' => 'todo',
-                    'due_date' => $dueAt,
-                ]);
-            }
-        }
+        $matter->deadline = $date ? substr((string) $date, 0, 10) : null;
+        $matter->save();
 
         return back()->with('success', 'Deadline updated.');
     }
@@ -714,6 +800,13 @@ class MatterController extends Controller
 
         $this->logAssigneeChanges($request->user(), $matter, $previousResponsible, $previousAssignees);
 
+        app(HandoverNoteBuilder::class)->prepare(
+            $matter,
+            $previousResponsible,
+            (string) $matter->responsible_user_id,
+            $request->user()
+        );
+
         return back()->with('success', 'Responsible user updated.');
     }
 
@@ -731,15 +824,22 @@ class MatterController extends Controller
             'status' => ['required', Rule::in(Matter::ALL_STATUSES)],
         ]);
 
+        $becomingClosed = in_array($validated['status'], Matter::CLOSED_STATUSES, true) && ! $matter->isClosed();
+        $checklist = $becomingClosed
+            ? app(MatterClosureService::class)->validate($request, $matter, $request->user())
+            : null;
+
         $matter->status = $validated['status'];
         if ($matter->isDirty('status')) {
             $matter->closed_at = $matter->isClosed() ? ($matter->closed_at ?? now()) : null;
         }
-        $matter->save();
+        $this->saveMatter($matter, $becomingClosed, $checklist, $request->user());
 
         activity()->causedBy($request->user())->performedOn($matter)->log('updated');
 
-        return back()->with('success', 'Matter status updated.');
+        return back()->with('success', $becomingClosed
+            ? 'File closed. The closure checklist has been recorded.'
+            : 'Matter status updated.');
     }
 
     /**
@@ -819,13 +919,13 @@ class MatterController extends Controller
                 );
 
                 return true;
-                // Same earliest-open-deadline expression as the default order,
-                // pointed either way; matters without one always sink.
+                // The matter's own deadline, pointed either way. Matters
+                // without one always sink. Task due dates are not used.
             case 'deadline':
-                $fallback = $sortDir === 'desc' ? '1000-01-01 00:00:00' : '9999-12-31 23:59:59';
+                $fallback = $sortDir === 'desc' ? '1000-01-01' : '9999-12-31';
                 $query->orderByRaw(
-                    "COALESCE((SELECT MIN(due_date) FROM tasks WHERE tasks.matter_id = matters.id AND tasks.deleted_at IS NULL AND tasks.status IN (?, ?) AND tasks.completed_at IS NULL), ?) {$sortDir}",
-                    ['todo', 'in_progress', $fallback]
+                    "COALESCE(matters.deadline, CAST(? AS DATE)) {$sortDir}",
+                    [$fallback]
                 );
 
                 return true;
@@ -856,57 +956,57 @@ class MatterController extends Controller
         }
     }
 
+    /**
+     * Closing a file re-checks client money under a row lock, then writes
+     * the checklist. Any other save stays a plain write.
+     *
+     * @param  array<string, mixed>|null  $checklist
+     */
+    private function saveMatter(Matter $matter, bool $becomingClosed, ?array $checklist, User $actor): void
+    {
+        if (! $becomingClosed) {
+            $matter->save();
+
+            return;
+        }
+
+        DB::transaction(function () use ($matter, $checklist, $actor) {
+            Matter::query()->whereKey($matter->getKey())->lockForUpdate()->first();
+            app(MatterClosureService::class)->assertNil($matter, $actor);
+            $matter->save();
+            app(MatterClosureService::class)->record($matter, $actor, $checklist ?? []);
+        });
+    }
+
+    /**
+     * New files are PREFIX-YEAR-SEQUENCE, for example GA-2026-0001.
+     * The prefix is the firm's matter prefix (Settings → Firm Setup), or
+     * letters from the invoice prefix, or the firm name. Numbers already
+     * on file, including the old year-random-initials-serial form, are
+     * not changed. The sequence only counts this new form.
+     */
     private function generateMatterNumber(string $firmId, ?string $contactId = null): string
     {
-        // Year + 4 random digits (not month/day): e.g. 20264821-SK-01002.
-        // Uniqueness still comes from the firm-global serial + retry loop below.
-        $datePart = now()->format('Y').str_pad((string) random_int(0, 9999), 4, '0', STR_PAD_LEFT);
-
-        $initials = 'XX';
-        if ($contactId) {
-            $contact = Contact::where('id', $contactId)->where('firm_id', $firmId)->first();
-            if ($contact) {
-                $parts = array_filter([
-                    $contact->first_name,
-                    $contact->last_name,
-                ]);
-                if (count($parts) >= 2) {
-                    $initials = strtoupper(mb_substr($parts[0], 0, 1).mb_substr($parts[1], 0, 1));
-                } elseif (count($parts) === 1) {
-                    $initials = strtoupper(mb_substr($parts[0], 0, 2));
-                } else {
-                    $nameParts = array_filter(explode(' ', trim($contact->name ?? '')));
-                    if (count($nameParts) >= 2) {
-                        $initials = strtoupper(mb_substr($nameParts[0], 0, 1).mb_substr($nameParts[1], 0, 1));
-                    } elseif (count($nameParts) === 1) {
-                        $initials = strtoupper(mb_substr($nameParts[0], 0, 2));
-                    }
-                }
+        return DB::transaction(function () use ($firmId) {
+            $firm = Firm::whereKey($firmId)->lockForUpdate()->firstOrFail();
+            if (! filled($firm->matter_prefix)) {
+                $firm->matter_prefix = $firm->matterReferencePrefix();
             }
-        }
 
-        $prefix = "{$datePart}-{$initials}";
+            $prefix = $firm->matterReferencePrefix();
+            $year = now()->format('Y');
+            $next = max(1, (int) $firm->matter_sequence + 1);
+            $candidate = sprintf('%s-%s-%04d', $prefix, $year, $next);
 
-        // Global sequential per firm — suffix must progress across all matters,
-        // not reset per date+initials (bug: every new client/day got 00001).
-        // Requirement: sequence starts at 01000. Use MAX suffix so jumping to
-        // 01000 for existing data is respected and soft-deleted numbers are still
-        // reserved.
-        $maxSuffix = Matter::where('firm_id', $firmId)
-            ->withTrashed()
-            ->get(['matter_number'])
-            ->map(fn ($m) => (int) substr($m->matter_number, -5))
-            ->filter(fn ($n) => $n > 0)
-            ->max();
+            while (Matter::where('firm_id', $firmId)->withTrashed()->where('matter_number', $candidate)->exists()) {
+                $next++;
+                $candidate = sprintf('%s-%s-%04d', $prefix, $year, $next);
+            }
 
-        $serial = max(1000, ($maxSuffix ?? 999) + 1);
+            $firm->matter_sequence = $next;
+            $firm->save();
 
-        $candidate = $prefix.'-'.str_pad($serial, 5, '0', STR_PAD_LEFT);
-        while (Matter::where('firm_id', $firmId)->withTrashed()->where('matter_number', $candidate)->exists()) {
-            $serial++;
-            $candidate = $prefix.'-'.str_pad($serial, 5, '0', STR_PAD_LEFT);
-        }
-
-        return $candidate;
+            return $candidate;
+        });
     }
 }

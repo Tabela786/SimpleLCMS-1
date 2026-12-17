@@ -1,6 +1,7 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
+import { CollapsiblePanel } from '@/components/CollapsiblePanel';
 import { Card, CardContent } from '@/components/ui/card';
 import { DynamicTable, type DynamicColumn } from '@/components/table/DynamicTable';
 import type { TablePreferences } from '@/lib/tablePreferences';
@@ -157,6 +158,9 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
     const [statusValue, setStatusValue] = useState('');
     const [statusSaving, setStatusSaving] = useState(false);
     const [statusError, setStatusError] = useState<string | null>(null);
+    const [closeBill, setCloseBill] = useState(false);
+    const [closeDocs, setCloseDocs] = useState(false);
+    const [closeRetention, setCloseRetention] = useState('');
 
     const openResponsibleModal = (matter: Matter) => {
         setEditingResponsible(matter);
@@ -168,6 +172,9 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
         setEditingStatus(matter);
         setStatusValue(matter.status);
         setStatusError(null);
+        setCloseBill(false);
+        setCloseDocs(false);
+        setCloseRetention('');
     };
     const filteredUsers = users.filter((u) =>
         u.full_name.toLowerCase().includes(responsibleSearch.trim().toLowerCase())
@@ -187,10 +194,17 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
     }
     function saveStatus() {
         if (!editingStatus || !statusValue) return;
+        const becomingClosed = (statusValue === 'closed' || statusValue === 'archived')
+            && editingStatus.status !== 'closed' && editingStatus.status !== 'archived';
         setStatusSaving(true);
         setStatusError(null);
         router.put(`/matters/${editingStatus.id}/status`, {
             status: statusValue,
+            ...(becomingClosed ? {
+                final_bill_settled: closeBill,
+                documents_filed: closeDocs,
+                retention_until: closeRetention,
+            } : {}),
         }, {
             preserveScroll: true,
             onSuccess: () => { setEditingStatus(null); router.reload({ only: ['matters'] }); },
@@ -233,7 +247,6 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
     }
     const [editingDeadline, setEditingDeadline] = useState<Matter | null>(null);
     const [deadlineDate, setDeadlineDate] = useState('');
-    const [deadlineTime, setDeadlineTime] = useState('');
     const [deadlineSaving, setDeadlineSaving] = useState(false);
     const [viewingTasks, setViewingTasks] = useState<Matter | null>(null);
 
@@ -359,7 +372,6 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
                                 e.stopPropagation();
                                 setEditingDeadline(matter);
                                 setDeadlineDate('');
-                                setDeadlineTime('');
                             }}
                             title="Set deadline"
                         >
@@ -393,9 +405,8 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
                         onClick={(e) => {
                             e.stopPropagation();
                             setEditingDeadline(matter);
-                            const [d, t] = splitDateTime(matter.next_deadline);
+                            const [d] = splitDateTime(matter.next_deadline);
                             setDeadlineDate(d);
-                            setDeadlineTime(t);
                         }}
                     >
                         <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded border ${boxStyles}`}>
@@ -567,6 +578,7 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
                         </Button>
                     )}
                 </div>
+                <CollapsiblePanel className="mb-0">
                 <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
                     {[
                         { label: 'Opened', value: buckets?.opened ?? 0, href: '/matters?category=opened', strip: 'bg-emerald-500' },
@@ -583,6 +595,7 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
                         </Link>
                     ))}
                 </div>
+                </CollapsiblePanel>
                 <div className="flex items-center gap-1 self-start rounded-lg border border-border/60 bg-muted/40 p-1" role="tablist" aria-label="Matter categories">
                     {CATEGORY_TABS.map((tab) => {
                         const active = category === tab.value;
@@ -737,28 +750,17 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
                         </DialogDescription>
                     </DialogHeader>
                     <div className="space-y-3 py-2">
-                        <div className="grid grid-cols-2 gap-3">
-                            <div className="space-y-1.5">
-                                <Label htmlFor="deadline_date">Date</Label>
-                                <Input
-                                    id="deadline_date"
-                                    type="date"
-                                    value={deadlineDate}
-                                    onChange={(e) => setDeadlineDate(e.target.value)}
-                                />
-                            </div>
-                            <div className="space-y-1.5">
-                                <Label htmlFor="deadline_time">Time</Label>
-                                <Input
-                                    id="deadline_time"
-                                    type="time"
-                                    value={deadlineTime}
-                                    onChange={(e) => setDeadlineTime(e.target.value)}
-                                />
-                            </div>
+                        <div className="space-y-1.5">
+                            <Label htmlFor="deadline_date">Date</Label>
+                            <Input
+                                id="deadline_date"
+                                type="date"
+                                value={deadlineDate}
+                                onChange={(e) => setDeadlineDate(e.target.value)}
+                            />
                         </div>
                         <p className="text-xs text-muted-foreground">
-                            This updates the due date on the next open task for this matter. Time defaults to 16:00 when left empty.
+                            This date belongs to the matter. It does not change any task.
                         </p>
                     </div>
                     <DialogFooter className="gap-2">
@@ -785,7 +787,6 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
                                 setDeadlineSaving(true);
                                 router.put(`/matters/${editingDeadline.id}/deadline`, {
                                     deadline: deadlineDate,
-                                    deadline_time: deadlineTime || undefined,
                                 }, {
                                     preserveScroll: true,
                                     preserveState: true,
@@ -1040,7 +1041,24 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
                                 ))}
                             </SelectContent>
                         </Select>
-                        {(statusValue === 'closed' || statusValue === 'archived') && (
+                        {(statusValue === 'closed' || statusValue === 'archived') && editingStatus && editingStatus.status !== 'closed' && editingStatus.status !== 'archived' && (
+                            <div className="space-y-3 pt-1">
+                                <p className="text-xs text-amber-700">The file will not close while client money is still held. Tick both boxes. Leave the date blank to use the firm’s retention period (usually 6 years).</p>
+                                <label className="flex items-start gap-2 text-sm">
+                                    <input type="checkbox" className="mt-0.5 h-4 w-4" checked={closeBill} onChange={(e) => setCloseBill(e.target.checked)} />
+                                    <span>Final bill has been issued and paid, or written off</span>
+                                </label>
+                                <label className="flex items-start gap-2 text-sm">
+                                    <input type="checkbox" className="mt-0.5 h-4 w-4" checked={closeDocs} onChange={(e) => setCloseDocs(e.target.checked)} />
+                                    <span>Documents have been filed</span>
+                                </label>
+                                <div className="space-y-1">
+                                    <Label htmlFor="index_retention">Destruction date</Label>
+                                    <Input id="index_retention" type="date" value={closeRetention} onChange={(e) => setCloseRetention(e.target.value)} />
+                                </div>
+                            </div>
+                        )}
+                        {(statusValue === 'closed' || statusValue === 'archived') && editingStatus && (editingStatus.status === 'closed' || editingStatus.status === 'archived') && (
                             <p className="text-xs text-amber-700">Closing makes the file read-only for lawyers. Only a firm admin can reopen it.</p>
                         )}
                         {statusError && <p className="text-xs text-destructive">{statusError}</p>}
@@ -1049,7 +1067,10 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
                         <Button variant="outline" onClick={() => setEditingStatus(null)} disabled={statusSaving}>
                             Cancel
                         </Button>
-                        <Button disabled={!statusValue || statusSaving} onClick={saveStatus}>
+                        <Button
+                            disabled={!statusValue || statusSaving || ((statusValue === 'closed' || statusValue === 'archived') && !!editingStatus && editingStatus.status !== 'closed' && editingStatus.status !== 'archived' && (!closeBill || !closeDocs))}
+                            onClick={saveStatus}
+                        >
                             {statusSaving ? 'Saving…' : 'Save'}
                         </Button>
                     </DialogFooter>

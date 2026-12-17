@@ -196,10 +196,10 @@ class MatterExpenseTest extends TestCase
         $staff = User::factory()->forFirm($firm)->create(['role' => 'lawyer']);
         $this->assignFirmRole($staff, 'lawyer');
 
-        // Unassigned: refused even though the route exists.
+        // Any colleague can record a disbursement on an open file.
         $this->actingAsUser($staff)->postJson("/matters/{$matter->id}/expenses", [
             'date' => '2026-08-27', 'amount' => 10, 'billable' => true, 'description' => 'x',
-        ])->assertStatus(403);
+        ])->assertOk();
 
         // Assigned: allowed (expenses follow matter CRUD, no extra flag).
         $this->assignToMatter($staff, $matter);

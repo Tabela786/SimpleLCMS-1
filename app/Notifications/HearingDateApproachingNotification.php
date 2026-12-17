@@ -25,7 +25,7 @@ class HearingDateApproachingNotification extends Notification
     public function toArray(object $notifiable): array
     {
         $matterName = $this->event->matter?->name ?? 'a matter';
-        $date = $this->event->start_at?->format('d M Y \a\t g:ia');
+        $date = $this->event->start_at?->timezone('Europe/London')->format('d.m.Y H:i');
 
         return [
             'title' => 'Hearing in 3 days',

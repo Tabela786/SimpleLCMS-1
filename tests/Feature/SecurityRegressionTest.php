@@ -154,6 +154,7 @@ class SecurityRegressionTest extends TestCase
         $this->actingAsUser($lawyer)->post('/matters', [
             'name' => 'M1', 'practice_area' => 'litigation', 'fee_arrangement' => 'hourly_rate',
             'responsible_user_id' => $lawyer->id, 'contact_ids' => [$contact->id],
+            'conflict_check_id' => $this->clearedConflictCheckId($lawyer, $contact),
         ])->assertRedirect();
 
         // Firm admin removes matter creation from their lawyers.
@@ -179,6 +180,7 @@ class SecurityRegressionTest extends TestCase
         $this->actingAsUser($lawyer->fresh())->post('/matters', [
             'name' => 'M3', 'practice_area' => 'litigation', 'fee_arrangement' => 'hourly_rate',
             'responsible_user_id' => $lawyer->id, 'contact_ids' => [$contact->id],
+            'conflict_check_id' => $this->clearedConflictCheckId($lawyer, $contact),
         ])->assertRedirect();
     }
 
@@ -430,10 +432,12 @@ class SecurityRegressionTest extends TestCase
         $this->assertStringNotContainsString('";attachment;', $disposition);
     }
 
-    /** SL-05: registration cannot mint a second account for a known address */
-    public function test_registration_rejects_an_existing_email(): void
+    /** SL-05: public registration is closed, so it cannot mint a firm or a second account */
+    public function test_public_registration_is_closed(): void
     {
         [$firm, $victim] = $this->createFirmAndUser(['email' => 'partner@victimfirm.co.uk']);
+        $firmsBefore = Firm::count();
+        $usersBefore = User::count();
 
         $this->post('/register', [
             'firm_name' => 'Attacker LLP',
@@ -441,10 +445,13 @@ class SecurityRegressionTest extends TestCase
             'email' => 'partner@victimfirm.co.uk',
             'password' => 'AttackerPassword123!',
             'password_confirmation' => 'AttackerPassword123!',
-        ])->assertSessionHasErrors('email');
+        ])->assertRedirect(route('login'));
 
+        $this->assertGuest();
         $this->assertSame(1, User::where('email', 'partner@victimfirm.co.uk')->count());
         $this->assertDatabaseMissing('firms', ['name' => 'Attacker LLP']);
+        $this->assertSame($firmsBefore, Firm::count());
+        $this->assertSame($usersBefore, User::count());
     }
 
     /** SL-25: an unverified account cannot reach the application */
@@ -708,7 +715,7 @@ class SecurityRegressionTest extends TestCase
         $client = Contact::factory()->create(['firm_id' => $firm->id, 'email' => 'client@example.com']);
         $matter->contacts()->attach($client->id, ['role' => 'client']);
 
-        $invoice = Invoice::factory()->create([
+        $invoice = Invoice::factory()->sent()->create([
             'firm_id' => $firm->id, 'matter_id' => $matter->id,
         ]);
 
@@ -781,11 +788,10 @@ class SecurityRegressionTest extends TestCase
         $this->postJson('/time/resume')->assertOk();
         $this->postJson('/time/checkout')->assertOk();
 
-        // Unassigned matter: creation is refused, nothing is written.
-        $this->postJson('/time/checkin', ['matter_id' => $other->id])->assertStatus(404);
-        $this->postJson('/time/timer/start', ['matter_id' => $other->id])->assertStatus(404);
-        $this->assertDatabaseMissing('time_sessions', ['user_id' => $staff->id, 'matter_id' => $other->id]);
-        $this->assertSame(1, TimeEntry::where('user_id', $staff->id)->count());
+        // Any matter in the firm can be worked on, including time.
+        $this->postJson('/time/checkin', ['matter_id' => $other->id])->assertOk();
+        $this->postJson('/time/checkout')->assertOk();
+        $this->assertSame(2, TimeEntry::where('user_id', $staff->id)->count());
     }
 
     /** SL-27: the gate must not block legitimate time tracking */

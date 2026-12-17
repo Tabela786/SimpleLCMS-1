@@ -2,12 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\FinancialTransaction;
 use App\Models\Invoice;
 use App\Models\Matter;
 use App\Models\Payment;
 use App\Models\Task;
 use App\Models\TimeEntry;
 use App\Models\TrustEntry;
+use App\Services\Compliance\HealthCheckScanner;
+use App\Services\Compliance\HealthCheckVisibility;
+use App\Support\ReconciliationAttention;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -64,10 +68,12 @@ class DashboardController extends Controller
 
         $taskBase = Task::where('firm_id', $firmId)->visibleTo($user);
 
-        $overdueTasks = (clone $taskBase)
-            ->where('status', '!=', 'done')
-            ->whereDate('due_date', '<', $today)
-            ->count();
+        $overdueTasks = $this->whereMatterIsOpen(
+            (clone $taskBase)
+                ->where('status', '!=', 'done')
+                ->whereDate('due_date', '<', $today),
+            $firmId
+        )->count();
 
         $recentMatters = Matter::where('firm_id', $firmId)
             ->visibleTo($user)
@@ -79,22 +85,24 @@ class DashboardController extends Controller
         // Widget window: overdue tasks stay listed only while within 3 days
         // past due. Older overdues remain in the overdue count and the Tasks
         // page — the widget stays actionable instead of clogging.
-        $upcomingTasks = Task::where('firm_id', $firmId)
-            ->visibleTo($user)
-            ->where('status', '!=', 'done')
-            ->where(function ($q) use ($today) {
-                $q->whereNull('due_date')
-                    ->orWhereDate('due_date', '>=', $today->copy()->subDays(3));
-            })
+        $upcomingTasks = $this->whereMatterIsOpen(
+            Task::where('firm_id', $firmId)
+                ->visibleTo($user)
+                ->where('status', '!=', 'done')
+                ->where(function ($q) use ($today) {
+                    $q->whereNull('due_date')
+                        ->orWhereDate('due_date', '>=', $today->copy()->subDays(3));
+                }),
+            $firmId
+        )
             ->with('assignee')
             ->orderByRaw('due_date IS NULL, due_date ASC')
             ->take(5)
             ->get();
 
-        // Financial KPIs + billing data are only exposed to roles that can view
-        // financials (firm_admin, accounts). Everyone else gets a restricted,
-        // non-financial dashboard scoped to their tasks and matters.
-        $viewFinancial = $user->canAccessFinancials();
+        // Firm-wide money widgets. People without view_finances get hours,
+        // matters and tasks only, even on files they work on.
+        $viewFinancial = $user->canViewFinances();
 
         $stats = [
             'hours_today' => round($hoursToday, 1),
@@ -109,15 +117,10 @@ class DashboardController extends Controller
         ];
 
         if ($viewFinancial) {
-            // Staff with financial access see money for their assigned
-            // matters only; admins see the whole firm.
-            $visibleMatterIds = $isAdmin ? null : Matter::where('firm_id', $firmId)
-                ->visibleTo($user)
-                ->pluck('id')
-                ->all();
-            $invoiceScope = fn ($q) => $visibleMatterIds === null
-                ? $q
-                : $q->whereIn('matter_id', $visibleMatterIds);
+            // view_finances is firm-wide: Partner, COFA, Accounts and firm admins
+            // see the firm's figures, not only the matters they personally run.
+            $visibleMatterIds = null;
+            $invoiceScope = fn ($q) => $q;
 
             $hoursBilled = $hoursScope(TimeEntry::where('firm_id', $firmId))
                 ->where('billed', true)
@@ -152,11 +155,50 @@ class DashboardController extends Controller
             $stats['trust_balance'] = $trustReceipts - $trustDisbursements;
         }
 
+        $awaitingClientPayments = 0;
+        if ($viewFinancial) {
+            $awaitingClientPayments = FinancialTransaction::awaitingFor($user)->count();
+        }
+
         return Inertia::render('Dashboard', [
             'stats' => $stats,
             'viewFinancial' => $viewFinancial,
+            'awaitingClientPayments' => $awaitingClientPayments,
             'recentMatters' => $recentMatters,
             'upcomingTasks' => $upcomingTasks,
+            'reconciliationNotice' => $viewFinancial
+                ? ReconciliationAttention::message($firmId)
+                : null,
+            'healthAttention' => $this->healthAttention($user),
         ]);
+    }
+
+    /**
+     * Same number the Health check page shows on its Today tab. The scan
+     * runs first, as it does when that page opens, so a cleared problem
+     * is not still counted here.
+     */
+    private function healthAttention($user): int
+    {
+        if ($user->firm) {
+            app(HealthCheckScanner::class)->scan($user->firm);
+        }
+
+        return app(HealthCheckVisibility::class)->openCount($user);
+    }
+
+    /**
+     * Leave out tasks whose matter is closed or archived. The tasks stay
+     * on record; they just do not appear in the dashboard counts or lists.
+     * A task with no matter is unaffected.
+     */
+    private function whereMatterIsOpen($query, string $firmId)
+    {
+        return $query->where(function ($q) use ($firmId) {
+            $q->whereNull('matter_id')
+                ->orWhereHas('matter', fn ($matter) => $matter
+                    ->where('firm_id', $firmId)
+                    ->whereNotIn('status', Matter::CLOSED_STATUSES));
+        });
     }
 }

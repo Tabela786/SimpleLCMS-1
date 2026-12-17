@@ -15,6 +15,11 @@ use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
 use Inertia\Response;
 
+/**
+ * Kept so the previous registration screen stays in the project.
+ * It is not routed: public registration is closed, and only the platform
+ * super admin creates firms from Super Admin > Firms.
+ */
 class RegisterController extends Controller
 {
     public function create(): Response

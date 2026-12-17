@@ -37,6 +37,7 @@ class InvoiceEmailService
         ?User $user = null,
         ?string $message = null,
         ?Payment $payment = null,
+        ?string $status = null,
     ): InvoiceEmail {
         return InvoiceEmail::create([
             'firm_id' => $invoice->firm_id,
@@ -48,9 +49,32 @@ class InvoiceEmailService
             'recipient_name' => $name,
             'subject' => $this->subjectFor($type, $invoice),
             'message' => $message,
-            'status' => InvoiceEmail::STATUS_QUEUED,
+            'status' => $status ?? InvoiceEmail::STATUS_QUEUED,
             'attempts' => 0,
         ]);
+    }
+
+    /**
+     * Save a receipt for staff to check. Does not dispatch a job.
+     */
+    public function prepare(
+        Invoice $invoice,
+        string $type,
+        string $email,
+        ?string $name = null,
+        ?User $user = null,
+        ?Payment $payment = null,
+    ): InvoiceEmail {
+        return $this->queue(
+            $invoice,
+            $type,
+            $email,
+            $name,
+            $user,
+            null,
+            $payment,
+            InvoiceEmail::STATUS_READY_TO_SEND,
+        );
     }
 
     public function dispatch(InvoiceEmail $email): void
@@ -71,6 +95,13 @@ class InvoiceEmailService
             return true;
         }
 
+        // Ready-to-send and "do not send" receipts are not in the outbox.
+        // Refuse them here as well as in the job, so a stray dispatch cannot
+        // email a client.
+        if (! $email->mayDeliver()) {
+            return false;
+        }
+
         $email->increment('attempts');
         $email->refresh();
 
@@ -89,13 +120,13 @@ class InvoiceEmailService
             ]);
 
             $invoice->increment('emails_sent_count');
+            $promote = $email->type === InvoiceEmail::TYPE_INVOICE && $invoice->status === 'approved';
             $invoice->forceFill([
                 'last_emailed_at' => now(),
                 'last_emailed_to' => $email->recipient_email,
                 'sent_at' => $invoice->sent_at ?? now(),
-                'status' => $email->type === InvoiceEmail::TYPE_INVOICE && $invoice->status === 'draft'
-                    ? 'sent'
-                    : $invoice->status,
+                'sent_by' => $promote ? ($email->user_id ?? $invoice->sent_by) : $invoice->sent_by,
+                'status' => $promote ? 'sent' : $invoice->status,
             ])->save();
 
             activity()->performedOn($invoice)->withProperties([
@@ -103,6 +134,17 @@ class InvoiceEmailService
                 'type' => $email->type,
                 'sent_to' => $email->recipient_email,
             ])->log('invoice_emailed');
+
+            if ($promote) {
+                $sent = activity()->performedOn($invoice)->withProperties([
+                    'email_id' => $email->id,
+                    'sent_to' => $email->recipient_email,
+                ]);
+                if ($email->user) {
+                    $sent->causedBy($email->user);
+                }
+                $sent->log('invoice_sent');
+            }
 
             return true;
         } catch (Throwable $e) {
@@ -158,6 +200,8 @@ class InvoiceEmailService
             InvoiceEmail::TYPE_REMINDER_OVERDUE_7,
             InvoiceEmail::TYPE_REMINDER_OVERDUE_14,
             InvoiceEmail::TYPE_REMINDER_OVERDUE_30 => "Overdue invoice {$invoice->invoice_number} — payment required",
+            InvoiceEmail::TYPE_CHASER_1,
+            InvoiceEmail::TYPE_CHASER_2 => "Chaser: invoice {$invoice->invoice_number} is overdue",
             InvoiceEmail::TYPE_PAYMENT_RECEIPT => "Payment received for invoice {$invoice->invoice_number} — thank you",
             default => "Payment reminder: invoice {$invoice->invoice_number}",
         };

@@ -100,20 +100,25 @@ class SearchController extends Controller
                 ]);
         }
 
-        if ($user->canViewFinances()) {
-            $results['invoices'] = Invoice::query()
-                ->visibleTo($user)
-                ->where('invoice_number', 'like', "%{$query}%")
-                ->orderByDesc('created_at')
-                ->limit(self::PER_CATEGORY_LIMIT)
-                ->get(['id', 'invoice_number', 'total'])
-                ->map(fn (Invoice $i) => [
-                    'id' => $i->id,
-                    'title' => $i->invoice_number,
-                    'subtitle' => 'Invoice',
-                    'url' => "/billing/{$i->id}",
-                ]);
+        $invoiceQuery = Invoice::query()
+            ->where('firm_id', $user->firm_id)
+            ->where('invoice_number', 'like', "%{$query}%");
+        if (! $user->canViewFinances()) {
+            $invoiceQuery->whereHas('matter', function ($q) use ($user) {
+                $q->where('responsible_user_id', $user->id)
+                    ->orWhereHas('assignees', fn ($qq) => $qq->where('users.id', $user->id));
+            });
         }
+        $results['invoices'] = $invoiceQuery
+            ->orderByDesc('created_at')
+            ->limit(self::PER_CATEGORY_LIMIT)
+            ->get(['id', 'invoice_number'])
+            ->map(fn (Invoice $i) => [
+                'id' => $i->id,
+                'title' => $i->invoice_number ?: 'Draft',
+                'subtitle' => 'Invoice',
+                'url' => "/billing/{$i->id}",
+            ]);
 
         if ($user->is_active && ($user->isFirmAdmin() || $user->hasPermissionTo('view_tasks'))) {
             $results['tasks'] = Task::query()

@@ -35,13 +35,13 @@ class PermissionUnificationTest extends TestCase
         return $user->fresh();
     }
 
-    public function test_permission_without_assignment_cannot_view_matter(): void
+    public function test_view_permission_opens_every_matter_in_the_firm(): void
     {
         [$firm, $admin] = $this->createFirmAndAdmin();
         $matter = Matter::factory()->forFirm($firm)->create(['status' => 'open']);
         $user = $this->customRoleUser($firm->id, ['view_matters']);
 
-        $this->actingAsUser($user)->get("/matters/{$matter->id}")->assertForbidden();
+        $this->actingAsUser($user)->get("/matters/{$matter->id}")->assertOk();
         $this->actingAsUser($user)->get('/matters')->assertOk();
     }
 
@@ -70,6 +70,7 @@ class PermissionUnificationTest extends TestCase
             'fee_arrangement' => 'hourly_rate',
             'responsible_user_id' => $lawyer->id,
             'contact_ids' => [$contact->id],
+            'conflict_check_id' => $this->clearedConflictCheckId($lawyer, $contact),
         ])->assertRedirect();
 
         $matter = Matter::where('name', 'Lawyer matter')->firstOrFail();
@@ -118,6 +119,9 @@ class PermissionUnificationTest extends TestCase
         $this->actingAsUser($user)->get('/ledger/reconciliations')->assertForbidden();
         $this->actingAsUser($user)->get('/reports')->assertForbidden();
         $this->actingAsUser($user)->get('/activities')->assertForbidden();
+        $this->actingAsUser($user)->get('/holiday-cover')->assertForbidden();
+        $this->actingAsUser($user)->get('/file-reviews')->assertForbidden();
+        $this->actingAsUser($user)->get('/file-care')->assertForbidden();
 
         // Search surfaces contacts only — never matters, documents or tasks.
         // Faker names can begin with "Dr. " / "Mr. "; a raw 4-char slice may
@@ -151,10 +155,10 @@ class PermissionUnificationTest extends TestCase
         $this->actingAsUser($lawyer)->get('/transactions')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('stats.total_received', 0)
+                ->where('stats.total_received', 500)
                 ->where('matters', fn ($matters) => collect($matters)->pluck('id')->contains($matterA->id)
-                    && ! collect($matters)->pluck('id')->contains($matterB->id))
-                ->where('openInvoices', fn ($invoices) => ! collect($invoices)->pluck('id')->contains($invoiceB->id)));
+                    && collect($matters)->pluck('id')->contains($matterB->id))
+                ->where('openInvoices', fn ($invoices) => collect($invoices)->pluck('id')->contains($invoiceB->id)));
     }
 
     public function test_inertia_denial_renders_error_page(): void

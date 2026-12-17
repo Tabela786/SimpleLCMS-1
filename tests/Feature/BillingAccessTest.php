@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Matter;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -24,20 +25,24 @@ class BillingAccessTest extends TestCase
         $this->actingAsUser($admin)->get('/billing')->assertOk();
     }
 
-    public function test_solicitor_cannot_access_billing_create(): void
+    public function test_solicitor_can_open_the_draft_form_but_not_the_firm_list(): void
     {
         [$firm, $user] = $this->createFirmAndUser(['role' => 'lawyer']);
 
-        $this->actingAsUser($user)->get('/billing/create')->assertForbidden();
+        $this->actingAsUser($user)->get('/billing')->assertForbidden();
+        $this->actingAsUser($user)->get('/billing/create')->assertOk();
     }
 
-    public function test_solicitor_cannot_create_invoice(): void
+    public function test_solicitor_can_raise_a_draft_on_their_own_matter_only(): void
     {
         [$firm, $user] = $this->createFirmAndUser(['role' => 'lawyer']);
         $matter = Matter::factory()->forFirm($firm, $user)->create();
+        $this->assignToMatter($user, $matter);
+        $colleague = User::factory()->forFirm($firm)->create(['role' => 'lawyer']);
+        $this->assignFirmRole($colleague, 'lawyer');
+        $foreign = Matter::factory()->forFirm($firm, $colleague)->create();
 
-        $this->actingAsUser($user)->post('/billing', [
-            'matter_id' => $matter->id,
+        $payload = [
             'invoice_number' => 'INV-TEST-1',
             'due_date' => now()->addDays(30)->toDateString(),
             'line_items' => [[
@@ -48,6 +53,16 @@ class BillingAccessTest extends TestCase
                 'vat_amount' => 0,
             ]],
             'vat_rate' => 0,
+        ];
+
+        $this->actingAsUser($user)->post('/billing', [
+            ...$payload,
+            'matter_id' => $matter->id,
+        ])->assertRedirect();
+
+        $this->actingAsUser($user)->post('/billing', [
+            ...$payload,
+            'matter_id' => $foreign->id,
         ])->assertForbidden();
     }
 

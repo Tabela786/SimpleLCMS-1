@@ -33,7 +33,7 @@ class InvoiceMail extends Mailable
 
         return new Envelope(
             from: new Address(
-                config('mail.from.address'),
+                $this->firm->invoiceSendingAddress(),
                 $this->firm->name,
             ),
             replyTo: $replyTo,

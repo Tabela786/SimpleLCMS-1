@@ -21,7 +21,7 @@ class Expense extends Model
 
     protected $fillable = [
         'firm_id', 'matter_id', 'user_id', 'invoice_id', 'date',
-        'vendor', 'amount', 'vat_amount', 'category',
+        'vendor', 'amount', 'vat_amount', 'vatable', 'category',
         'billable', 'billed', 'receipt_path', 'description',
     ];
 
@@ -31,6 +31,7 @@ class Expense extends Model
             'date' => 'date',
             'amount' => 'decimal:2',
             'vat_amount' => 'decimal:2',
+            'vatable' => 'boolean',
             'billable' => 'boolean',
             'billed' => 'boolean',
         ];

@@ -35,6 +35,7 @@ class MatterTest extends TestCase
             'fee_arrangement' => 'hourly_rate',
             'responsible_user_id' => $admin->id,
             'contact_ids' => [$contact->id],
+            'conflict_check_id' => $this->clearedConflictCheckId($admin, $contact),
         ])->assertRedirect();
 
         $this->assertDatabaseHas('matters', [
@@ -45,7 +46,10 @@ class MatterTest extends TestCase
 
     public function test_matter_number_uses_year_plus_random_digits(): void
     {
-        [$firm, $admin] = $this->createFirmAndAdmin();
+        [$firm, $admin] = $this->createFirmAndAdmin([
+            'name' => 'Godwin Austen Solicitors',
+            'invoice_prefix' => 'INV',
+        ]);
         $contact = Contact::factory()->forFirm($firm)->create();
 
         $this->actingAsUser($admin)->post('/matters', [
@@ -54,13 +58,14 @@ class MatterTest extends TestCase
             'fee_arrangement' => 'hourly_rate',
             'responsible_user_id' => $admin->id,
             'contact_ids' => [$contact->id],
+            'conflict_check_id' => $this->clearedConflictCheckId($admin, $contact),
         ])->assertRedirect();
 
         $number = Matter::where('firm_id', $firm->id)->value('matter_number');
 
-        // YYYY + 4 random digits (not month/day) + initials + serial.
+        // Initials of the firm name. The invoice prefix INV is not used.
         $this->assertMatchesRegularExpression(
-            '/^'.now()->format('Y').'\d{4}-[A-Z]{2}-\d{5}$/',
+            '/^GA-'.now()->format('Y').'-\d{4}$/',
             $number
         );
     }
@@ -224,19 +229,22 @@ class MatterTest extends TestCase
         $this->assertDatabaseHas('calendar_events', ['id' => $foreign->id]);
     }
 
-    public function test_deadline_defaults_to_16_00_without_time(): void
+    public function test_updating_the_matter_deadline_does_not_change_tasks(): void
     {
         [$firm, $admin] = $this->createFirmAndAdmin();
         $matter = Matter::factory()->forFirm($firm, $admin)->create();
-        Task::factory()->forFirm($firm, $admin)->create([
-            'matter_id' => $matter->id, 'status' => 'todo', 'due_date' => null,
+        $task = Task::factory()->forFirm($firm, $admin)->create([
+            'matter_id' => $matter->id, 'status' => 'todo', 'due_date' => null, 'title' => 'Existing task',
         ]);
 
         $this->actingAsUser($admin)->put("/matters/{$matter->id}/deadline", [
             'deadline' => '2026-10-01',
         ])->assertRedirect()->assertSessionHasNoErrors();
 
-        $this->assertSame('2026-10-01 16:00:00', Task::where('matter_id', $matter->id)->value('due_date')->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-10-01', $matter->fresh()->deadline->toDateString());
+        $this->assertNull($task->fresh()->due_date);
+        $this->assertSame('Existing task', $task->fresh()->title);
+        $this->assertSame(1, Task::where('matter_id', $matter->id)->count());
     }
 
     public function test_reformat_command_rewrites_old_numbers_keeping_serial(): void

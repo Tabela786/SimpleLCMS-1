@@ -3,6 +3,8 @@
 namespace App\Http\Middleware;
 
 use App\Models\TimeSession;
+use App\Services\Compliance\HealthCheckSettings;
+use App\Support\TwoFactorEnforcement;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 use Tighten\Ziggy\Ziggy;
@@ -31,6 +33,9 @@ class HandleInertiaRequests extends Middleware
                     'permissions' => $user->getAllPermissions()->pluck('name'),
                     'avatar_url' => $user->avatar_url,
                     'totp_enabled' => $user->totp_enabled,
+                    'can_view_health_report' => $user->firm
+                        ? app(HealthCheckSettings::class)->canViewReport($user)
+                        : false,
                     'firm' => $user->firm ? [
                         'id' => $user->firm->id,
                         'name' => $user->firm->name,
@@ -45,6 +50,7 @@ class HandleInertiaRequests extends Middleware
                 'success' => session('success'),
                 'error' => session('error'),
                 'warning' => session('warning'),
+                'conflict_check' => session('conflict_check'),
             ],
             // A cheap single COUNT so the bell's badge is correct on every
             // page load without an extra request. The bell itself still
@@ -54,6 +60,7 @@ class HandleInertiaRequests extends Middleware
             // Active theme for the app shell (light/dark/system). The client
             // applies it to <html> on every navigation (see lib/theme.ts).
             'theme' => $user ? ($user->preferences['theme'] ?? 'light') : 'light',
+            'twoFactorRequired' => TwoFactorEnforcement::enrollmentRequired(),
             // Running (or paused) timer, if any — the header pill follows it
             // across pages. Page-specific `activeTimer` props win on merge.
             'activeTimer' => $user ? TimeSession::currentFor($user) : null,

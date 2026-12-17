@@ -3,7 +3,8 @@ import { Link, router, usePage } from '@inertiajs/react';
 import {
     LayoutDashboard, Briefcase, Users, FileText, Clock, PoundSterling,
     Calendar, CheckSquare, LogOut, Menu, Search, Radio, ChevronDown, UserRound, X,
-    Building2, Shield, ShieldCheck, Activity, BarChart2, Landmark, CreditCard, Database, ScrollText, Scale, Settings,
+    Building2, Shield, ShieldCheck, ShieldAlert, Activity, BarChart2, Landmark, CreditCard, Database, ScrollText, Scale, Settings, Mail,
+    Upload, BookOpen, ClipboardList,
 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -28,6 +29,18 @@ interface NavItem {
     permission?: string | string[];
     /** Visible with financial access (firm admins always pass). */
     requiresFinances?: boolean;
+    /**
+     * A dropdown heading with no page of its own. Shown only when at least
+     * one child is visible. The row toggles the group; it does not navigate.
+     */
+    groupOnly?: boolean;
+    /** Monthly report: firm admins and the people named as partners or the COFA. */
+    requiresReport?: boolean;
+    /**
+     * Also shown to someone who holds this permission, even without
+     * financial access. Used for the client-account approval list.
+     */
+    altPermission?: string;
     children?: NavItem[];
 }
 
@@ -37,22 +50,51 @@ const navItems: NavItem[] = [
     // financial access. Everything else requires its module permission, so
     // custom roles (e.g. contacts-only) see exactly their modules.
     { label: 'Dashboard',  href: '/dashboard',   icon: LayoutDashboard, routeName: 'dashboard' },
-    { label: 'Matters',    href: '/matters',      icon: Briefcase,       routeName: 'matters.index',    permission: ['view_matters', 'view_all_matters'] },
+    { label: 'Matters',    href: '/matters',      icon: Briefcase,       routeName: 'matters.index',    permission: ['view_matters', 'view_all_matters'],
+        children: [
+            { label: 'Conflict checks', href: '/conflict-checks', icon: ShieldCheck, routeName: 'conflict-checks.index', permission: ['view_matters', 'view_all_matters', 'view_contacts'] },
+        ] },
     { label: 'Contacts',   href: '/contacts',     icon: Users,           routeName: 'contacts.index',   permission: 'view_contacts' },
     { label: 'Documents',  href: '/documents',    icon: FileText,        routeName: 'documents.index',  permission: 'view_documents' },
     { label: 'Time',         href: '/time',         icon: Clock,       routeName: 'time.index',         permission: 'view_time_entries',
         children: [
             { label: 'Active', href: '/time/sessions', icon: Radio, routeName: 'time.sessions', adminOnly: true },
         ] },
-    { label: 'Billing',      href: '/billing',      icon: PoundSterling, routeName: 'billing.index',    requiresFinances: true },
-    { label: 'Transactions', href: '/transactions', icon: CreditCard,  routeName: 'transactions.index', requiresFinances: true },
-    { label: 'Accounts',           href: '/accounts',               icon: Landmark,   routeName: 'accounts.index',              requiresFinances: true },
-    { label: 'Client Cash Sheet',  href: '/ledger/cash-sheet',      icon: ScrollText, routeName: 'ledger.cash-sheet',          requiresFinances: true },
-    { label: 'Reconciliation',     href: '/ledger/reconciliations', icon: Scale,      routeName: 'ledger.reconciliations.index', requiresFinances: true },
-    { label: 'Calendar',     href: '/calendar',     icon: Calendar,    routeName: 'calendar.index',     permission: 'view_calendar' },
-    { label: 'Tasks',      href: '/tasks',        icon: CheckSquare,     routeName: 'tasks.index',      permission: 'view_tasks' },
-    { label: 'Activities', href: '/activities',   icon: Activity,        routeName: 'activities.index', adminOnly: true },
-    { label: 'Reports',    href: '/reports',      icon: BarChart2,       routeName: 'reports.index',   permission: 'view_reports' },
+    // Secondary money pages sit under one heading so the menu is not a long
+    // flat list. Billing itself stays in the group, so nothing is removed.
+    { label: 'Finance', href: '/billing', icon: PoundSterling, routeName: 'finance.group', groupOnly: true,
+        children: [
+            { label: 'Billing',            href: '/billing',                icon: PoundSterling, routeName: 'billing.index',               requiresFinances: true },
+            { label: 'Month-end',          href: '/billing/month-end',      icon: Calendar,      routeName: 'billing.month-end',           requiresFinances: true },
+            { label: 'Chasers',            href: '/billing/chasers',        icon: Mail,          routeName: 'billing.chasers',             requiresFinances: true },
+            { label: 'Transactions',       href: '/transactions',           icon: CreditCard,    routeName: 'transactions.index',          requiresFinances: true },
+            { label: 'Accounts',           href: '/accounts',               icon: Landmark,      routeName: 'accounts.index',              requiresFinances: true },
+            { label: 'Client Cash Sheet',  href: '/ledger/cash-sheet',      icon: ScrollText,    routeName: 'ledger.cash-sheet',           requiresFinances: true },
+            { label: 'Reconciliation',     href: '/ledger/reconciliations', icon: Scale,         routeName: 'ledger.reconciliations.index', requiresFinances: true },
+            { label: 'Awaiting approval',  href: '/ledger/awaiting-approval', icon: ShieldCheck, routeName: 'ledger.awaiting-approval',    requiresFinances: true },
+        ] },
+    { label: 'Diary', href: '/calendar', icon: Calendar, routeName: 'diary.group', groupOnly: true,
+        children: [
+            { label: 'Calendar', href: '/calendar', icon: Calendar,    routeName: 'calendar.index', permission: 'view_calendar' },
+            { label: 'Tasks',    href: '/tasks',    icon: CheckSquare, routeName: 'tasks.index',    permission: 'view_tasks' },
+        ] },
+    { label: 'File care', href: '/file-care', icon: ClipboardList, routeName: 'file-care.group', groupOnly: true,
+        children: [
+            { label: 'Holiday cover', href: '/holiday-cover', icon: Calendar, routeName: 'holiday-cover.index', permission: ['view_matters', 'view_all_matters', 'view_tasks', 'view_calendar'] },
+            { label: 'File reviews', href: '/file-reviews', icon: ShieldCheck, routeName: 'file-reviews.index', permission: 'manage_supervision' },
+        ] },
+    { label: 'Insights', href: '/reports', icon: BarChart2, routeName: 'insights.group', groupOnly: true,
+        children: [
+            { label: 'Activities', href: '/activities', icon: Activity,  routeName: 'activities.index', adminOnly: true },
+            { label: 'Reports',    href: '/reports',    icon: BarChart2, routeName: 'reports.index',    permission: 'view_reports' },
+        ] },
+    { label: 'Compliance', href: '/compliance', icon: ShieldAlert, routeName: 'compliance.group', groupOnly: true,
+        children: [
+            { label: 'Health check', href: '/compliance', icon: ClipboardList, routeName: 'compliance.index',
+                permission: ['view_matters', 'view_tasks', 'view_calendar', 'view_finances'] },
+            { label: 'Monthly report', href: '/compliance/report', icon: BarChart2, routeName: 'compliance.report',
+                requiresReport: true },
+        ] },
 ];
 
 // All settings live in one place: the Admin section's Settings submenu.
@@ -63,6 +105,10 @@ const adminItems: NavItem[] = [
             { label: 'Users',      href: '/settings?section=users',     icon: Users,      routeName: 'settings.users', permission: ['view_users', 'manage_users'] },
             { label: 'Roles',      href: '/settings?section=roles',     icon: Shield,      routeName: 'settings.roles', adminOnly: true },
             { label: 'Firm Setup', href: '/settings?section=company',   icon: Building2,  routeName: 'settings.company', adminOnly: true },
+            { label: 'Letter templates', href: '/settings?section=letters', icon: FileText, routeName: 'settings.letters', adminOnly: true },
+            { label: 'Import data', href: '/settings/import', icon: Upload, routeName: 'settings.import', adminOnly: true, permission: 'manage_data_import' },
+            { label: 'API guide', href: '/settings/import/guide', icon: BookOpen, routeName: 'settings.import.guide', adminOnly: true, permission: 'manage_data_import' },
+            { label: 'Health check', href: '/settings?section=health', icon: ShieldAlert, routeName: 'settings.health', adminOnly: true },
         ] },
 ];
 
@@ -120,7 +166,10 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
             const needed = Array.isArray(item.permission) ? item.permission : [item.permission];
             if (!hasAnyPermission(user.permissions, needed)) return false;
         }
-        if (item.requiresFinances && !isFirmAdmin && !hasPermission(user.permissions, 'view_finances')) return false;
+        if (item.requiresFinances && !isFirmAdmin && !hasPermission(user.permissions, 'view_finances')) {
+            if (!(item.altPermission && hasPermission(user.permissions, item.altPermission))) return false;
+        }
+        if (item.requiresReport && !user.can_view_health_report) return false;
         return true;
     };
 
@@ -128,8 +177,9 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
     const visibleChildren = (item: NavItem): NavItem[] =>
         (item.children ?? []).filter(canSee);
 
+    // Group headings are not pages, so they must not win the active-link match.
     const allNavItems = [
-        ...navItems.flatMap((i) => [i, ...visibleChildren(i)]),
+        ...navItems.flatMap((i) => (i.groupOnly ? visibleChildren(i) : [i, ...visibleChildren(i)])),
         ...adminItems.flatMap((i) => [i, ...visibleChildren(i)]),
     ];
     const bestMatch = allNavItems
@@ -137,7 +187,9 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
         .sort((a, b) => b.href.length - a.href.length)[0];
     const isActive = (item: NavItem) => bestMatch?.href === item.href || (url === item.href);
 
-    const visibleNavItems = navItems.filter(canSee);
+    const visibleNavItems = navItems.filter((item) =>
+        item.groupOnly ? visibleChildren(item).length > 0 : canSee(item),
+    );
 
     const handleLogout = () => {
         router.post('/logout');
@@ -180,37 +232,59 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
                 {(isSuperAdmin ? superAdminNavItems : visibleNavItems).map((item) => {
                     const children = isSuperAdmin ? [] : visibleChildren(item);
                     const hasChildren = children.length > 0;
+                    const groupOnly = Boolean(item.groupOnly) && hasChildren;
                     // Auto-open while the section is active; manual toggles override.
-                    const sectionActive = isActive(item) || children.some((c) => isActive(c));
+                    const sectionActive = (!groupOnly && isActive(item)) || children.some((c) => isActive(c));
                     const open = hasChildren && (openMenus[item.routeName] ?? sectionActive);
+                    const rowClass = cn(
+                        'group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-colors',
+                        hasChildren && 'pr-12',
+                        sectionActive && (groupOnly || isActive(item))
+                            ? 'bg-slate-800 text-white shadow-sm'
+                            : 'text-white hover:bg-white/10 hover:text-white',
+                    );
                     return (
                         <div key={item.routeName}>
                             <div className="relative">
-                                <Link
-                                    href={item.href}
-                                    onClick={() => {
-                                        setSidebarOpen(false);
-                                        if (hasChildren) setOpenMenus((m) => ({ ...m, [item.routeName]: true }));
-                                    }}
-                                    className={cn(
-                                        'group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors',
-                                        hasChildren && 'pr-12',
-                                        isActive(item)
-                                            ? 'bg-slate-800 text-white shadow-sm'
-                                            : 'text-white hover:bg-white/10 hover:text-white',
-                                    )}
-                                >
-                                    <item.icon className={cn(
-                                        'h-4 w-4 shrink-0 transition-colors',
+                                {groupOnly ? (
+                                    <button
+                                        type="button"
+                                        aria-expanded={open}
+                                        onClick={() => setOpenMenus((m) => ({ ...m, [item.routeName]: !open }))}
+                                        className={rowClass}
+                                    >
+                                        <item.icon className={cn(
+                                            'h-4 w-4 shrink-0 transition-colors',
+                                            sectionActive ? 'text-white' : 'text-white/80 group-hover:text-white',
+                                        )} />
+                                        {item.label}
+                                    </button>
+                                ) : (
+                                    <Link
+                                        href={item.href}
+                                        onClick={() => {
+                                            setSidebarOpen(false);
+                                            if (hasChildren) setOpenMenus((m) => ({ ...m, [item.routeName]: true }));
+                                        }}
+                                        className={cn(
+                                            rowClass,
+                                            isActive(item)
+                                                ? 'bg-slate-800 text-white shadow-sm'
+                                                : 'text-white hover:bg-white/10 hover:text-white',
+                                        )}
+                                    >
+                                        <item.icon className={cn(
+                                            'h-4 w-4 shrink-0 transition-colors',
                                             isActive(item) ? 'text-white' : 'text-white/80 group-hover:text-white'
-                                    )} />
-                                    {item.label}
-                                    {isActive(item) && !hasChildren && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-white" />}
-                                </Link>
+                                        )} />
+                                        {item.label}
+                                        {isActive(item) && !hasChildren && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-white" />}
+                                    </Link>
+                                )}
                                 {hasChildren && (
                                     <button
                                         type="button"
-                                        aria-label={open ? 'Collapse' : 'Expand'}
+                                        aria-label={open ? `Collapse ${item.label}` : `Expand ${item.label}`}
                                         onClick={() => setOpenMenus((m) => ({ ...m, [item.routeName]: !open }))}
                                         className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-white/70 transition-colors hover:bg-white/10 hover:text-white"
                                     >
@@ -361,7 +435,7 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
             )}
 
             {/* Main content */}
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
                 {/* Topbar */}
                 <header className="flex h-[64px] lg:h-[72px] items-center justify-between border-b border-border/70 bg-card px-3 sm:px-5 lg:px-8 shrink-0">
                     <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
@@ -449,7 +523,7 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
                                         className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-sm text-foreground transition-colors hover:bg-muted"
                                     >
                                         <ShieldCheck className="h-4 w-4 shrink-0 text-muted-foreground" />
-                                        Two-Factor Authentication
+                                        Two-step login
                                     </Link>
                                     <button
                                         type="button"
@@ -487,8 +561,8 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
                 )}
 
                 {/* Page content */}
-                <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-background p-3 sm:p-5 lg:p-10">
-                    <div className="mx-auto w-full max-w-7xl">
+                <main className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain bg-background p-3 sm:p-5 lg:p-10">
+                    <div className="mx-auto w-full min-w-0 max-w-7xl">
                         {children}
                     </div>
                 </main>

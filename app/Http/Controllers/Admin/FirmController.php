@@ -33,6 +33,13 @@ class FirmController extends Controller
         $removeLogo = (bool) ($validated['remove_logo'] ?? false);
         unset($validated['logo'], $validated['remove_logo']);
 
+        if (array_key_exists('allow_client_payment_self_approval', $validated)) {
+            $settings = $firm->settings ?? [];
+            $settings['allow_client_payment_self_approval'] = $request->boolean('allow_client_payment_self_approval');
+            $validated['settings'] = $settings;
+            unset($validated['allow_client_payment_self_approval']);
+        }
+
         if ($logo instanceof UploadedFile) {
             $path = $logo->store("firm-logos/{$firm->id}", 'public');
             $this->deleteFirmLogoFile($firm->logo_path);

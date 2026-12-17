@@ -1,6 +1,7 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState, useEffect, useRef } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
+import { CollapsiblePanel } from '@/components/CollapsiblePanel';
 import { Card, CardContent } from '@/components/ui/card';
 import { Table, TableHeader, TableHeaderRow, TableBody, TableRow, TableHead, TableCell, SortableTh } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
@@ -11,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Combobox } from '@/components/ui/combobox';
 import { formatCurrency, formatDate, isOverdueDate, cn, hasPermission, matterComboboxOptions } from '@/lib/utils';
 import { Plus, Search, FileText, AlertCircle, CheckCircle, Clock, X, Filter, Calendar, Briefcase, User } from 'lucide-react';
+import { AccountBadge } from '@/components/AccountBadge';
 import type { Invoice, PaginatedData, PageProps } from '@/types';
 
 function useDebounce(value: string, delay: number) {
@@ -26,11 +28,11 @@ interface Props {
     filterOptions: { matters: { id: string; name: string; matter_number: string }[]; users: { id: string; full_name: string }[]; };
 }
 
-const statusVariant: Record<string, 'default' | 'success' | 'warning' | 'destructive' | 'secondary'> = {
-    draft: 'secondary', sent: 'warning', partial: 'warning', paid: 'success', written_off: 'secondary', cancelled: 'destructive',
+const statusVariant: Record<string, 'default' | 'success' | 'warning' | 'destructive' | 'secondary' | 'info'> = {
+    draft: 'secondary', approved: 'info', sent: 'warning', partial: 'warning', paid: 'success', written_off: 'secondary', cancelled: 'destructive', credited: 'secondary',
 };
 const statusLabel: Record<string, string> = {
-    draft: 'Draft', sent: 'Sent', partial: 'Partial', paid: 'Paid', written_off: 'Written Off', cancelled: 'Cancelled',
+    draft: 'Draft', approved: 'Approved', sent: 'Sent', partial: 'Part paid', paid: 'Paid', written_off: 'Written off', cancelled: 'Cancelled', credited: 'Credited',
 };
 const TIMEFRAMES = [
     { value: 'all', label: 'All Time' }, { value: 'today', label: 'Today' }, { value: 'week', label: 'Week' },
@@ -161,16 +163,24 @@ export default function BillingIndex({ invoices, stats, filters, filterOptions }
 
             <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
                 <div>
-                    <h1 className="text-2xl font-extrabold tracking-tight">Billing</h1>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <h1 className="text-2xl font-extrabold tracking-tight">Billing</h1>
+                        <AccountBadge account="office" />
+                    </div>
                     <p className="text-sm text-muted-foreground mt-1">Invoices, payments and outstanding — filter by timeframe, matter and team.</p>
                 </div>
-                {canCreateInvoice && (
-                    <Button asChild className="gap-2"><Link href="/billing/create"><Plus className="h-4 w-4" /> New Invoice</Link></Button>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                    <Button asChild variant="outline"><Link href="/billing/month-end">Month-end</Link></Button>
+                    <Button asChild variant="outline"><Link href="/billing/chasers">Chasers</Link></Button>
+                    {canCreateInvoice && (
+                        <Button asChild className="gap-2"><Link href="/billing/create"><Plus className="h-4 w-4" /> New Invoice</Link></Button>
+                    )}
+                </div>
             </div>
 
-            {/* Stats - transaction style: just colored icons, values stay black */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 mb-6">
+            {/* Summary figures. The status pills and filters below do the same job when this is closed. */}
+            <CollapsiblePanel>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 {[
                     { kind: 'outstanding', label: 'Outstanding', value: formatCurrency(stats.total_outstanding), icon: Clock, iconBg: 'bg-amber-50', iconColor: 'text-amber-600' },
                     { kind: 'overdue', label: 'Overdue', value: formatCurrency(stats.overdue_amount), icon: AlertCircle, iconBg: 'bg-red-50', iconColor: 'text-red-600' },
@@ -200,6 +210,7 @@ export default function BillingIndex({ invoices, stats, filters, filterOptions }
                     </button>
                 ))}
             </div>
+            </CollapsiblePanel>
 
             {/* Enterprise Filter Bar */}
             <Card className="surface-card border border-border/60 mb-6">
@@ -237,7 +248,7 @@ export default function BillingIndex({ invoices, stats, filters, filterOptions }
                                 <SelectItem value="all">All statuses</SelectItem>
                                 <SelectItem value="outstanding">Outstanding</SelectItem>
                                 <SelectItem value="overdue">Overdue</SelectItem>
-                                <SelectItem value="draft">Draft</SelectItem><SelectItem value="sent">Sent</SelectItem><SelectItem value="partial">Partial</SelectItem>
+                                <SelectItem value="draft">Draft</SelectItem><SelectItem value="approved">Approved</SelectItem><SelectItem value="sent">Sent</SelectItem><SelectItem value="partial">Part paid</SelectItem>
                                 <SelectItem value="paid">Paid</SelectItem><SelectItem value="written_off">Written Off</SelectItem><SelectItem value="cancelled">Cancelled</SelectItem>
                             </SelectContent>
                         </Select>

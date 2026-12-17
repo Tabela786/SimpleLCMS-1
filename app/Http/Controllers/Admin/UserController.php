@@ -304,9 +304,9 @@ class UserController extends Controller
     }
 
     /**
-     * Admin-assisted 2FA recovery: device lost AND recovery codes gone. The
-     * user re-enrols at next sign-in; until then the account is
-     * password-only, so the reset itself is audit-logged with the actor.
+     * Admin-assisted recovery: device lost AND recovery codes gone. The user
+     * must set two-step login up again at the next sign-in, and cannot use
+     * the system until they do. The reset is written to the activity log.
      */
     public function resetTwoFactor(Request $request, User $user): RedirectResponse
     {
@@ -318,10 +318,10 @@ class UserController extends Controller
         // Clearing a second factor is a stealthy account takeover in the wrong
         // hands, so this stays stricter than user editing: firm admins only
         // (delegated user-managers keep every other power), never on yourself
-        // (the disable flow with password + code exists for that), and never
-        // on an admin account.
+        // (the platform super admin resets a firm admin), and never on
+        // another admin account.
         abort_unless($actor->isFirmAdmin(), 403, 'Only a firm admin can reset two-factor authentication.');
-        abort_if($user->id === $actor->id, 403, 'Use the 2FA settings to manage your own second factor.');
+        abort_if($user->id === $actor->id, 403, 'You cannot reset your own two-step login.');
         abort_if(
             $user->hasRole('firm_admin') || $user->hasRole('super_admin'),
             403,
@@ -343,6 +343,6 @@ class UserController extends Controller
             ->withProperties(['ip' => $request->ip(), 'had_2fa' => $had2fa])
             ->log('totp_reset_by_admin');
 
-        return back()->with('success', "2FA has been reset for {$user->full_name}. They will set it up again at next sign-in.");
+        return back()->with('success', "Two-step login has been reset for {$user->full_name}. They will set it up again at their next sign-in.");
     }
 }

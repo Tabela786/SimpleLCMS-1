@@ -173,7 +173,9 @@ class MatterAssignmentAccessTest extends TestCase
 
         // Opening for yourself works.
         $this->actingAsUser($lawyer)->post('/matters', [
-            ...$base, 'responsible_user_id' => $lawyer->id,
+            ...$base,
+            'responsible_user_id' => $lawyer->id,
+            'conflict_check_id' => $this->clearedConflictCheckId($lawyer, $contact),
         ])->assertRedirect();
         $this->assertDatabaseHas('matters', ['name' => 'Self matter']);
     }
@@ -195,6 +197,7 @@ class MatterAssignmentAccessTest extends TestCase
                 'contact_ids' => [$contact->id],
                 'status' => 'open',
                 'priority' => 'medium',
+                'conflict_check_id' => $this->clearedConflictCheckId($admin, $contact),
             ])
             ->assertRedirect();
 

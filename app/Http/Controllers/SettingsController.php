@@ -3,8 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Admin\RoleController;
+use App\Models\LetterTemplate;
 use App\Models\User;
 use App\Rules\AssignableRole;
+use App\Services\Compliance\HealthCheckCatalogue;
+use App\Services\Compliance\HealthCheckSettings;
+use App\Support\Letters\LetterCatalogue;
+use App\Support\PermissionGroups;
+use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -106,15 +112,63 @@ class SettingsController extends Controller
                 $team['groupedPermissions'] = Permission::where('guard_name', 'web')
                     ->orderBy('name')
                     ->get(['id', 'name'])
-                    ->groupBy(function ($p) {
-                        $parts = explode('_', $p->name, 2);
-
-                        return $parts[1] ?? 'other';
-                    })
+                    ->groupBy(fn ($p) => PermissionGroups::entity($p->name))
                     ->map(fn ($perms) => $perms->map(fn ($p) => ['id' => $p->id, 'name' => $p->name])->values()->toArray())
                     ->toArray();
             }
 
+        }
+
+        $canManageLetterTemplates = (bool) ($firm && $user->is_active && (
+            $user->isFirmAdmin() || $user->hasPermissionTo('manage_letter_templates')
+        ));
+
+        $letterTemplateRows = [];
+        if ($canManageLetterTemplates) {
+            $stored = LetterTemplate::where('firm_id', $firmId)->get();
+            foreach (LetterCatalogue::MATTER_TYPES as $type => $typeLabel) {
+                $templates = [];
+                foreach (array_keys(LetterCatalogue::KINDS) as $kind) {
+                    $match = $stored->first(fn ($row) => $row->kind === $kind && $row->matter_type === $type);
+                    $templates[$kind] = $match ? [
+                        'id' => $match->id,
+                        'original_name' => $match->original_name,
+                        'updated_at' => $match->updated_at?->toIso8601String(),
+                    ] : null;
+                }
+                $letterTemplateRows[] = [
+                    'matter_type' => $type,
+                    'label' => $typeLabel,
+                    'templates' => $templates,
+                ];
+            }
+        }
+
+        $healthCheck = null;
+        if ($canEditFirm && $firm) {
+            $healthSettings = app(HealthCheckSettings::class);
+            $resolved = $healthSettings->resolved($firm);
+            $adminIds = $healthSettings->firmAdminIds($firm);
+            $healthCheck = [
+                'weekly_recipient_ids' => $resolved['weekly_recipient_ids'],
+                'monthly_recipient_ids' => $resolved['monthly_recipient_ids'],
+                'serious_extra_recipient_ids' => $resolved['serious_extra_recipient_ids'],
+                'thresholds' => $resolved['thresholds'],
+                'checks' => $resolved['checks'],
+                'catalogue' => HealthCheckCatalogue::forSettings(),
+                'staff' => User::query()
+                    ->where('firm_id', $firmId)
+                    ->where('is_active', true)
+                    ->orderBy('full_name')
+                    ->get(['id', 'full_name', 'email'])
+                    ->map(fn (User $member) => [
+                        'id' => $member->id,
+                        'full_name' => $member->full_name,
+                        'email' => $member->email,
+                        'is_firm_admin' => in_array((string) $member->id, $adminIds, true),
+                    ])
+                    ->values(),
+            ];
         }
 
         return Inertia::render('Settings/Index', [
@@ -122,8 +176,18 @@ class SettingsController extends Controller
             'canEditFirm' => $canEditFirm,
             'canManageTeam' => $canManageTeam,
             'canManageRoles' => $canManageRoles,
+            'canManageLetterTemplates' => $canManageLetterTemplates,
             'firm' => $canEditFirm ? $firm : null,
             'isSuperAdmin' => $user->hasRole('super_admin'),
+            'letterTemplateRows' => $letterTemplateRows,
+            'letterKinds' => collect(LetterCatalogue::KINDS)->map(fn ($label, $key) => [
+                'key' => $key,
+                'label' => $label,
+            ])->values(),
+            'letterMergeFields' => LetterCatalogue::MERGE_FIELDS,
+            'letterFromEmail' => $firm?->letter_from_email ?? '',
+            'letterFromFallback' => (string) config('mail.from.address'),
+            'healthCheck' => $healthCheck,
             ...$team,
         ]);
     }
@@ -177,5 +241,62 @@ class SettingsController extends Controller
         activity()->causedBy($user)->log('password_changed');
 
         return back()->with('success', 'Password changed. Other devices have been signed out.');
+    }
+
+    public function updateHealthCheck(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        $firm = $user->firm;
+        abort_unless($firm && $user->can('update', $firm), 403);
+
+        $staff = function (string $attribute, mixed $value, Closure $fail) use ($firm) {
+            $ok = User::query()
+                ->where('firm_id', $firm->id)
+                ->where('is_active', true)
+                ->where('id', $value)
+                ->exists();
+            if (! $ok) {
+                $fail('Recipients must be members of staff at this firm.');
+            }
+        };
+
+        $validated = $request->validate([
+            'weekly_recipient_ids' => ['required', 'array', 'min:1'],
+            'weekly_recipient_ids.*' => ['uuid', $staff],
+            'monthly_recipient_ids' => ['required', 'array', 'min:1'],
+            'monthly_recipient_ids.*' => ['uuid', $staff],
+            'serious_extra_recipient_ids' => ['present', 'array'],
+            'serious_extra_recipient_ids.*' => ['uuid', $staff],
+            'dormant_days' => ['required', 'integer', 'min:14', 'max:365'],
+            'deadline_warning_days' => ['required', 'integer', 'min:1', 'max:90'],
+            'unbilled_time_days' => ['required', 'integer', 'min:7', 'max:365'],
+            'checks' => ['required', 'array'],
+            'checks.overdue_tasks' => ['required', 'boolean'],
+            'checks.unbilled_time' => ['required', 'boolean'],
+        ]);
+
+        $settings = $firm->settings ?? [];
+        $settings['health_check'] = [
+            'weekly_recipient_ids' => array_values($validated['weekly_recipient_ids']),
+            'monthly_recipient_ids' => array_values($validated['monthly_recipient_ids']),
+            'serious_extra_recipient_ids' => array_values($validated['serious_extra_recipient_ids'] ?? []),
+            'thresholds' => [
+                'dormant_days' => (int) $validated['dormant_days'],
+                'deadline_warning_days' => (int) $validated['deadline_warning_days'],
+                'unbilled_time_days' => (int) $validated['unbilled_time_days'],
+            ],
+            // Only the optional checks are stored. Serious checks are ignored
+            // if a request tries to switch them off.
+            'checks' => [
+                'overdue_tasks' => (bool) $validated['checks']['overdue_tasks'],
+                'unbilled_time' => (bool) $validated['checks']['unbilled_time'],
+            ],
+        ];
+        $firm->settings = $settings;
+        $firm->save();
+
+        activity()->causedBy($user)->performedOn($firm)->log('health_check_settings_updated');
+
+        return back()->with('success', 'Health check settings saved.');
     }
 }

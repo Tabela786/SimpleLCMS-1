@@ -55,6 +55,8 @@ class RolePermissionSeeder extends Seeder
             'view_documents',
             'upload_documents',
             'delete_documents',
+            'send_letters',
+            'manage_letter_templates',
             'manage_calendar',
             'view_calendar',
             'create_events',
@@ -67,11 +69,17 @@ class RolePermissionSeeder extends Seeder
             'delete_tasks',
             'post_ledger',
             'transfer_client_funds',
+            'approve_client_account_payments',
             'view_reports', 'export_data',
             'manage_assignments',
             'manage_users', 'view_users', 'create_users', 'edit_users', 'delete_users',
             'view_finances',
             'manage_finances',
+            'manage_data_import',
+            'approve_invoices',
+            'conflicts.clear',
+            'sign_reconciliation',
+            'manage_supervision',
         ];
 
         foreach ($permissions as $permission) {

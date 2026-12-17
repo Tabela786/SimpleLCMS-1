@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
+import { allowNextNavigation, useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import AppLayout from '@/Layouts/AppLayout';
+import { CollapsiblePanel } from '@/components/CollapsiblePanel';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
     Table, TableHeader, TableHeaderRow, TableBody, TableFooter, TableRow, TableHead, TableCell, SortableTh,
@@ -176,6 +178,7 @@ export default function TimeIndex({ entries, stats, users, matters, filters, act
     const [modalOpen, setModalOpen] = useState(false);
     const [editing, setEditing] = useState<TimeEntry | null>(null);
     const [form, setForm] = useState({ ...emptyForm, rate: String(defaultRate) });
+    const [descriptionBaseline, setDescriptionBaseline] = useState('');
     const [saving, setSaving] = useState(false);
     const [formError, setFormError] = useState<string | null>(null);
 
@@ -185,6 +188,12 @@ export default function TimeIndex({ entries, stats, users, matters, filters, act
     const [invoiceSaving, setInvoiceSaving] = useState(false);
 
     const [deleting, setDeleting] = useState<string | null>(null);
+
+    useUnsavedChanges(
+        (modalOpen && form.description !== descriptionBaseline)
+        || (checkInExpanded && checkInForm.description.trim() !== '')
+        || (session !== null && sessionNotes !== (session.description ?? '')),
+    );
 
     // Elapsed counter
     useEffect(() => {
@@ -249,6 +258,7 @@ export default function TimeIndex({ entries, stats, users, matters, filters, act
         const mId = prefill?.matter_id ?? '';
         const rate = mId ? getMatterRate(matters, mId, defaultRate) : defaultRate;
         setForm({ ...emptyForm, date: todayDate(), rate: String(rate), matter_id: mId, hours: h, minutes: m });
+        setDescriptionBaseline('');
         setModalOpen(true);
     }
 
@@ -265,6 +275,7 @@ export default function TimeIndex({ entries, stats, users, matters, filters, act
             activity_type: entry.activity_type ?? 'other',
             description:   entry.description ?? '',
         });
+        setDescriptionBaseline(entry.description ?? '');
         setModalOpen(true);
     }
 
@@ -298,6 +309,7 @@ export default function TimeIndex({ entries, stats, users, matters, filters, act
         }
 
         setModalOpen(false);
+        allowNextNavigation();
         router.reload({ only: ['entries', 'stats'] });
     }
 
@@ -371,6 +383,7 @@ export default function TimeIndex({ entries, stats, users, matters, filters, act
         });
         setCheckOutLoading(false);
         if (!ok) { alert(payload?.error || 'Checkout failed.'); return; }
+        allowNextNavigation();
         setSession(null);
         setCheckOutOpen(false);
         setCheckInForm({ matter_id: '', activity_type: 'other', description: '', rate: '' });
@@ -678,8 +691,9 @@ export default function TimeIndex({ entries, stats, users, matters, filters, act
                 </div>
             ))}
 
-            {/* Stats */}
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 mb-6">
+            {/* Hour totals. The entry list below is the page; these figures stay one click away. */}
+            <CollapsiblePanel>
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 {stats_cards.map((s) => (
                     <div key={s.label} className="rounded-xl border border-border/60 bg-card p-5 flex items-center justify-between shadow-sm">
                         <div>
@@ -693,6 +707,7 @@ export default function TimeIndex({ entries, stats, users, matters, filters, act
                     </div>
                 ))}
             </div>
+            </CollapsiblePanel>
 
             {/* Filters */}
             <div className="rounded-xl border border-border/60 bg-card shadow-sm mb-4 overflow-hidden">

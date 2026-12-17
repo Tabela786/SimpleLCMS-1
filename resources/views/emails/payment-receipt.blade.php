@@ -28,8 +28,12 @@
     $methodLabel = match ($payment->method) {
         'cash' => 'Cash',
         'cheque' => 'Cheque',
+        'bacs' => 'BACS',
+        'faster_payments' => 'Faster Payments',
+        'chaps' => 'CHAPS',
+        'card' => 'Card',
         'bank_transfer' => 'Bank Transfer',
-        'stripe_card' => 'Card Payment',
+        'stripe_card' => 'Card',
         'stripe_sepa' => 'Bank Debit (SEPA)',
         default => str_replace('_', ' ', (string) $payment->method),
     };
@@ -116,7 +120,7 @@
                             <p style="margin: 8px 0 0; font-size: 14px; line-height: 1.6;">
                                 Thank you — we have received your payment of
                                 <strong>£{{ number_format((float) $payment->amount, 2) }}</strong>
-                                on {{ $payment->paid_at->format('d F Y') }} by {{ $methodLabel }}
+                                on {{ $payment->paid_at->timezone('Europe/London')->format('d.m.Y') }} by {{ $methodLabel }}
                                 towards invoice <strong>{{ $invoice->invoice_number }}</strong>
                                 for <strong>{{ $invoice->matter->name ?? 'legal services' }}</strong>.
                                 A copy of the invoice, showing your payment, is attached for your records.

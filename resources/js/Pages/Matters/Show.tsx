@@ -1,6 +1,7 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
+import { CollapsiblePanel } from '@/components/CollapsiblePanel';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { PageTabs } from '@/components/ui/page-tabs';
 import {
@@ -15,17 +16,25 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
-import { cn, daysUntilDate, formatCurrency, formatDate, formatDateTime, formatTime, formatHearingRange, hasPermission, hasAnyPermission, isOverdueDate, splitDateTime, sanitizeUploadFilename, MATTER_STATUS_LABELS, MATTER_PRIORITY_LABELS, MATTER_PRIORITY_STYLES, PRACTICE_AREA_LABELS, shortName } from '@/lib/utils';
+import { cn, daysUntilDate, formatCurrency, formatDate, formatDateTime, formatDmy, formatTime, formatHearingRange, hasPermission, hasAnyPermission, isOverdueDate, splitDateTime, sanitizeUploadFilename, MATTER_STATUS_LABELS, MATTER_PRIORITY_LABELS, MATTER_PRIORITY_STYLES, PRACTICE_AREA_LABELS, shortName } from '@/lib/utils';
 import { UserAvatar } from '@/components/ui/user-avatar';
+import { AccountBadges } from '@/components/AccountBadge';
 import {
     ArrowLeft, Clock, Receipt, Wallet, FileText, CheckSquare, Users, Edit, Plus, Download,
     Gavel, Calendar, TrendingUp, AlertTriangle, ChevronRight, ChevronDown, MessageSquare, Timer,
     Paperclip, ExternalLink, PoundSterling, Eye, X, Pencil, Trash2, Upload, Search,
-    Landmark, CalendarClock, Flag, Folder, FolderOpen, CircleCheck, RotateCcw, BookOpenText, Lock, Copy, Check,
+    Landmark, CalendarClock, Flag, Folder, FolderOpen, CircleCheck, RotateCcw, BookOpenText, Lock, Copy, Check, ShieldCheck,
 } from 'lucide-react';
 import type { Matter, Expense, Document, TrustEntry, User, PageProps } from '@/types';
 import { useUploadQueue } from '@/hooks/useUploadQueue';
+import LettersToSend, { type MatterLetterRow } from '@/components/letters/LettersToSend';
+import MatterConflicts from '@/components/conflicts/MatterConflicts';
+import type { ConflictCheckView, OtherPartyView } from '@/types';
 import { UploadQueueList } from '@/components/documents/UploadQueueList';
+import MatterFileMenu, { ClosureChecklistFields, UnreadHandoverBanner, type ClosureDefaults, type ClosureRecord, type FileReviewRow, type HandoverNote } from '@/components/matters/MatterFileMenu';
+import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
+import { namedUploadsFromFiles, type NamedUpload } from '@/lib/documentName';
+import { SuggestedDocumentNames } from '@/components/documents/SuggestedDocumentNames';
 
 // Mirrors the enum on expenses.category -- anything else is rejected by the
 // database, so the form offers exactly these.
@@ -67,6 +76,7 @@ interface Props {
     users: { id: string; full_name: string }[];
     viewFinancial: boolean;
     ledgerBalances?: { client: string; office: string } | null;
+    letters?: MatterLetterRow[];
     activeTimer: {
         matter_id: string;
         matter_name: string;
@@ -78,9 +88,23 @@ interface Props {
         paused_at?: string | null;
         total_paused_seconds?: number;
     } | null;
+    deletedDocuments?: any[];
+    conflictChecks?: ConflictCheckView[];
+    otherParties?: OtherPartyView[];
+    canClearConflicts?: boolean;
+    handovers?: HandoverNote[];
+    fileReviews?: FileReviewRow[];
+    closure?: ClosureRecord | null;
+    closureDefaults?: ClosureDefaults;
+    canSupervise?: boolean;
+    sinceLastLook?: {
+        count: number;
+        looked_on: string;
+        items: { label: string }[];
+    } | null;
 }
 
-export default function ShowMatter({ matter, users, viewFinancial, activeTimer: serverTimer, ledgerBalances }: Props) {
+export default function ShowMatter({ matter, users, viewFinancial, activeTimer: serverTimer, ledgerBalances, deletedDocuments = [], letters = [], conflictChecks = [], otherParties = [], canClearConflicts = false, handovers = [], fileReviews = [], closure = null, closureDefaults, canSupervise = false, sinceLastLook = null }: Props) {
     const { auth } = usePage<PageProps>().props;
     // Page access enforces assignment, the can* flags below mirror the
     // backend gates exactly (module permission + closed-file freeze). Money
@@ -93,6 +117,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
     const isClosed = matter.status === 'closed' || matter.status === 'archived';
     // Lawyers see closed matters read-only; firm admins keep full control.
     const matterLocked = isClosed && !isFirmAdmin;
+    const canRaiseDraft = !matterLocked && (canManageFinances || viewFinancial);
     // Every button below mirrors its backend gate exactly: module permission
     // (role-carried or direct) plus the closed-file freeze. Assignment holds
     // on this page already (unassigned matters 404 server-side).
@@ -123,6 +148,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
     const [expenses, setExpenses] = useState<any[]>(matter.expenses ?? []);
     const [tasks, setTasks] = useState<any[]>(matter.tasks ?? []);
     const [documents, setDocuments] = useState<any[]>(matter.documents ?? []);
+    const [removedDocuments, setRemovedDocuments] = useState<any[]>(deletedDocuments);
     const [docSearch, setDocSearch] = useState('');
     // Folder tree collapse state (Windows-style explorer). Empty = all expanded.
     const [collapsedFolders, setCollapsedFolders] = useState<string[]>([]);
@@ -229,9 +255,33 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
     const [statusSaving, setStatusSaving] = useState(false);
     const openTasksCount = tasks.filter((t: any) => t.status !== 'done').length;
 
+    const openHandoverRef = useRef<(() => void) | null>(null);
+    const checklistDefaults: ClosureDefaults = closureDefaults ?? {
+        retention_until: '',
+        retention_years: 6,
+        client_money_nil: true,
+        client_money_balance: null,
+    };
+    const [closeBill, setCloseBill] = useState(false);
+    const [closeDocs, setCloseDocs] = useState(false);
+    const [closeRetention, setCloseRetention] = useState(checklistDefaults.retention_until);
+
+    function resetClosureFields() {
+        setCloseBill(false);
+        setCloseDocs(false);
+        setCloseRetention(checklistDefaults.retention_until);
+    }
+
     function submitStatusChange(next: 'closed' | 'open') {
         setStatusSaving(true);
-        router.patch(`/matters/${matter.id}`, { status: next }, {
+        router.patch(`/matters/${matter.id}`, {
+            status: next,
+            ...(next === 'closed' ? {
+                final_bill_settled: closeBill,
+                documents_filed: closeDocs,
+                retention_until: closeRetention,
+            } : {}),
+        }, {
             preserveScroll: true,
             onFinish: () => { setStatusSaving(false); setStatusDialog(null); },
         });
@@ -399,6 +449,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
     const [noteSaving, setNoteSaving] = useState(false);
     const [noteError, setNoteError] = useState<string | null>(null);
     const [noteBody, setNoteBody] = useState('');
+    const [noteBaseline, setNoteBaseline] = useState('');
     const [editingNote, setEditingNote] = useState<any>(null);
 
     const [timeModalOpen, setTimeModalOpen] = useState(false);
@@ -412,6 +463,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
         billable: true,
         description: '',
     });
+    const [timeDescriptionBaseline, setTimeDescriptionBaseline] = useState('');
 
     const [expenseModalOpen, setExpenseModalOpen] = useState(false);
     const [expenseSaving, setExpenseSaving] = useState(false);
@@ -421,6 +473,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
         date: new Date().toISOString().slice(0, 10),
         amount: '',
         vat_amount: '',
+        vatable: false,
         billable: true,
         vendor: '',
         category: '',
@@ -438,6 +491,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
         priority: 'medium',
         assignee_id: '',
     });
+    const [taskBaseline, setTaskBaseline] = useState('');
 
     // Fee reminder: one-click shortcut on the Billing tab that creates a
     // matter-linked follow-up Task via the existing POST /tasks endpoint
@@ -457,6 +511,8 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
     const [feeReminderError, setFeeReminderError] = useState<string | null>(null);
 
     const [docModalOpen, setDocModalOpen] = useState(false);
+    const [pendingDocs, setPendingDocs] = useState<NamedUpload[]>([]);
+    const chosenDocNames = useRef<Map<File, { name: string; useOriginal: boolean; documentType: string }>>(new Map());
     const [docClientVisible, setDocClientVisible] = useState(false);
     const [docFolder, setDocFolder] = useState(matter.name || matter.matter_number);
     // Folders are named for the matter title; the tree matcher below
@@ -500,6 +556,13 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
 
             fd.append('folder', rawFolder);
             fd.append('is_client_visible', docClientVisible ? '1' : '0');
+            const chosen = chosenDocNames.current.get(file);
+            if (chosen?.useOriginal) {
+                fd.append('use_original', '1');
+            } else if (chosen?.name) {
+                fd.append('name', chosen.name);
+                fd.append('document_type', chosen.documentType);
+            }
             return fd;
         },
         // This tab's document list is plain client state, so each file can be
@@ -509,6 +572,13 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
             setDocuments((prev) => [document, ...prev]);
         },
     });
+
+    const noteDirty = noteModalOpen && noteBody !== noteBaseline;
+    const timeDirty = timeModalOpen && timeForm.description !== timeDescriptionBaseline;
+    const taskDirty = taskModalOpen && JSON.stringify({ ...taskForm, status: editingTask?.status ?? 'todo' }) !== taskBaseline;
+    const timerDraftDirty = timerExpanded && timerForm.description.trim() !== '';
+    const timerNotesDirty = timerSession !== null && liveDescription !== (timerSession.description ?? '');
+    useUnsavedChanges(noteDirty || timeDirty || taskDirty || timerDraftDirty || timerNotesDirty);
 
     const [viewerDoc, setViewerDoc] = useState<{ id: string; name: string; mime_type?: string } | null>(null);
 
@@ -600,15 +670,23 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
     function openStatusModal() {
         setStatusValue(matter.status);
         setStatusError(null);
+        resetClosureFields();
         setStatusModalOpen(true);
     }
 
     function saveStatus() {
         if (!statusValue) return;
+        const becomingClosed = (statusValue === 'closed' || statusValue === 'archived')
+            && matter.status !== 'closed' && matter.status !== 'archived';
         setStatusModalSaving(true);
         setStatusError(null);
         router.put(`/matters/${matter.id}/status`, {
             status: statusValue,
+            ...(becomingClosed ? {
+                final_bill_settled: closeBill,
+                documents_filed: closeDocs,
+                retention_until: closeRetention,
+            } : {}),
         }, {
             preserveScroll: true,
             onSuccess: () => setStatusModalOpen(false),
@@ -697,7 +775,9 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
         if (note && typeof note.id !== 'string') note = null;
         setNoteError(null);
         setEditingNote(note);
-        setNoteBody(note?.body ?? '');
+        const body = note?.body ?? '';
+        setNoteBody(body);
+        setNoteBaseline(body);
         setNoteModalOpen(true);
     };
 
@@ -752,12 +832,14 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
         if (entry && typeof entry.id !== 'string') entry = null;
         setTimeError(null);
         setEditingTimeEntry(entry);
+        const description = entry?.description ?? '';
+        setTimeDescriptionBaseline(description);
         setTimeForm({
             date: entry?.date ? String(entry.date).slice(0, 10) : new Date().toISOString().slice(0, 10),
             duration_minutes: entry ? String(entry.duration_minutes ?? '') : '60',
             rate: entry && entry.rate !== null && entry.rate !== undefined ? String(entry.rate) : '',
             billable: entry ? Boolean(entry.billable) : true,
-            description: entry?.description ?? '',
+            description,
         });
         setTimeModalOpen(true);
     };
@@ -816,6 +898,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
             date: expense?.date ? String(expense.date).slice(0, 10) : new Date().toISOString().slice(0, 10),
             amount: expense ? String(expense.amount ?? '') : '',
             vat_amount: expense && Number(expense.vat_amount) ? String(expense.vat_amount) : '',
+            vatable: expense ? Boolean(expense.vatable) : false,
             billable: expense ? Boolean(expense.billable) : true,
             vendor: expense?.vendor ?? '',
             category: expense?.category ?? '',
@@ -832,6 +915,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                 date: expenseForm.date,
                 amount: Number(expenseForm.amount),
                 vat_amount: expenseForm.vat_amount === '' ? 0 : Number(expenseForm.vat_amount),
+                vatable: Boolean(expenseForm.vatable),
                 billable: Boolean(expenseForm.billable),
                 vendor: expenseForm.vendor || null,
                 category: expenseForm.category || null,
@@ -873,16 +957,16 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
     };
 
     const openTaskModal = () => {
+        const next = { title: '', description: '', due_date: '', priority: 'medium', assignee_id: '' };
         setEditingTask(null);
         setTaskError(null);
-        setTaskForm({ title: '', description: '', due_date: '', priority: 'medium', assignee_id: '' });
+        setTaskForm(next);
+        setTaskBaseline(JSON.stringify({ ...next, status: 'todo' }));
         setTaskModalOpen(true);
     };
 
     const openEditTask = (task: any) => {
-        setEditingTask(task);
-        setTaskError(null);
-        setTaskForm({
+        const next = {
             title: task.title,
             description: task.description ?? '',
             // Deadlines carry a time (default 16:00); the date input only
@@ -890,7 +974,11 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
             due_date: splitDateTime(task.due_date)[0],
             priority: task.priority,
             assignee_id: task.assignee_id ?? '',
-        });
+        };
+        setEditingTask(task);
+        setTaskError(null);
+        setTaskForm(next);
+        setTaskBaseline(JSON.stringify({ ...next, status: task.status ?? 'todo' }));
         setTaskModalOpen(true);
     };
 
@@ -909,7 +997,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
     };
 
     const deleteDocument = async (doc: any) => {
-        if (!window.confirm(`Delete document "${doc.name}"? This cannot be undone.`)) return;
+        if (!window.confirm(`Remove document "${doc.name}" from this matter? It will be kept on record and can be restored by a firm admin.`)) return;
         try {
             const token = (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement | null)?.content;
             const res = await fetch(`/documents/${doc.id}`, {
@@ -918,12 +1006,34 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
             });
             if (res.ok) {
                 setDocuments((prev) => prev.filter((d: any) => d.id !== doc.id));
+                if (isFirmAdmin) {
+                    setRemovedDocuments((prev) => [doc, ...prev.filter((d: any) => d.id !== doc.id)]);
+                }
             } else {
                 const payload = await res.json().catch(() => null);
-                window.alert(payload?.message || 'Unable to delete document.');
+                window.alert(payload?.message || 'Unable to remove document.');
             }
         } catch {
-            window.alert('Unable to delete document.');
+            window.alert('Unable to remove document.');
+        }
+    };
+
+    const restoreDocument = async (doc: any) => {
+        try {
+            const token = (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement | null)?.content;
+            const res = await fetch(`/documents/${doc.id}/restore`, {
+                method: 'POST',
+                headers: { Accept: 'application/json', ...(token ? { 'X-CSRF-TOKEN': token } : {}) },
+            });
+            if (res.ok) {
+                setRemovedDocuments((prev) => prev.filter((d: any) => d.id !== doc.id));
+                setDocuments((prev) => [doc, ...prev.filter((d: any) => d.id !== doc.id)]);
+            } else {
+                const payload = await res.json().catch(() => null);
+                window.alert(payload?.message || 'Unable to restore document.');
+            }
+        } catch {
+            window.alert('Unable to restore document.');
         }
     };
 
@@ -1074,6 +1184,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
 
     const openDocModal = (folder?: string) => {
         docUploadQueue.clearAll();
+        setPendingDocs([]);
         setDocClientVisible(false);
         setDocFolder(folder ?? matter.name ?? matter.matter_number ?? 'General');
         if (docFileRef.current) docFileRef.current.value = '';
@@ -1082,10 +1193,23 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
 
     const handleDocFilesChosen = (fileList: FileList | null) => {
         if (!fileList || fileList.length === 0) return;
-        docUploadQueue.enqueue(fileList);
+        setPendingDocs((prev) => [...prev, ...namedUploadsFromFiles(fileList, matter.matter_number)]);
         // Otherwise choosing the exact same file(s) again fires no change
         // event, since the input's value has not actually changed.
         if (docFileRef.current) docFileRef.current.value = '';
+    };
+
+    const uploadNamedDocuments = () => {
+        if (pendingDocs.length === 0) return;
+        pendingDocs.forEach((item) => {
+            chosenDocNames.current.set(item.file, {
+                name: item.name,
+                useOriginal: item.useOriginal,
+                documentType: item.documentType,
+            });
+        });
+        docUploadQueue.enqueue(pendingDocs.map((item) => item.file));
+        setPendingDocs([]);
     };
 
     const statusVariant: Record<string, 'default' | 'success' | 'warning' | 'destructive' | 'secondary'> = {
@@ -1203,12 +1327,14 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                             Log Time
                         </Button>
                     )}
-                    {canManageFinances && !matterLocked && (
-                        <Button asChild size="sm" variant="outline">
-                            <Link href={`/billing/create?matter_id=${matter.id}`}>
-                                <Receipt className="h-4 w-4 mr-1" />
-                                New Invoice
-                            </Link>
+                    {canRaiseDraft && (
+                        <Button size="sm" variant="outline" type="button" onClick={() => {
+                            if (confirm('Prepare a draft invoice from the unbilled time and disbursements on this matter? Nothing is numbered or emailed.')) {
+                                router.post(`/matters/${matter.id}/invoices/draft`);
+                            }
+                        }}>
+                            <Receipt className="h-4 w-4 mr-1" />
+                            Create invoice
                         </Button>
                     )}
                     {ledgerBalances && (
@@ -1231,12 +1357,33 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                         </Link>
                     </Button>
                     )}
+                    <MatterFileMenu
+                        matterId={matter.id}
+                        matterNumber={matter.matter_number}
+                        isClosed={isClosed}
+                        canEdit={canEditMatter}
+                        canSupervise={canSupervise}
+                        isFirmAdmin={isFirmAdmin}
+                        userId={auth.user?.id}
+                        handovers={handovers}
+                        reviews={fileReviews}
+                        closureDefaults={checklistDefaults}
+                        onCloseFile={() => { resetClosureFields(); setStatusDialog('close'); }}
+                        onReopen={() => setStatusDialog('reopen')}
+                        bindOpenHandover={(open) => { openHandoverRef.current = open; }}
+                    />
                 </div>
                 {matterLocked && (
                     <div className="mb-5 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800">
                         <Lock className="h-4 w-4 shrink-0" />
                         <span>This matter is <strong>closed — read-only</strong>. Only a firm admin can make changes.</span>
                     </div>
+                )}
+                <UnreadHandoverBanner handovers={handovers} userId={auth.user?.id} onOpen={() => openHandoverRef.current?.()} />
+                {closure && (
+                    <p className="mb-4 text-sm text-muted-foreground">
+                        Closed by {closure.closed_by?.full_name ?? 'a colleague'} on {formatDmy(closure.closed_at)}. Keep until {formatDmy(closure.retention_until)}.
+                    </p>
                 )}
             </div>
 
@@ -1254,9 +1401,22 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                         <DialogDescription>
                             {statusDialog === 'reopen'
                                 ? 'The matter returns to the Opened tab and back into the Open counts.'
-                                : 'Closing moves the matter to the Closed tab and out of the Open counts. Time entries, documents, invoices and history are kept.'}
+                                : 'Tick the checklist. Client money must already be nil. Time entries, documents, invoices and history are kept.'}
                         </DialogDescription>
                     </DialogHeader>
+                    {statusDialog === 'close' && (
+                        <ClosureChecklistFields
+                            bill={closeBill}
+                            docs={closeDocs}
+                            retention={closeRetention}
+                            clientMoneyNil={checklistDefaults.client_money_nil}
+                            clientMoneyBalance={checklistDefaults.client_money_balance}
+                            retentionYears={checklistDefaults.retention_years}
+                            onBill={setCloseBill}
+                            onDocs={setCloseDocs}
+                            onRetention={setCloseRetention}
+                        />
+                    )}
                     {statusDialog === 'close' && (openTasksCount > 0 || totalOutstanding > 0) && (
                         <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
                             {openTasksCount > 0 && (
@@ -1284,7 +1444,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                         ) : (
                             <Button
                                 onClick={() => submitStatusChange('closed')}
-                                disabled={statusSaving}
+                                disabled={statusSaving || !closeBill || !closeDocs || !checklistDefaults.client_money_nil}
                                 className="bg-emerald-600 hover:bg-emerald-700"
                             >
                                 {statusSaving ? 'Closing…' : 'Close Matter'}
@@ -1316,7 +1476,20 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                 ))}
                             </SelectContent>
                         </Select>
-                        {(statusValue === 'closed' || statusValue === 'archived') && (
+                        {(statusValue === 'closed' || statusValue === 'archived') && matter.status !== 'closed' && matter.status !== 'archived' && (
+                            <ClosureChecklistFields
+                                bill={closeBill}
+                                docs={closeDocs}
+                                retention={closeRetention}
+                                clientMoneyNil={checklistDefaults.client_money_nil}
+                                clientMoneyBalance={checklistDefaults.client_money_balance}
+                                retentionYears={checklistDefaults.retention_years}
+                                onBill={setCloseBill}
+                                onDocs={setCloseDocs}
+                                onRetention={setCloseRetention}
+                            />
+                        )}
+                        {(statusValue === 'closed' || statusValue === 'archived') && (matter.status === 'closed' || matter.status === 'archived') && (
                             <p className="text-xs text-amber-700">Closing makes the file read-only for lawyers. Only a firm admin can reopen it.</p>
                         )}
                         {statusError && <p className="text-xs text-destructive">{statusError}</p>}
@@ -1325,12 +1498,30 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                         <Button variant="outline" onClick={() => setStatusModalOpen(false)} disabled={statusModalSaving}>
                             Cancel
                         </Button>
-                        <Button disabled={!statusValue || statusModalSaving} onClick={saveStatus}>
+                        <Button
+                            disabled={!statusValue || statusModalSaving || ((statusValue === 'closed' || statusValue === 'archived') && matter.status !== 'closed' && matter.status !== 'archived' && (!closeBill || !closeDocs || !checklistDefaults.client_money_nil))}
+                            onClick={saveStatus}
+                        >
                             {statusModalSaving ? 'Saving…' : 'Save'}
                         </Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+
+            {sinceLastLook && sinceLastLook.count > 0 && (
+                <details className="mb-4 rounded-[12px] border border-border/60 bg-card">
+                    <summary className="cursor-pointer select-none px-4 py-2.5 text-sm font-medium text-foreground">
+                        {sinceLastLook.count === 1
+                            ? `1 change since you last looked on ${sinceLastLook.looked_on}`
+                            : `${sinceLastLook.count} changes since you last looked on ${sinceLastLook.looked_on}`}
+                    </summary>
+                    <ul className="space-y-1 border-t border-border/60 px-4 py-2">
+                        {sinceLastLook.items.map((item, index) => (
+                            <li key={`${item.label}-${index}`} className="text-sm text-muted-foreground">{item.label}</li>
+                        ))}
+                    </ul>
+                </details>
+            )}
 
             {/* Matter Header — slim, clean professional (adjustable: rounded 12px, average-shade accent, compact) */}
             <Card className="rounded-[12px] border border-border/60 bg-card shadow-sm overflow-hidden mb-4 hover:shadow-md transition-shadow">
@@ -1494,6 +1685,13 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                 </CardContent>
             </Card>
 
+            {conflictChecks.length === 0 && (
+                <div className="mb-5 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
+                    <ShieldCheck className="h-4 w-4 shrink-0" />
+                    <span>No conflict check recorded</span>
+                </div>
+            )}
+
             <PageTabs
                 value={tab}
                 onChange={setTab}
@@ -1516,7 +1714,17 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
 
             {tab === 'dashboard' && (
                 <div className="space-y-6">
+                    {letters.length > 0 && (
+                        <LettersToSend matterId={matter.id} letters={letters} />
+                    )}
                     <div className="space-y-6">
+                        <MatterConflicts
+                            matterId={matter.id}
+                            checks={conflictChecks}
+                            parties={otherParties}
+                            canClear={canClearConflicts}
+                            canEdit={canEditMatter}
+                        />
                         <Card className="rounded-2xl border border-border/60 bg-card shadow-sm overflow-hidden">
                             <CardHeader className="flex flex-row items-center justify-between py-4 px-6 border-b border-border/60 bg-muted/[0.12]">
                                 <CardTitle className="text-sm font-bold tracking-tight flex items-center gap-2">
@@ -2110,14 +2318,14 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                                     <Badge variant={exp.billable ? 'success' : 'secondary'} className="text-xs">{exp.billable ? 'Yes' : 'No'}</Badge>
                                                 </TableCell>
                                                 <TableCell className="text-right text-muted-foreground tabular-nums hidden sm:table-cell">
-                                                    {Number(exp.vat_amount) ? formatCurrency(Number(exp.vat_amount)) : '—'}
+                                                    {exp.vatable ? 'Yes' : 'No'}
                                                 </TableCell>
                                                 <TableCell className="text-right font-semibold tabular-nums">{formatCurrency(Number(exp.amount || 0))}</TableCell>
                                                 <TableCell className="text-center">
-                                                    <Badge variant={exp.billed ? 'default' : 'warning'} className="text-xs">{exp.billed ? 'Billed' : 'Unbilled'}</Badge>
+                                                    <Badge variant={exp.billed ? 'default' : 'warning'} className="text-xs">{exp.billed ? 'Billed' : exp.invoice_id ? 'On draft' : 'Unbilled'}</Badge>
                                                 </TableCell>
                                                 <TableCell className="text-right whitespace-nowrap">
-                                                    {exp.billed ? (
+                                                    {exp.billed || exp.invoice_id ? (
                                                         <span className="text-xs text-muted-foreground">Locked</span>
                                                     ) : (canEditExpense || canDeleteExpense) ? (
                                                         <div className="flex items-center justify-end gap-1">
@@ -2268,7 +2476,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                                 <a href={`/documents/${doc.id}/download`} download><Download className="h-3.5 w-3.5" /></a>
                                             </Button>
                                             {canDeleteDoc && (
-                                                <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" title="Delete" onClick={() => deleteDocument(doc)}>
+                                                <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" title="Remove" onClick={() => deleteDocument(doc)}>
                                                     <Trash2 className="h-3.5 w-3.5" />
                                                 </Button>
                                             )}
@@ -2355,6 +2563,41 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                 No documents yet.
                             </div>
                         )}
+                    </CardContent>
+                </Card>
+            )}
+
+            {tab === 'documents' && isFirmAdmin && removedDocuments.length > 0 && (
+                <Card className="surface-card">
+                    <CardHeader className="pb-3">
+                        <CardTitle className="text-base tracking-tight flex items-center gap-2">
+                            <RotateCcw className="h-4 w-4" /> Removed documents
+                        </CardTitle>
+                    </CardHeader>
+                    <CardContent className="p-0">
+                        <p className="px-5 pt-4 text-sm text-muted-foreground">
+                            These files were taken off the matter. They are kept on record and can be put back.
+                        </p>
+                        <div className="divide-y divide-border/40">
+                            {removedDocuments.map((doc: any) => (
+                                <div key={doc.id} className="px-5 py-3.5 flex items-center gap-3">
+                                    <Paperclip className="h-4 w-4 text-muted-foreground shrink-0" />
+                                    <div className="flex-1 min-w-0">
+                                        <p className="text-sm font-medium truncate">{doc.name}</p>
+                                        <p className="text-xs text-muted-foreground">
+                                            {doc.deleted_at ? `Removed ${formatDate(doc.deleted_at)}` : 'Removed from this matter'}
+                                        </p>
+                                    </div>
+                                    <Button variant="ghost" size="icon" className="h-7 w-7" title="View" onClick={() => setViewerDoc(doc)}>
+                                        <Eye className="h-3.5 w-3.5" />
+                                    </Button>
+                                    <Button variant="outline" size="sm" type="button" onClick={() => restoreDocument(doc)}>
+                                        <RotateCcw className="h-3.5 w-3.5 mr-1" />
+                                        Restore
+                                    </Button>
+                                </div>
+                            ))}
+                        </div>
                     </CardContent>
                 </Card>
             )}
@@ -2502,13 +2745,20 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                     Set fee reminder
                                 </Button>
                             )}
-                            {canManageFinances && !matterLocked && (
-                                <Button size="sm" asChild>
-                                    <Link href={`/billing/create?matter_id=${matter.id}`}>
+                            {canRaiseDraft && (
+                                <div className="flex items-center gap-2">
+                                    <Button size="sm" variant="outline" asChild>
+                                        <Link href={`/billing/create?matter_id=${matter.id}`}>Custom</Link>
+                                    </Button>
+                                    <Button size="sm" type="button" onClick={() => {
+                                        if (confirm('Prepare a draft invoice from the unbilled time and disbursements on this matter? Nothing is numbered or emailed.')) {
+                                            router.post(`/matters/${matter.id}/invoices/draft`);
+                                        }
+                                    }}>
                                         <Plus className="h-3.5 w-3.5 mr-1" />
-                                        New Invoice
-                                    </Link>
-                                </Button>
+                                        Create invoice
+                                    </Button>
+                                </div>
                             )}
                         </div>
                     </CardHeader>
@@ -2530,7 +2780,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                     <TableBody>
                                         {matter.invoices.map((inv: any) => (
                                             <TableRow key={inv.id}>
-                                                <TableCell className="font-medium">{inv.invoice_number}</TableCell>
+                                                <TableCell className="font-medium">{inv.invoice_number || 'Draft'}</TableCell>
                                                 <TableCell className="text-muted-foreground hidden md:table-cell">{formatDate(inv.created_at)}</TableCell>
                                                 <TableCell className={cn('hidden lg:table-cell', inv.status === 'sent' && isOverdueDate(inv.due_date) ? 'text-destructive font-medium' : 'text-muted-foreground')}>
                                                     {formatDate(inv.due_date)}
@@ -2540,8 +2790,8 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                                     {formatCurrency(Number(inv.amount_paid || 0))}
                                                 </TableCell>
                                                 <TableCell>
-                                                    <Badge variant={inv.status === 'paid' ? 'success' : inv.status === 'sent' ? 'warning' : inv.status === 'partial' ? 'warning' : 'secondary'} className="text-xs capitalize">
-                                                        {inv.status}
+                                                    <Badge variant={inv.status === 'paid' ? 'success' : inv.status === 'sent' || inv.status === 'partial' ? 'warning' : 'secondary'} className="text-xs">
+                                                        {{ draft: 'Draft', approved: 'Approved', sent: 'Sent', partial: 'Part paid', paid: 'Paid', cancelled: 'Cancelled', written_off: 'Written off', credited: 'Credited' }[inv.status as string] || inv.status}
                                                     </Badge>
                                                 </TableCell>
                                                 <TableCell>
@@ -2558,11 +2808,15 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                             <div className="px-6 py-10 text-center text-sm text-muted-foreground">
                                 <PoundSterling className="h-8 w-8 mx-auto mb-2 text-muted-foreground/30" />
                                 No invoices yet.
+                                {canRaiseDraft && (
                                 <div className="mt-3">
-                                    <Button size="sm" asChild>
-                                        <Link href={`/billing/create?matter_id=${matter.id}`}>Create first invoice</Link>
-                                    </Button>
+                                    <Button size="sm" type="button" onClick={() => {
+                                        if (confirm('Prepare a draft invoice from the unbilled time and disbursements on this matter? Nothing is numbered or emailed.')) {
+                                            router.post(`/matters/${matter.id}/invoices/draft`);
+                                        }
+                                    }}>Create invoice</Button>
                                 </div>
+                                )}
                             </div>
                         )}
                     </CardContent>
@@ -2607,8 +2861,9 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                 <Card className="surface-card">
                     <CardHeader className="flex flex-row items-center justify-between pb-3">
                         <div>
-                            <CardTitle className="text-base tracking-tight flex items-center gap-2">
+                            <CardTitle className="text-base tracking-tight flex flex-wrap items-center gap-2">
                                 <Wallet className="h-4 w-4" /> Client Account
+                                <AccountBadges accounts={['client', 'office']} />
                             </CardTitle>
                             <p className="text-xs text-muted-foreground mt-0.5">
                                 Current balance: <span className={cn('font-semibold', trustBalance >= 0 ? 'text-success' : 'text-destructive')}>
@@ -2845,8 +3100,9 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                         </div>
                     </Card>
 
-                    {/* Financial Overview — stacked vertical list */}
+                    {/* Money totals. The Billing and Account tabs show the same figures in full. */}
                     {viewFinancial && (
+                        <CollapsiblePanel className="mb-0">
                         <Card className="rounded-[12px] border border-border/60 bg-card shadow-sm overflow-hidden">
                             <div className="px-5 py-3.5 border-b border-border/60 bg-muted/[0.12] flex items-center gap-2">
                                 <span className="flex h-7 w-7 items-center justify-center rounded-[8px] bg-[#007A78] text-white shrink-0"><Wallet className="h-3.5 w-3.5" /></span>
@@ -2872,6 +3128,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                 ))}
                             </div>
                         </Card>
+                        </CollapsiblePanel>
                     )}
 
                     {/* People */}
@@ -2931,9 +3188,15 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                 <span className="flex h-7 w-7 items-center justify-center rounded-[8px] bg-[#007A78] text-white shrink-0"><Receipt className="h-3.5 w-3.5" /></span>
                                 <h3 className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Recent Invoices</h3>
                             </div>
-                            <Link href={`/billing/create?matter_id=${matter.id}`} className="text-xs font-semibold text-[#007A78] hover:underline">
-                                + New
-                            </Link>
+                            {canRaiseDraft && (
+                            <button type="button" className="text-xs font-semibold text-[#007A78] hover:underline" onClick={() => {
+                                if (confirm('Prepare a draft invoice from the unbilled time and disbursements on this matter? Nothing is numbered or emailed.')) {
+                                    router.post(`/matters/${matter.id}/invoices/draft`);
+                                }
+                            }}>
+                                + Create
+                            </button>
+                            )}
                         </div>
                         <CardContent className="p-0">
                             {!matter.invoices?.length ? (
@@ -3073,6 +3336,18 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                 />
                             </div>
                         </div>
+                        <label className="flex items-start gap-3 rounded-lg border p-3">
+                            <input
+                                type="checkbox"
+                                className="mt-0.5 h-4 w-4 rounded accent-primary"
+                                checked={expenseForm.vatable}
+                                onChange={(e) => setExpenseForm((p) => ({ ...p, vatable: e.target.checked }))}
+                            />
+                            <span>
+                                <span className="text-sm font-medium">VAT applies when this is billed</span>
+                                <span className="mt-1 block text-xs text-muted-foreground">Tick this for a disbursement that should have VAT added on the invoice. Leave it unticked for court fees and other items with no VAT. The amount above stays as you entered it.</span>
+                            </span>
+                        </label>
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <div className="space-y-2">
                                 <Label className="text-sm font-medium">Vendor</Label>
@@ -3208,7 +3483,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                 </div>
                                 <div>
                                     <p className="text-sm font-semibold text-foreground">
-                                        {docUploadQueue.total > 0 ? 'Add more files' : 'Click to browse files'}
+                                        {docUploadQueue.total > 0 || pendingDocs.length > 0 ? 'Add more files' : 'Click to browse files'}
                                     </p>
                                     <p className="mt-0.5 text-xs text-muted-foreground">or drag and drop</p>
                                 </div>
@@ -3271,6 +3546,12 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                             <span className="text-sm font-medium">Visible to client</span>
                         </label>
 
+                        <SuggestedDocumentNames
+                            matterNumber={matter.matter_number}
+                            items={pendingDocs}
+                            onChange={setPendingDocs}
+                        />
+
                         <UploadQueueList
                             items={docUploadQueue.items}
                             overallProgress={docUploadQueue.overallProgress}
@@ -3282,6 +3563,11 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                         />
                     </div>
                     <DialogFooter className="px-6 py-4 border-t bg-muted/20 shrink-0">
+                        {pendingDocs.length > 0 && (
+                            <Button type="button" onClick={uploadNamedDocuments} disabled={docUploadQueue.isUploading}>
+                                Upload {pendingDocs.length === 1 ? '1 file' : `${pendingDocs.length} files`}
+                            </Button>
+                        )}
                         <Button type="button" variant="outline" onClick={() => setDocModalOpen(false)}>
                             {docUploadQueue.isUploading ? 'Upload in background' : 'Close'}
                         </Button>
