@@ -14,9 +14,10 @@ import { cn, formatDate, formatCurrency, CONTACT_TYPE_LABELS, LEAD_STATUS_LABELS
 import {
     ArrowLeft, ChevronRight, Mail, Phone, MapPin, Edit, Briefcase, User, Building2,
     Receipt, CreditCard, Calendar, MessageSquare, Plus, Trash2, PhoneCall, Mails,
-    Users as UsersIcon, FileText, Wallet, TrendingUp, Paperclip, Download, PoundSterling,
+    Users as UsersIcon, FileText, Wallet, TrendingUp, Paperclip, Download, PoundSterling, ShieldCheck,
 } from 'lucide-react';
-import type { Contact, Matter, Invoice } from '@/types';
+import type { Contact, Matter, Invoice, ConflictCheckView } from '@/types';
+import ConflictHistory from '@/components/conflicts/ConflictHistory';
 
 interface ContactNote {
     id: string;
@@ -43,6 +44,7 @@ interface Props {
     documents?: ContactDocument[];
     canEditContact?: boolean;
     canViewDocuments?: boolean;
+    conflictChecks?: ConflictCheckView[];
 }
 
 const formatBytes = (bytes?: number | null) => {
@@ -81,7 +83,7 @@ const typeAccent: Record<string, string> = {
     individual: 'bg-foreground/70', company: 'bg-primary/40', other_party: 'bg-warning',
 };
 
-export default function ShowContact({ contact, invoices = [], documents = [], canEditContact = false, canViewDocuments = false }: Props) {
+export default function ShowContact({ contact, invoices = [], documents = [], canEditContact = false, canViewDocuments = false, conflictChecks = [] }: Props) {
     const getTabFromLocation = () => {
         if (typeof window === 'undefined') return 'dashboard';
         return new URL(window.location.href).searchParams.get('tab') ?? 'dashboard';
@@ -400,6 +402,18 @@ export default function ShowContact({ contact, invoices = [], documents = [], ca
                 ))}
             </div>
             </CollapsiblePanel>
+
+            <Card className="rounded-2xl border border-border/60 bg-card shadow-sm overflow-hidden mb-6">
+                <CardHeader className="py-4 px-6 border-b border-border/60 bg-muted/[0.12]">
+                    <CardTitle className="text-sm font-bold tracking-tight flex items-center gap-2">
+                        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-foreground text-background"><ShieldCheck className="h-3.5 w-3.5" /></span>
+                        Conflict checks
+                    </CardTitle>
+                </CardHeader>
+                <CardContent className="p-0">
+                    <ConflictHistory checks={conflictChecks} emptyLabel="No conflict check recorded" />
+                </CardContent>
+            </Card>
 
             <PageTabs
                 value={tab}

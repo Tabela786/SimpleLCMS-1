@@ -1,4 +1,4 @@
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import AppLayout from '@/Layouts/AppLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -6,7 +6,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ArrowLeft } from 'lucide-react';
-import { CONTACT_TYPE_LABELS, LEAD_STATUS_LABELS, PREFIX_OPTIONS } from '@/lib/utils';
+import { CONTACT_TYPE_LABELS, PREFIX_OPTIONS } from '@/lib/utils';
+import ConflictCheckPanel from '@/components/conflicts/ConflictCheckPanel';
+import type { PageProps } from '@/types';
+
+interface Props {
+    canClearConflicts?: boolean;
+}
 
 const SOURCE_DETAIL_LABELS: Record<string, { label: string; placeholder: string }> = {
     social_media:  { label: 'Platform', placeholder: 'e.g. LinkedIn, Facebook, Instagram…' },
@@ -18,7 +24,8 @@ const SOURCE_DETAIL_LABELS: Record<string, { label: string; placeholder: string 
     other:         { label: 'Details', placeholder: 'Please describe how they found us…' },
 };
 
-export default function CreateContact() {
+export default function CreateContact({ canClearConflicts = false }: Props) {
+    const { flash, errors: pageErrors } = usePage<PageProps & { errors?: Record<string, string> }>().props;
     const { data, setData, post, processing, errors } = useForm({
         type: 'individual',
         prefix: '',
@@ -46,6 +53,7 @@ export default function CreateContact() {
         lead_status: '',
         source: '',
         source_detail: '',
+        conflict_check_id: '',
     });
 
     const composeName = (prefix: string, first: string, middle: string, last: string, type: string) => {
@@ -395,11 +403,34 @@ export default function CreateContact() {
                                 )}
                             </div>
 
+                            {data.type !== 'other_party' && (
+                                <ConflictCheckPanel
+                                    subjects={[{
+                                        name: data.type === 'company' ? data.name : [data.prefix, data.first_name, data.middle_name, data.last_name].filter(Boolean).join(' '),
+                                        role: 'client',
+                                        type: data.type === 'company' ? 'company' : 'individual',
+                                        email: data.email,
+                                        phone: data.phone,
+                                        date_of_birth: data.dob,
+                                        postcode: data.address.postcode,
+                                        company_number: data.company_number,
+                                    }]}
+                                    canClear={canClearConflicts}
+                                    onResolved={(check) => setData('conflict_check_id', check?.id ?? '')}
+                                />
+                            )}
+                            {pageErrors?.conflict_check && (
+                                <p className="text-xs text-destructive">{pageErrors.conflict_check}</p>
+                            )}
+                            {flash?.conflict_check && flash.conflict_check.result === 'conflict_found' && (
+                                <p className="text-sm text-amber-800">A possible conflict was found and saved. A partner must clear it before this client can be added.</p>
+                            )}
+
                             <div className="flex gap-3 justify-end pt-6">
                                 <Button type="button" variant="outline" asChild>
                                     <Link href="/contacts">Cancel</Link>
                                 </Button>
-                                <Button type="submit" disabled={processing}>
+                                <Button type="submit" disabled={processing || (data.type !== 'other_party' && !data.conflict_check_id)}>
                                     {processing ? 'Creating…' : 'Create Contact'}
                                 </Button>
                             </div>

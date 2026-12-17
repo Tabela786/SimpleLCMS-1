@@ -5,8 +5,10 @@ namespace App\Http\Controllers;
 use App\Http\Requests\Matter\StoreMatterRequest;
 use App\Http\Requests\Matter\UpdateMatterRequest;
 use App\Models\CalendarEvent;
+use App\Models\ConflictCheck;
 use App\Models\Contact;
 use App\Models\Matter;
+use App\Models\MatterOtherParty;
 use App\Models\TablePreference;
 use App\Models\TimeSession;
 use App\Models\User;
@@ -174,9 +176,10 @@ class MatterController extends Controller
                 ->get(['id', 'full_name', 'role']),
             'contacts' => Contact::where('firm_id', $firmId)
                 ->orderBy('name')
-                ->get(['id', 'name', 'type', 'email']),
+                ->get(['id', 'name', 'type', 'email', 'phone', 'company_number', 'dob', 'address']),
             'prefill_contact_id' => $prefillContactId,
             'viewFinancial' => $request->user()->canAccessFinancials(),
+            'canClearConflicts' => $request->user()->hasPermissionTo('conflicts.clear'),
         ]);
     }
 
@@ -197,10 +200,34 @@ class MatterController extends Controller
             abort_if($others !== [], 403, 'Only a firm admin can assign other users when opening a matter.');
         }
 
+        $parties = $request->validate([
+            'other_parties' => ['nullable', 'array', 'max:20'],
+            'other_parties.*.name' => ['required', 'string', 'max:255'],
+            'other_parties.*.type' => ['required', Rule::in(MatterOtherParty::TYPES)],
+            'other_parties.*.role' => ['required', Rule::in(MatterOtherParty::ROLES)],
+            'other_parties.*.company_number' => ['nullable', 'string', 'max:30'],
+            'other_parties.*.email' => ['nullable', 'email', 'max:255'],
+            'other_parties.*.phone' => ['nullable', 'string', 'max:50'],
+            'other_parties.*.postcode' => ['nullable', 'string', 'max:20'],
+            'other_parties.*.date_of_birth' => ['nullable', 'date'],
+            'other_parties.*.notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $contactNames = Contact::where('firm_id', $request->user()->firm_id)
+            ->whereIn('id', $request->input('contact_ids', []))
+            ->pluck('name')
+            ->all();
+        $partyNames = collect($parties['other_parties'] ?? [])->pluck('name')->filter()->all();
+        $check = app(ConflictCheckController::class)->assertOpeningCheck(
+            $request->user(),
+            $request->input('conflict_check_id'),
+            [...$contactNames, ...$partyNames],
+        );
+
         $firm = $request->user()->firm;
         $number = $firm->nextInvoiceNumber();
 
-        $matter = DB::transaction(function () use ($request) {
+        $matter = DB::transaction(function () use ($request, $parties, $check) {
             $matter = Matter::create([
                 ...$request->validated(),
                 'firm_id' => $request->user()->firm_id,
@@ -223,6 +250,27 @@ class MatterController extends Controller
                     $matter->contacts()->attach($contactId, ['role' => 'client']);
                 }
             }
+
+            foreach ($parties['other_parties'] ?? [] as $party) {
+                $matter->otherParties()->create([
+                    'firm_id' => $matter->firm_id,
+                    'name' => $party['name'],
+                    'type' => $party['type'],
+                    'role' => $party['role'],
+                    'company_number' => $party['company_number'] ?? null,
+                    'email' => $party['email'] ?? null,
+                    'phone' => $party['phone'] ?? null,
+                    'postcode' => $party['postcode'] ?? null,
+                    'date_of_birth' => $party['date_of_birth'] ?? null,
+                    'notes' => $party['notes'] ?? null,
+                    'added_by_id' => $request->user()->id,
+                ]);
+            }
+
+            $check->update([
+                'matter_id' => $matter->id,
+                'contact_id' => $check->contact_id ?: ($request->contact_ids[0] ?? null),
+            ]);
 
             activity()->causedBy($request->user())->performedOn($matter)->log('created');
 
@@ -328,6 +376,12 @@ class MatterController extends Controller
                 ->get()
             : collect();
 
+        $conflictChecks = $matter->conflictChecks()
+            ->with(['performer:id,full_name', 'reviewer:id,full_name'])
+            ->orderByDesc('performed_at')
+            ->get()
+            ->map(fn (ConflictCheck $check) => $check->present());
+
         return Inertia::render('Matters/Show', [
             'matter' => $matter,
             'deletedDocuments' => $deletedDocuments,
@@ -338,6 +392,9 @@ class MatterController extends Controller
             'viewFinancial' => $viewFinancial,
             'activeTimer' => $activeTimer,
             'ledgerBalances' => $ledgerBalances,
+            'conflictChecks' => $conflictChecks,
+            'otherParties' => $matter->otherParties()->orderBy('name')->get(),
+            'canClearConflicts' => $request->user()->hasPermissionTo('conflicts.clear'),
         ]);
     }
 

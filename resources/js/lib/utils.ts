@@ -23,6 +23,22 @@ export function formatDate(date: string | null | undefined, opts?: Intl.DateTime
     }).format(new Date(date));
 }
 
+/** "03.05.2025" — day.month.year, UK time. Used on conflict checks. */
+export function formatUkDate(date: string | null | undefined): string {
+    if (!date) return '—';
+    const parts = new Intl.DateTimeFormat('en-GB', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        timeZone: 'Europe/London',
+    }).formatToParts(new Date(date));
+    const day = parts.find((part) => part.type === 'day')?.value;
+    const month = parts.find((part) => part.type === 'month')?.value;
+    const year = parts.find((part) => part.type === 'year')?.value;
+    if (!day || !month || !year) return '—';
+    return `${day}.${month}.${year}`;
+}
+
 /** "12 Oct 2026, 14:30" UK time — date plus clock time. */
 export function formatDateTime(date: string | null | undefined): string {
     if (!date) return '—';

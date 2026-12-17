@@ -344,6 +344,47 @@ export interface PaginatedData<T> {
     links: { url: string | null; label: string; active: boolean }[];
 }
 
+export interface ConflictMatch {
+    kind: string;
+    record_id: string;
+    label: string;
+    detail?: string;
+    matched_on: string[];
+    reasons: string[];
+}
+
+export interface ConflictCheckView {
+    id: string;
+    result: 'clear' | 'conflict_found' | 'reviewed_and_cleared' | 'conflict_confirmed';
+    result_label: string;
+    search_term: string;
+    search_terms?: { subjects?: { name: string; role?: string; email?: string; phone?: string }[] };
+    matches: ConflictMatch[];
+    notes?: string | null;
+    review_reason?: string | null;
+    performed_at?: string | null;
+    reviewed_at?: string | null;
+    performed_by?: string | null;
+    reviewed_by?: string | null;
+    contact_id?: string | null;
+    matter_id?: string | null;
+    matter?: { id: string; matter_number: string; name: string } | null;
+}
+
+export interface OtherPartyView {
+    id: string;
+    name: string;
+    type: 'individual' | 'company';
+    role: string;
+    role_label: string;
+    company_number?: string | null;
+    email?: string | null;
+    phone?: string | null;
+    postcode?: string | null;
+    date_of_birth?: string | null;
+    notes?: string | null;
+}
+
 export interface PageProps {
     [key: string]: unknown;
     auth: {
@@ -353,6 +394,7 @@ export interface PageProps {
         success: string | null;
         error: string | null;
         warning: string | null;
+        conflict_check?: ConflictCheckView | null;
     };
     ziggy: {
         location: string;

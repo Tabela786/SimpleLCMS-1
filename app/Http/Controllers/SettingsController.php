@@ -7,6 +7,7 @@ use App\Models\LetterTemplate;
 use App\Models\User;
 use App\Rules\AssignableRole;
 use App\Support\Letters\LetterCatalogue;
+use App\Support\PermissionGroups;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -108,11 +109,7 @@ class SettingsController extends Controller
                 $team['groupedPermissions'] = Permission::where('guard_name', 'web')
                     ->orderBy('name')
                     ->get(['id', 'name'])
-                    ->groupBy(function ($p) {
-                        $parts = explode('_', $p->name, 2);
-
-                        return $parts[1] ?? 'other';
-                    })
+                    ->groupBy(fn ($p) => PermissionGroups::entity($p->name))
                     ->map(fn ($perms) => $perms->map(fn ($p) => ['id' => $p->id, 'name' => $p->name])->values()->toArray())
                     ->toArray();
             }

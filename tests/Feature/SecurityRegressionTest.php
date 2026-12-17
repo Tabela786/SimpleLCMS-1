@@ -154,6 +154,7 @@ class SecurityRegressionTest extends TestCase
         $this->actingAsUser($lawyer)->post('/matters', [
             'name' => 'M1', 'practice_area' => 'litigation', 'fee_arrangement' => 'hourly_rate',
             'responsible_user_id' => $lawyer->id, 'contact_ids' => [$contact->id],
+            'conflict_check_id' => $this->clearedConflictCheckId($lawyer, $contact),
         ])->assertRedirect();
 
         // Firm admin removes matter creation from their lawyers.
@@ -179,6 +180,7 @@ class SecurityRegressionTest extends TestCase
         $this->actingAsUser($lawyer->fresh())->post('/matters', [
             'name' => 'M3', 'practice_area' => 'litigation', 'fee_arrangement' => 'hourly_rate',
             'responsible_user_id' => $lawyer->id, 'contact_ids' => [$contact->id],
+            'conflict_check_id' => $this->clearedConflictCheckId($lawyer, $contact),
         ])->assertRedirect();
     }
 

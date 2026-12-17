@@ -152,6 +152,16 @@ class Matter extends Model
             ->withTimestamps();
     }
 
+    public function otherParties(): HasMany
+    {
+        return $this->hasMany(MatterOtherParty::class);
+    }
+
+    public function conflictChecks(): HasMany
+    {
+        return $this->hasMany(ConflictCheck::class);
+    }
+
     /**
      * Matter contacts ordered so client-role contacts come first. Works with
      * an already-loaded relation (no extra query) and falls back to a query

@@ -43,7 +43,10 @@ const navItems: NavItem[] = [
     // financial access. Everything else requires its module permission, so
     // custom roles (e.g. contacts-only) see exactly their modules.
     { label: 'Dashboard',  href: '/dashboard',   icon: LayoutDashboard, routeName: 'dashboard' },
-    { label: 'Matters',    href: '/matters',      icon: Briefcase,       routeName: 'matters.index',    permission: ['view_matters', 'view_all_matters'] },
+    { label: 'Matters',    href: '/matters',      icon: Briefcase,       routeName: 'matters.index',    permission: ['view_matters', 'view_all_matters'],
+        children: [
+            { label: 'Conflict checks', href: '/conflict-checks', icon: ShieldCheck, routeName: 'conflict-checks.index', permission: ['view_matters', 'view_all_matters', 'view_contacts'] },
+        ] },
     { label: 'Contacts',   href: '/contacts',     icon: Users,           routeName: 'contacts.index',   permission: 'view_contacts' },
     { label: 'Documents',  href: '/documents',    icon: FileText,        routeName: 'documents.index',  permission: 'view_documents' },
     { label: 'Time',         href: '/time',         icon: Clock,       routeName: 'time.index',         permission: 'view_time_entries',

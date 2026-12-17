@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\SortsIndexTables;
+use App\Models\ConflictCheck;
 use App\Models\Contact;
 use App\Models\Document;
 use App\Models\Invoice;
@@ -73,11 +74,13 @@ class ContactController extends Controller
         ]);
     }
 
-    public function create(): Response
+    public function create(Request $request): Response
     {
         $this->authorize('create', Contact::class);
 
-        return Inertia::render('Contacts/Create');
+        return Inertia::render('Contacts/Create', [
+            'canClearConflicts' => $request->user()->hasPermissionTo('conflicts.clear'),
+        ]);
     }
 
     public function store(Request $request): SymfonyResponse
@@ -94,6 +97,8 @@ class ContactController extends Controller
             'email' => ['nullable', 'email', 'max:255'],
             'email_secondary' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:50'],
+            'phone_secondary' => ['nullable', 'string', 'max:50'],
+            'company_number' => ['nullable', 'string', 'max:30'],
             'national_insurance_number' => ['nullable', 'string'],
             'dob' => ['nullable', 'date'],
             'address' => ['nullable', 'array'],
@@ -117,10 +122,20 @@ class ContactController extends Controller
                 ->with('show_duplicate_warning', true);
         }
 
+        $check = $this->clientConflictCheck($request, $validated);
+        if ($check instanceof SymfonyResponse) {
+            return $check;
+        }
+
         $contact = Contact::create([
             ...$validated,
             'firm_id' => $request->user()->firm_id,
+            'conflict_check_cleared_at' => $check?->allowsOpening() ? now() : null,
         ]);
+
+        if ($check) {
+            $check->update(['contact_id' => $contact->id]);
+        }
 
         activity()->causedBy($request->user())->performedOn($contact)->log('created');
 
@@ -166,6 +181,27 @@ class ContactController extends Controller
                 ->get(['id', 'matter_id', 'uploaded_by_id', 'name', 'original_name', 'mime_type', 'size_bytes', 'created_at'])
             : collect();
 
+        $visibleMatterIds = $matterIds->intersect($visibleIds);
+        $conflictChecks = ConflictCheck::where('firm_id', $request->user()->firm_id)
+            ->where(function ($query) use ($contact, $visibleMatterIds) {
+                $query->where('contact_id', $contact->id);
+                if ($visibleMatterIds->isNotEmpty()) {
+                    $query->orWhereIn('matter_id', $visibleMatterIds);
+                }
+            })
+            ->with(['performer:id,full_name', 'reviewer:id,full_name', 'matter:id,matter_number,name'])
+            ->orderByDesc('performed_at')
+            ->get()
+            ->map(function (ConflictCheck $check) use ($visibleIds) {
+                $presented = $check->present();
+                if ($check->matter_id && ! $visibleIds->contains($check->matter_id)) {
+                    $presented['matter'] = null;
+                    $presented['matter_id'] = null;
+                }
+
+                return $presented;
+            });
+
         return Inertia::render('Contacts/Show', [
             'contact' => $contact,
             'invoices' => $invoices,
@@ -174,7 +210,81 @@ class ContactController extends Controller
             // Anyone viewing the contact sees the tab; the rows above are
             // already scoped to matters they can see.
             'canViewDocuments' => true,
+            'conflictChecks' => $conflictChecks,
+            'canClearConflicts' => $request->user()->hasPermissionTo('conflicts.clear'),
         ]);
+    }
+
+    /**
+     * A new client (a person or a company) is checked against this firm's
+     * records before the contact is saved. Other-party contacts are checked
+     * when they are added to a matter instead.
+     *
+     * @param  array<string, mixed>  $validated
+     */
+    private function clientConflictCheck(Request $request, array $validated): ConflictCheck|SymfonyResponse|null
+    {
+        if (! in_array($validated['type'], ['individual', 'company'], true)) {
+            return null;
+        }
+
+        $messageFound = 'A possible conflict was found. A partner must review it before this client can be added.';
+        $messageConfirmed = 'A conflict was confirmed for this client. Do not add them.';
+
+        $checkId = $request->input('conflict_check_id');
+        if ($checkId) {
+            $check = ConflictCheck::where('firm_id', $request->user()->firm_id)->where('id', $checkId)->first();
+            if (! $check || ! $check->coversNames([$validated['name']])) {
+                return $this->conflictBlock($request, $check, 'Run a conflict check for this client before saving them.');
+            }
+            if ($check->result === ConflictCheck::RESULT_CONFIRMED) {
+                return $this->conflictBlock($request, $check, $messageConfirmed);
+            }
+            if ($check->result === ConflictCheck::RESULT_FOUND) {
+                return $this->conflictBlock($request, $check, $messageFound);
+            }
+            if (! $check->allowsOpening()) {
+                return $this->conflictBlock($request, $check, 'The conflict check is not clear.');
+            }
+
+            return $check;
+        }
+
+        $check = app(ConflictCheckController::class)->record($request->user(), [[
+            'name' => $validated['name'],
+            'role' => 'client',
+            'type' => $validated['type'],
+            'email' => $validated['email'] ?? null,
+            'phone' => $validated['phone'] ?? null,
+            'date_of_birth' => $validated['dob'] ?? null,
+            'postcode' => $validated['address']['postcode'] ?? null,
+            'company_number' => $validated['company_number'] ?? null,
+        ]], null, null);
+
+        if ($check->result === ConflictCheck::RESULT_CLEAR) {
+            return $check;
+        }
+
+        return $this->conflictBlock($request, $check, $messageFound);
+    }
+
+    private function conflictBlock(Request $request, ?ConflictCheck $check, string $message): SymfonyResponse
+    {
+        if ($check) {
+            $check->load(['performer:id,full_name', 'reviewer:id,full_name']);
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => $message,
+                'errors' => ['conflict_check' => [$message]],
+                'conflict_check' => $check?->present(),
+            ], 422);
+        }
+
+        return back()
+            ->withErrors(['conflict_check' => $message])
+            ->with('conflict_check', $check?->present());
     }
 
     public function edit(Contact $contact): Response
@@ -200,6 +310,8 @@ class ContactController extends Controller
             'email' => ['nullable', 'email'],
             'email_secondary' => ['nullable', 'email'],
             'phone' => ['nullable', 'string'],
+            'phone_secondary' => ['nullable', 'string', 'max:50'],
+            'company_number' => ['nullable', 'string', 'max:30'],
             'national_insurance_number' => ['nullable', 'string'],
             'dob' => ['nullable', 'date'],
             'address' => ['nullable', 'array'],
