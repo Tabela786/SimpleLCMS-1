@@ -170,16 +170,20 @@ export interface Invoice {
 export interface InvoiceEmail {
     id: string;
     invoice_id: string;
-    type: 'invoice' | 'reminder_manual' | 'reminder_due_soon' | 'reminder_due_today' | 'reminder_overdue_7' | 'reminder_overdue_14' | 'reminder_overdue_30';
+    type: 'invoice' | 'reminder_manual' | 'reminder_due_soon' | 'reminder_due_today' | 'reminder_overdue_7' | 'reminder_overdue_14' | 'reminder_overdue_30' | 'payment_receipt';
     recipient_email: string;
     recipient_name: string | null;
     subject: string;
     message: string | null;
-    status: 'queued' | 'sent' | 'failed';
+    status: 'queued' | 'sent' | 'failed' | 'ready_to_send' | 'not_sent';
     attempts: number;
     last_error: string | null;
     sent_at: string | null;
+    declined_at?: string | null;
     created_at: string;
+    payment?: { id: string; amount: number | string } | null;
+    sent_by?: { id: string; full_name: string } | null;
+    declined_by?: { id: string; full_name: string } | null;
 }
 
 export interface InvoiceLineItem {
