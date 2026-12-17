@@ -135,4 +135,45 @@ class UserController extends Controller
 
         return back()->with('success', "A password reset link has been emailed to {$user->email}.");
     }
+
+    /**
+     * Lost phone and lost recovery codes for a firm admin. Firm admins reset
+     * their own staff; only the platform super admin may reset a firm admin.
+     * The firm admin sets two-step login up again at the next sign-in.
+     */
+    public function resetTwoFactor(Request $request, User $user): RedirectResponse
+    {
+        abort_unless($request->user()->hasRole('super_admin'), 403);
+        $this->ensureManageable($user);
+
+        $actor = $request->user();
+
+        abort_if($user->id === $actor->id, 403, 'You cannot reset your own two-step login here.');
+        abort_unless(
+            $user->hasRole('firm_admin'),
+            403,
+            'Only a firm admin can have two-step login reset from the platform console.'
+        );
+
+        $had2fa = (bool) $user->totp_enabled;
+
+        $user->forceFill([
+            'totp_enabled' => false,
+            'totp_secret' => null,
+            'totp_recovery_codes' => null,
+            'totp_last_timestamp' => null,
+            'totp_failed_count' => 0,
+            'locked_until' => null,
+        ])->save();
+
+        activity()->causedBy($actor)->performedOn($user)
+            ->withProperties([
+                'ip' => $request->ip(),
+                'had_2fa' => $had2fa,
+                'firm_id' => $user->firm_id,
+            ])
+            ->log('totp_reset_by_superadmin');
+
+        return back()->with('success', "Two-step login has been reset for {$user->full_name}. They will set it up again at their next sign-in.");
+    }
 }

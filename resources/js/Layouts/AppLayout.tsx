@@ -449,7 +449,7 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
                                         className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-sm text-foreground transition-colors hover:bg-muted"
                                     >
                                         <ShieldCheck className="h-4 w-4 shrink-0 text-muted-foreground" />
-                                        Two-Factor Authentication
+                                        Two-step login
                                     </Link>
                                     <button
                                         type="button"

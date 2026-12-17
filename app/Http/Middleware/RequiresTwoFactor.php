@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\TwoFactorEnforcement;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -12,15 +13,33 @@ class RequiresTwoFactor
     {
         $user = $request->user();
 
-        if ($user && $user->totp_enabled && ! $request->session()->get('totp_verified')) {
-            // Only the challenge and its submission are reachable before the
-            // second factor is presented. Exempting all of `two-factor.*`
-            // would leave the disable endpoint open to a password-only
-            // attacker who never completed the challenge.
-            $allowed = $request->routeIs('two-factor.challenge', 'two-factor.verify', 'logout');
+        if (! $user) {
+            return $next($request);
+        }
 
-            if (! $allowed) {
+        // Already set up: this session still has to present a code before
+        // anything else. Only the challenge and logout are open. Exempting
+        // every two-factor route would leave disable (and setup changes)
+        // open to a password-only attacker who never finished the challenge.
+        if ($user->totp_enabled && ! $request->session()->get('totp_verified')) {
+            if (! $request->routeIs('two-factor.challenge', 'two-factor.verify', 'logout')) {
                 return redirect()->route('two-factor.challenge');
+            }
+
+            return $next($request);
+        }
+
+        // Not set up, and two-step login is compulsory: the setup page, the
+        // one-time recovery codes page, the enable form on that setup page,
+        // and logout. Everything else goes to setup.
+        if (! $user->totp_enabled && TwoFactorEnforcement::enrollmentRequired()) {
+            if (! $request->routeIs(
+                'two-factor.setup',
+                'two-factor.enable',
+                'two-factor.recovery',
+                'logout',
+            )) {
+                return redirect()->route('two-factor.setup');
             }
         }
 

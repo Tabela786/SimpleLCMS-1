@@ -11,6 +11,7 @@ import type { PageProps } from '@/types';
 interface Props {
     qrCodeUrl: string;
     secret: string;
+    required: boolean;
 }
 
 /**
@@ -18,13 +19,12 @@ interface Props {
  * user is fully authenticated, and inside the auth shell otherwise — the
  * controller guarantees only verified sessions reach the mutating actions.
  */
-export default function TwoFactorSetup({ qrCodeUrl, secret }: Props) {
+export default function TwoFactorSetup({ qrCodeUrl, secret, required }: Props) {
     const { auth } = usePage<PageProps>().props;
     const enabled = !!auth.user?.totp_enabled;
     const [copied, setCopied] = useState(false);
 
     const enableForm = useForm({ password: '', code: '' });
-    const disableForm = useForm({ password: '', code: '' });
     const regenForm = useForm({ password: '', code: '' });
 
     const copySecret = async () => {
@@ -42,6 +42,11 @@ export default function TwoFactorSetup({ qrCodeUrl, secret }: Props) {
                 {!enabled && (
                     <Card className="rounded-2xl border border-border/60 bg-card shadow-sm">
                         <CardContent className="space-y-4 p-6">
+                            {required && (
+                                <p className="text-sm text-muted-foreground">
+                                    Two-step login is required for every user. You need it before you can open the rest of the system.
+                                </p>
+                            )}
                             <div>
                                 <p className="text-sm font-semibold text-foreground">1. Add to your authenticator app</p>
                                 <a href={qrCodeUrl} className="mt-1 block break-all text-xs text-primary hover:underline">
@@ -82,7 +87,7 @@ export default function TwoFactorSetup({ qrCodeUrl, secret }: Props) {
                                     {enableForm.errors.code && <p className="text-xs text-destructive">{enableForm.errors.code}</p>}
                                 </div>
                                 <Button type="submit" className="w-full" disabled={enableForm.processing || enableForm.data.code.length !== 6 || !enableForm.data.password}>
-                                    {enableForm.processing ? 'Confirming…' : 'Enable 2FA'}
+                                    {enableForm.processing ? 'Turning on…' : 'Turn on'}
                                 </Button>
                             </form>
                         </CardContent>
@@ -132,39 +137,12 @@ export default function TwoFactorSetup({ qrCodeUrl, secret }: Props) {
                         </Card>
 
                         <Card className="rounded-2xl border border-border/60 bg-card shadow-sm">
-                            <CardContent className="space-y-3 p-6">
-                                <p className="text-sm font-semibold text-destructive">Disable two-factor authentication</p>
-                                <form
-                                    onSubmit={(e) => {
-                                        e.preventDefault();
-                                        if (!window.confirm('Disable 2FA? Your account will rely on password alone.')) return;
-                                        disableForm.delete('/two-factor');
-                                    }}
-                                    className="grid gap-3 sm:grid-cols-2"
-                                >
-                                    <div className="space-y-1.5">
-                                        <Label htmlFor="disable-password">Password</Label>
-                                        <Input
-                                            id="disable-password" type="password" autoComplete="current-password"
-                                            value={disableForm.data.password}
-                                            onChange={(e) => disableForm.setData('password', e.target.value)}
-                                        />
-                                        {disableForm.errors.password && <p className="text-xs text-destructive">{disableForm.errors.password}</p>}
-                                    </div>
-                                    <div className="space-y-1.5">
-                                        <Label htmlFor="disable-code">Authenticator code</Label>
-                                        <Input
-                                            id="disable-code" type="text" inputMode="numeric" maxLength={6} autoComplete="one-time-code"
-                                            value={disableForm.data.code}
-                                            onChange={(e) => disableForm.setData('code', e.target.value)}
-                                            placeholder="000000" className="font-mono"
-                                        />
-                                        {disableForm.errors.code && <p className="text-xs text-destructive">{disableForm.errors.code}</p>}
-                                    </div>
-                                    <Button type="submit" variant="destructive" className="sm:col-span-2" disabled={disableForm.processing}>
-                                        {disableForm.processing ? 'Disabling…' : 'Disable 2FA'}
-                                    </Button>
-                                </form>
+                            <CardContent className="p-6">
+                                <p className="text-sm text-muted-foreground">
+                                    {required
+                                        ? 'Two-step login is on. It is required for every user and cannot be switched off.'
+                                        : 'Two-step login is on and cannot be switched off.'}
+                                </p>
                             </CardContent>
                         </Card>
 
@@ -178,8 +156,8 @@ export default function TwoFactorSetup({ qrCodeUrl, secret }: Props) {
 
     if (enabled) {
         return (
-            <AppLayout title="Two-Factor Authentication">
-                <Head title="Two-Factor Setup" />
+            <AppLayout title="Two-step login">
+                <Head title="Two-step login" />
                 {content}
             </AppLayout>
         );
@@ -187,10 +165,10 @@ export default function TwoFactorSetup({ qrCodeUrl, secret }: Props) {
 
     return (
         <AuthLayout
-            title="Set up two-factor authentication"
-            description="Open your authenticator app, add this account, then confirm below."
+            title={required ? 'Set up two-step login (required)' : 'Set up two-step login'}
+            description="Open your authenticator app, add this account, then confirm with the 6-digit code and your password."
         >
-            <Head title="Two-Factor Setup" />
+            <Head title={required ? 'Set up two-step login (required)' : 'Set up two-step login'} />
             {content}
         </AuthLayout>
     );

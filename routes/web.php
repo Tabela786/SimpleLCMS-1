@@ -87,8 +87,10 @@ Route::middleware('auth')->group(function () {
         ->middleware('throttle:5,1')
         ->name('two-factor.verify');
 
-    // Enrolling in or removing 2FA requires a session that has already cleared
-    // the challenge -- otherwise a stolen password alone could disable it.
+    // Setup is reachable before enrolment (two-step login is compulsory).
+    // Changing or removing it still requires a session that has cleared the
+    // challenge — otherwise a stolen password alone could reach these actions.
+    // Disable stays registered so a request to switch it off is refused.
     Route::middleware('requires.two.factor')->group(function () {
         Route::get('/two-factor/setup', [TwoFactorController::class, 'setup'])->name('two-factor.setup');
         Route::post('/two-factor/enable', [TwoFactorController::class, 'enable'])
@@ -108,7 +110,9 @@ Route::middleware('auth')->group(function () {
 });
 
 // --- Email verification ---
-Route::middleware('auth')->group(function () {
+// Same gate as the rest of the app: a user who has not set up two-step
+// login is sent to setup, not left on the "check your email" page.
+Route::middleware(['auth', 'requires.two.factor'])->group(function () {
     Route::get('/email/verify', fn (Request $request) => inertia('Auth/VerifyEmail', [
         'status' => session('status'),
         'email' => $request->user()->email,
@@ -139,7 +143,9 @@ Route::middleware('auth')->group(function () {
 });
 
 // --- Authenticated & Tenant-Scoped ---
-Route::middleware(['auth', 'verified', 'set.tenant', 'requires.two.factor', 'redirect.super.admin'])->group(function () {
+// Two-step login is checked before the email-verified gate, so a user who
+// has not set it up is sent to the setup page rather than anywhere else.
+Route::middleware(['auth', 'requires.two.factor', 'verified', 'set.tenant', 'redirect.super.admin'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
     // Matters
@@ -285,7 +291,7 @@ Route::middleware(['auth', 'verified', 'set.tenant', 'requires.two.factor', 'red
 });
 
 // --- Super Admin (Platform Owner) ---
-Route::middleware(['auth', 'verified', 'requires.two.factor', 'role:super_admin'])->prefix('superadmin')->name('superadmin.')->group(function () {
+Route::middleware(['auth', 'requires.two.factor', 'verified', 'role:super_admin'])->prefix('superadmin')->name('superadmin.')->group(function () {
     Route::get('/dashboard', [SuperAdminDashboardController::class, 'index'])->name('dashboard');
 
     Route::get('/firms', [SuperAdminFirmController::class, 'index'])->name('firms.index');
@@ -298,6 +304,9 @@ Route::middleware(['auth', 'verified', 'requires.two.factor', 'role:super_admin'
     Route::put('/users/{user}', [SuperAdminUserController::class, 'update'])->name('users.update');
     Route::delete('/users/{user}', [SuperAdminUserController::class, 'destroy'])->name('users.destroy');
     Route::put('/users/{user}/reset-password', [SuperAdminUserController::class, 'resetPassword'])->name('users.reset-password');
+    Route::post('/users/{user}/reset-two-factor', [SuperAdminUserController::class, 'resetTwoFactor'])
+        ->middleware('throttle:10,1')
+        ->name('users.reset-two-factor');
 
     // Backup System
     Route::get('/backups', [BackupController::class, 'index'])->name('backups.index');
