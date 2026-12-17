@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
+import { allowNextNavigation, useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import AppLayout from '@/Layouts/AppLayout';
 import { Card, CardContent } from '@/components/ui/card';
 import {
@@ -98,6 +99,8 @@ export default function TasksIndex({ tasks, users, matters, filters }: Props) {
     const [modalOpen, setModalOpen] = useState(false);
     const [editing, setEditing] = useState<Task | null>(null);
     const [form, setForm] = useState({ ...emptyForm });
+    const [formBaseline, setFormBaseline] = useState(JSON.stringify(emptyForm));
+    useUnsavedChanges(modalOpen && JSON.stringify(form) !== formBaseline);
     const [saving, setSaving] = useState(false);
     const [deleting, setDeleting] = useState<string | null>(null);
     const [search, setSearch] = useState(filters.search ?? '');
@@ -110,14 +113,15 @@ export default function TasksIndex({ tasks, users, matters, filters }: Props) {
     }, [debouncedSearch]);
 
     const openCreate = () => {
+        const next = { ...emptyForm };
         setEditing(null);
-        setForm({ ...emptyForm });
+        setForm(next);
+        setFormBaseline(JSON.stringify(next));
         setModalOpen(true);
     };
 
     const openEdit = (task: Task & { matter?: any }) => {
-        setEditing(task);
-        setForm({
+        const next = {
             title: task.title,
             description: task.description ?? '',
             matter_id: task.matter_id ?? '',
@@ -127,7 +131,10 @@ export default function TasksIndex({ tasks, users, matters, filters }: Props) {
             due_date: splitDateTime(task.due_date)[0],
             priority: task.priority,
             status: task.status,
-        });
+        };
+        setEditing(task);
+        setForm(next);
+        setFormBaseline(JSON.stringify(next));
         setModalOpen(true);
     };
 
@@ -152,6 +159,7 @@ export default function TasksIndex({ tasks, users, matters, filters }: Props) {
                 : (originalTime ? `${form.due_date} ${originalTime}` : form.due_date);
         }
 
+        allowNextNavigation();
         if (editing) {
             router.put(`/tasks/${editing.id}`, data, {
                 onFinish: () => setSaving(false),

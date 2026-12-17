@@ -12,6 +12,7 @@ use App\Models\Task;
 use App\Models\TimeSession;
 use App\Models\User;
 use App\Services\Accounting\LedgerService;
+use App\Services\MatterSinceLastLook;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -317,6 +318,7 @@ class MatterController extends Controller
             'viewFinancial' => $viewFinancial,
             'activeTimer' => $activeTimer,
             'ledgerBalances' => $ledgerBalances,
+            'sinceLastLook' => app(MatterSinceLastLook::class)->forVisit($matter, $request->user()),
         ]);
     }
 

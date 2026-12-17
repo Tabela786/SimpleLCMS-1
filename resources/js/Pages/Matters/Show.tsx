@@ -26,6 +26,9 @@ import {
 import type { Matter, Expense, Document, TrustEntry, User, PageProps } from '@/types';
 import { useUploadQueue } from '@/hooks/useUploadQueue';
 import { UploadQueueList } from '@/components/documents/UploadQueueList';
+import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
+import { namedUploadsFromFiles, type NamedUpload } from '@/lib/documentName';
+import { SuggestedDocumentNames } from '@/components/documents/SuggestedDocumentNames';
 
 // Mirrors the enum on expenses.category -- anything else is rejected by the
 // database, so the form offers exactly these.
@@ -78,9 +81,14 @@ interface Props {
         paused_at?: string | null;
         total_paused_seconds?: number;
     } | null;
+    sinceLastLook?: {
+        count: number;
+        looked_on: string;
+        items: { label: string }[];
+    } | null;
 }
 
-export default function ShowMatter({ matter, users, viewFinancial, activeTimer: serverTimer, ledgerBalances }: Props) {
+export default function ShowMatter({ matter, users, viewFinancial, activeTimer: serverTimer, ledgerBalances, sinceLastLook }: Props) {
     const { auth } = usePage<PageProps>().props;
     // Page access enforces assignment, the can* flags below mirror the
     // backend gates exactly (module permission + closed-file freeze). Money
@@ -399,6 +407,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
     const [noteSaving, setNoteSaving] = useState(false);
     const [noteError, setNoteError] = useState<string | null>(null);
     const [noteBody, setNoteBody] = useState('');
+    const [noteBaseline, setNoteBaseline] = useState('');
     const [editingNote, setEditingNote] = useState<any>(null);
 
     const [timeModalOpen, setTimeModalOpen] = useState(false);
@@ -412,6 +421,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
         billable: true,
         description: '',
     });
+    const [timeDescriptionBaseline, setTimeDescriptionBaseline] = useState('');
 
     const [expenseModalOpen, setExpenseModalOpen] = useState(false);
     const [expenseSaving, setExpenseSaving] = useState(false);
@@ -438,6 +448,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
         priority: 'medium',
         assignee_id: '',
     });
+    const [taskBaseline, setTaskBaseline] = useState('');
 
     // Fee reminder: one-click shortcut on the Billing tab that creates a
     // matter-linked follow-up Task via the existing POST /tasks endpoint
@@ -457,6 +468,8 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
     const [feeReminderError, setFeeReminderError] = useState<string | null>(null);
 
     const [docModalOpen, setDocModalOpen] = useState(false);
+    const [pendingDocs, setPendingDocs] = useState<NamedUpload[]>([]);
+    const chosenDocNames = useRef<Map<File, { name: string; useOriginal: boolean; documentType: string }>>(new Map());
     const [docClientVisible, setDocClientVisible] = useState(false);
     const [docFolder, setDocFolder] = useState(matter.name || matter.matter_number);
     // Folders are named for the matter title; the tree matcher below
@@ -500,6 +513,13 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
 
             fd.append('folder', rawFolder);
             fd.append('is_client_visible', docClientVisible ? '1' : '0');
+            const chosen = chosenDocNames.current.get(file);
+            if (chosen?.useOriginal) {
+                fd.append('use_original', '1');
+            } else if (chosen?.name) {
+                fd.append('name', chosen.name);
+                fd.append('document_type', chosen.documentType);
+            }
             return fd;
         },
         // This tab's document list is plain client state, so each file can be
@@ -509,6 +529,13 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
             setDocuments((prev) => [document, ...prev]);
         },
     });
+
+    const noteDirty = noteModalOpen && noteBody !== noteBaseline;
+    const timeDirty = timeModalOpen && timeForm.description !== timeDescriptionBaseline;
+    const taskDirty = taskModalOpen && JSON.stringify({ ...taskForm, status: editingTask?.status ?? 'todo' }) !== taskBaseline;
+    const timerDraftDirty = timerExpanded && timerForm.description.trim() !== '';
+    const timerNotesDirty = timerSession !== null && liveDescription !== (timerSession.description ?? '');
+    useUnsavedChanges(noteDirty || timeDirty || taskDirty || timerDraftDirty || timerNotesDirty);
 
     const [viewerDoc, setViewerDoc] = useState<{ id: string; name: string; mime_type?: string } | null>(null);
 
@@ -697,7 +724,9 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
         if (note && typeof note.id !== 'string') note = null;
         setNoteError(null);
         setEditingNote(note);
-        setNoteBody(note?.body ?? '');
+        const body = note?.body ?? '';
+        setNoteBody(body);
+        setNoteBaseline(body);
         setNoteModalOpen(true);
     };
 
@@ -752,12 +781,14 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
         if (entry && typeof entry.id !== 'string') entry = null;
         setTimeError(null);
         setEditingTimeEntry(entry);
+        const description = entry?.description ?? '';
+        setTimeDescriptionBaseline(description);
         setTimeForm({
             date: entry?.date ? String(entry.date).slice(0, 10) : new Date().toISOString().slice(0, 10),
             duration_minutes: entry ? String(entry.duration_minutes ?? '') : '60',
             rate: entry && entry.rate !== null && entry.rate !== undefined ? String(entry.rate) : '',
             billable: entry ? Boolean(entry.billable) : true,
-            description: entry?.description ?? '',
+            description,
         });
         setTimeModalOpen(true);
     };
@@ -873,16 +904,16 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
     };
 
     const openTaskModal = () => {
+        const next = { title: '', description: '', due_date: '', priority: 'medium', assignee_id: '' };
         setEditingTask(null);
         setTaskError(null);
-        setTaskForm({ title: '', description: '', due_date: '', priority: 'medium', assignee_id: '' });
+        setTaskForm(next);
+        setTaskBaseline(JSON.stringify({ ...next, status: 'todo' }));
         setTaskModalOpen(true);
     };
 
     const openEditTask = (task: any) => {
-        setEditingTask(task);
-        setTaskError(null);
-        setTaskForm({
+        const next = {
             title: task.title,
             description: task.description ?? '',
             // Deadlines carry a time (default 16:00); the date input only
@@ -890,7 +921,11 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
             due_date: splitDateTime(task.due_date)[0],
             priority: task.priority,
             assignee_id: task.assignee_id ?? '',
-        });
+        };
+        setEditingTask(task);
+        setTaskError(null);
+        setTaskForm(next);
+        setTaskBaseline(JSON.stringify({ ...next, status: task.status ?? 'todo' }));
         setTaskModalOpen(true);
     };
 
@@ -1074,6 +1109,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
 
     const openDocModal = (folder?: string) => {
         docUploadQueue.clearAll();
+        setPendingDocs([]);
         setDocClientVisible(false);
         setDocFolder(folder ?? matter.name ?? matter.matter_number ?? 'General');
         if (docFileRef.current) docFileRef.current.value = '';
@@ -1082,10 +1118,23 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
 
     const handleDocFilesChosen = (fileList: FileList | null) => {
         if (!fileList || fileList.length === 0) return;
-        docUploadQueue.enqueue(fileList);
+        setPendingDocs((prev) => [...prev, ...namedUploadsFromFiles(fileList, matter.matter_number)]);
         // Otherwise choosing the exact same file(s) again fires no change
         // event, since the input's value has not actually changed.
         if (docFileRef.current) docFileRef.current.value = '';
+    };
+
+    const uploadNamedDocuments = () => {
+        if (pendingDocs.length === 0) return;
+        pendingDocs.forEach((item) => {
+            chosenDocNames.current.set(item.file, {
+                name: item.name,
+                useOriginal: item.useOriginal,
+                documentType: item.documentType,
+            });
+        });
+        docUploadQueue.enqueue(pendingDocs.map((item) => item.file));
+        setPendingDocs([]);
     };
 
     const statusVariant: Record<string, 'default' | 'success' | 'warning' | 'destructive' | 'secondary'> = {
@@ -1331,6 +1380,21 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+
+            {sinceLastLook && sinceLastLook.count > 0 && (
+                <details className="mb-4 rounded-[12px] border border-border/60 bg-card">
+                    <summary className="cursor-pointer select-none px-4 py-2.5 text-sm font-medium text-foreground">
+                        {sinceLastLook.count === 1
+                            ? `1 change since you last looked on ${sinceLastLook.looked_on}`
+                            : `${sinceLastLook.count} changes since you last looked on ${sinceLastLook.looked_on}`}
+                    </summary>
+                    <ul className="space-y-1 border-t border-border/60 px-4 py-2">
+                        {sinceLastLook.items.map((item, index) => (
+                            <li key={`${item.label}-${index}`} className="text-sm text-muted-foreground">{item.label}</li>
+                        ))}
+                    </ul>
+                </details>
+            )}
 
             {/* Matter Header — slim, clean professional (adjustable: rounded 12px, average-shade accent, compact) */}
             <Card className="rounded-[12px] border border-border/60 bg-card shadow-sm overflow-hidden mb-4 hover:shadow-md transition-shadow">
@@ -3208,7 +3272,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                 </div>
                                 <div>
                                     <p className="text-sm font-semibold text-foreground">
-                                        {docUploadQueue.total > 0 ? 'Add more files' : 'Click to browse files'}
+                                        {docUploadQueue.total > 0 || pendingDocs.length > 0 ? 'Add more files' : 'Click to browse files'}
                                     </p>
                                     <p className="mt-0.5 text-xs text-muted-foreground">or drag and drop</p>
                                 </div>
@@ -3271,6 +3335,12 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                             <span className="text-sm font-medium">Visible to client</span>
                         </label>
 
+                        <SuggestedDocumentNames
+                            matterNumber={matter.matter_number}
+                            items={pendingDocs}
+                            onChange={setPendingDocs}
+                        />
+
                         <UploadQueueList
                             items={docUploadQueue.items}
                             overallProgress={docUploadQueue.overallProgress}
@@ -3282,6 +3352,11 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                         />
                     </div>
                     <DialogFooter className="px-6 py-4 border-t bg-muted/20 shrink-0">
+                        {pendingDocs.length > 0 && (
+                            <Button type="button" onClick={uploadNamedDocuments} disabled={docUploadQueue.isUploading}>
+                                Upload {pendingDocs.length === 1 ? '1 file' : `${pendingDocs.length} files`}
+                            </Button>
+                        )}
                         <Button type="button" variant="outline" onClick={() => setDocModalOpen(false)}>
                             {docUploadQueue.isUploading ? 'Upload in background' : 'Close'}
                         </Button>
