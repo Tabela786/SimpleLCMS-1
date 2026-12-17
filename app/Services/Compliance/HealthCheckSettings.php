@@ -130,7 +130,11 @@ class HealthCheckSettings
             return false;
         }
 
-        if ($user->isFirmAdmin()) {
+        if (! $user->canViewFinances()) {
+            return false;
+        }
+
+        if ($user->isFirmAdmin() || $user->hasAnyRole(['partner', 'cofa', 'accounts'])) {
             return true;
         }
 

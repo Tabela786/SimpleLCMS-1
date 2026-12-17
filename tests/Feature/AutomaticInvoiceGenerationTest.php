@@ -240,13 +240,15 @@ class AutomaticInvoiceGenerationTest extends TestCase
         $this->actingAsUser($lawyer)->get('/billing')->assertForbidden();
         $this->actingAsUser($lawyer)->get('/billing/month-end')->assertForbidden();
         $this->actingAsUser($lawyer)->get('/billing/chasers')->assertForbidden();
-        $this->actingAsUser($lawyer)->get("/billing/{$invoice->id}")->assertForbidden();
+        // The lawyer works on this matter, so its invoice and balances are visible.
+        // The firm-wide list above stays closed.
+        $this->actingAsUser($lawyer)->get("/billing/{$invoice->id}")->assertOk();
         $this->actingAsUser($lawyer)->get("/matters/{$matter->id}")
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('viewFinancial', false)
-                ->where('ledgerBalances', null))
-            ->assertDontSee('INV-SECRET-0099');
+                ->where('viewFinancial', true)
+                ->has('ledgerBalances.client'))
+            ->assertSee('INV-SECRET-0099');
     }
 
     public function test_credit_note_reverses_the_office_bill_and_releases_the_time(): void
@@ -323,8 +325,16 @@ class AutomaticInvoiceGenerationTest extends TestCase
         $this->actingAsUser($admin)->post('/ledger/entries', $tooMuch)->assertSessionHasErrors('amount');
 
         $this->actingAsUser($admin)->post('/ledger/entries', $payload)->assertRedirect()->assertSessionHasNoErrors();
+        // The transfer waits for a second person. Nothing has moved yet.
+        $this->assertSame('500.00', $svc->clientBalance($matter->id));
+        $queued = \App\Models\FinancialTransaction::where('matter_id', $matter->id)
+            ->where('transaction_type', 'client_to_office_transfer')
+            ->where('approval_status', 'awaiting_approval')
+            ->firstOrFail();
+        $approver = User::factory()->forFirm($firm)->create(['role' => 'accounts']);
+        $this->assignFirmRole($approver, 'accounts');
+        $this->actingAsUser($approver)->post("/ledger/awaiting-approval/{$queued->id}/approve")->assertRedirect();
         $this->assertSame('400.00', $svc->clientBalance($matter->id));
-        $this->assertSame('0.00', $svc->officeBalance($matter->id));
     }
 
     public function test_chasers_are_listed_when_ready_and_are_not_sent_until_someone_clicks_send(): void

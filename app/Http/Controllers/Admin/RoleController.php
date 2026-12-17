@@ -25,7 +25,10 @@ class RoleController extends Controller
      * instead of editing these, so one firm's change can never leak
      * platform-wide into another firm.
      */
-    public const BUILT_IN_ROLES = ['super_admin', 'firm_admin', 'lawyer'];
+    public const BUILT_IN_ROLES = ['super_admin', 'firm_admin', 'lawyer', 'partner', 'cofa', 'accounts'];
+
+    /** Firm-owned roles whose names stay fixed so grants keep resolving. Permissions can still be edited. */
+    public const FIXED_FIRM_ROLES = ['lawyer', 'partner', 'cofa', 'accounts'];
 
     public function index(Request $request): Response
     {
@@ -140,8 +143,8 @@ class RoleController extends Controller
         // Prevent editing built-in roles, except the firm's own lawyer row:
         // that one is the editable default (permissions + description only,
         // the name stays fixed so grants keep resolving).
-        $isDefaultLawyer = $role->name === 'lawyer';
-        if (! $isDefaultLawyer && in_array($role->name, self::BUILT_IN_ROLES)) {
+        $isFixedName = in_array($role->name, self::FIXED_FIRM_ROLES, true);
+        if (! $isFixedName && in_array($role->name, self::BUILT_IN_ROLES)) {
             return back()->withErrors(['name' => 'Built-in roles cannot be edited.']);
         }
 
@@ -161,15 +164,15 @@ class RoleController extends Controller
                 $q->where('firm_id', $firmId)->orWhereNull('firm_id');
             })
             ->exists();
-        if (! $isDefaultLawyer && $duplicate) {
+        if (! $isFixedName && $duplicate) {
             return back()->withErrors(['name' => 'A role with this name already exists.']);
         }
 
         $this->assertGrantable($request->user(), $validated['permissions']);
 
-        DB::transaction(function () use ($role, $validated, $isDefaultLawyer) {
+        DB::transaction(function () use ($role, $validated, $isFixedName) {
             $attrs = ['description' => $validated['description'] ?? null];
-            if (! $isDefaultLawyer) {
+            if (! $isFixedName) {
                 $attrs['name'] = $validated['name'];
             }
             $role->update($attrs);

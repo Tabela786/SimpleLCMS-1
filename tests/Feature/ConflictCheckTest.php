@@ -420,6 +420,8 @@ class ConflictCheckTest extends TestCase
         $this->actingAsUser($admin)->post('/contacts', [
             'type' => 'individual',
             'name' => 'Known Client',
+            'first_name' => 'Known',
+            'last_name' => 'Client',
             'email' => 'new.address@example.com',
         ])->assertSessionHasErrors('conflict_check');
         $this->assertSame(1, Contact::where('firm_id', $firm->id)->count());
@@ -428,9 +430,11 @@ class ConflictCheckTest extends TestCase
         $this->actingAsUser($admin)->post('/contacts', [
             'type' => 'individual',
             'name' => 'Truly New Client',
+            'first_name' => 'Truly',
+            'last_name' => 'New',
             'email' => 'truly.new@example.com',
         ])->assertRedirect();
-        $created = Contact::where('name', 'Truly New Client')->firstOrFail();
+        $created = Contact::where('email', 'truly.new@example.com')->firstOrFail();
         $this->assertNotNull($created->conflict_check_cleared_at);
         $this->assertDatabaseHas('conflict_checks', [
             'contact_id' => $created->id,

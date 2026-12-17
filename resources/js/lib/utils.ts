@@ -282,6 +282,9 @@ export const ROLE_LABELS: Record<string, string> = {
     super_admin: 'Super Admin',
     firm_admin: 'Firm Admin',
     lawyer: 'Lawyer',
+    partner: 'Partner',
+    cofa: 'COFA',
+    accounts: 'Accounts',
 };
 
 export function hasPermission(permissions: string[] | undefined, required: string): boolean {

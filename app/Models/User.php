@@ -167,6 +167,52 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     /**
+     * Working on a matter means the existing assignment: responsible fee
+     * earner, or a row on matter_user. view_all_matters is not attachment.
+     */
+    public function worksOn(Matter $matter): bool
+    {
+        return $this->is_active
+            && $this->firm_id
+            && (string) $matter->firm_id === (string) $this->firm_id
+            && $matter->isAssignedTo($this);
+    }
+
+    /**
+     * Money on one matter: the people working on it, and anyone who can
+     * see firm-wide finance.
+     */
+    public function canSeeMatterMoney(Matter $matter): bool
+    {
+        if (! $this->is_active || ! $this->firm_id || (string) $matter->firm_id !== (string) $this->firm_id) {
+            return false;
+        }
+
+        return $this->canViewFinances() || $this->worksOn($matter);
+    }
+
+    /**
+     * A draft invoice for a matter the person works on. Numbering and
+     * sending stay behind their own permissions.
+     */
+    public function canRaiseDraftInvoice(Matter $matter): bool
+    {
+        if (! $this->is_active || ! $this->firm_id || (string) $matter->firm_id !== (string) $this->firm_id) {
+            return false;
+        }
+
+        if ($matter->isClosed() && ! $this->isFirmAdmin()) {
+            return false;
+        }
+
+        if ($this->isFirmAdmin() || $this->canManageFinances()) {
+            return true;
+        }
+
+        return $this->worksOn($matter);
+    }
+
+    /**
      * May approve a draft invoice. Firm admins hold every permission;
      * everyone else needs approve_invoices granted to them.
      */

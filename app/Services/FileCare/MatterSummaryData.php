@@ -21,7 +21,7 @@ class MatterSummaryData
     public function for(Matter $matter, User $reader): array
     {
         $matter->loadMissing(['contacts', 'responsibleUser', 'originatingUser', 'firm']);
-        $includeMoney = $reader->canViewFinances();
+        $includeMoney = $reader->canSeeMatterMoney($matter);
 
         $contacts = $matter->contacts;
         $clients = $contacts->filter(fn ($contact) => in_array($contact->pivot?->role, Matter::CLIENT_CONTACT_ROLES, true))->values();

@@ -408,6 +408,7 @@ TXT;
             'fee_arrangement' => 'hourly_rate',
             'responsible_user_id' => $responsible->id,
             'contact_ids' => [$contact->id],
+            'conflict_check_id' => $this->clearedConflictCheckId($user, $contact),
         ])->assertRedirect()->assertSessionHasNoErrors();
 
         return Matter::where('firm_id', $user->firm_id)->where('name', $name)->firstOrFail();

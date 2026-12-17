@@ -117,6 +117,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
     const isClosed = matter.status === 'closed' || matter.status === 'archived';
     // Lawyers see closed matters read-only; firm admins keep full control.
     const matterLocked = isClosed && !isFirmAdmin;
+    const canRaiseDraft = !matterLocked && (canManageFinances || viewFinancial);
     // Every button below mirrors its backend gate exactly: module permission
     // (role-carried or direct) plus the closed-file freeze. Assignment holds
     // on this page already (unassigned matters 404 server-side).
@@ -1326,7 +1327,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                             Log Time
                         </Button>
                     )}
-                    {canManageFinances && !matterLocked && (
+                    {canRaiseDraft && (
                         <Button size="sm" variant="outline" type="button" onClick={() => {
                             if (confirm('Prepare a draft invoice from the unbilled time and disbursements on this matter? Nothing is numbered or emailed.')) {
                                 router.post(`/matters/${matter.id}/invoices/draft`);
@@ -2744,7 +2745,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                     Set fee reminder
                                 </Button>
                             )}
-                            {canManageFinances && !matterLocked && (
+                            {canRaiseDraft && (
                                 <div className="flex items-center gap-2">
                                     <Button size="sm" variant="outline" asChild>
                                         <Link href={`/billing/create?matter_id=${matter.id}`}>Custom</Link>
@@ -2807,7 +2808,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                             <div className="px-6 py-10 text-center text-sm text-muted-foreground">
                                 <PoundSterling className="h-8 w-8 mx-auto mb-2 text-muted-foreground/30" />
                                 No invoices yet.
-                                {canManageFinances && !matterLocked && (
+                                {canRaiseDraft && (
                                 <div className="mt-3">
                                     <Button size="sm" type="button" onClick={() => {
                                         if (confirm('Prepare a draft invoice from the unbilled time and disbursements on this matter? Nothing is numbered or emailed.')) {
@@ -3187,7 +3188,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                 <span className="flex h-7 w-7 items-center justify-center rounded-[8px] bg-[#007A78] text-white shrink-0"><Receipt className="h-3.5 w-3.5" /></span>
                                 <h3 className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Recent Invoices</h3>
                             </div>
-                            {canManageFinances && !matterLocked && (
+                            {canRaiseDraft && (
                             <button type="button" className="text-xs font-semibold text-[#007A78] hover:underline" onClick={() => {
                                 if (confirm('Prepare a draft invoice from the unbilled time and disbursements on this matter? Nothing is numbered or emailed.')) {
                                     router.post(`/matters/${matter.id}/invoices/draft`);

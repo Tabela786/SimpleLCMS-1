@@ -142,9 +142,9 @@ class PublicRegistrationClosedTest extends TestCase
         $this->post('/login', [
             'email' => 'existing.solicitor@firm.example',
             'password' => 'password',
-        ])->assertRedirect(route('dashboard'));
+        ])->assertRedirect(route('two-factor.setup'));
 
         $this->assertAuthenticatedAs($user);
-        $this->get('/dashboard')->assertOk();
+        $this->get('/dashboard')->assertRedirect(route('two-factor.setup'));
     }
 }

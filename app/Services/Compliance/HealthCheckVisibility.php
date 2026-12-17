@@ -26,7 +26,9 @@ class HealthCheckVisibility
 
         $firmWide = $user->isFirmAdmin() || $this->settings->canViewReport($user);
 
-        if ($alert->area === 'accounts' && ! $firmWide && ! $user->canViewFinances()) {
+        // Money checks are firm-wide finance. Working on a matter does not
+        // reveal the client account, reconciliation or dormant-money alerts.
+        if ($alert->area === 'accounts' && ! $user->canViewFinances()) {
             return false;
         }
 

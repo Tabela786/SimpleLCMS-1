@@ -302,7 +302,7 @@ class MatterController extends Controller
         $letterService = app(MatterLetterService::class);
         $letterService->prepareDueChasersFor($matter);
 
-        $viewFinancial = $request->user()->canAccessFinancials();
+        $viewFinancial = $request->user()->canSeeMatterMoney($matter);
 
         $matter->load([
             'responsibleUser', 'originatingUser', 'contacts', 'nextHearing',
@@ -335,6 +335,13 @@ class MatterController extends Controller
                 'expenses.user',
                 'trustEntries' => fn ($q) => $q->latest()->take(10),
             ]);
+        } elseif ($matter->relationLoaded('timeEntries')) {
+            // Time can be recorded without opening the firm's finances.
+            // Rates and amounts stay off matters this person is not working on.
+            $matter->timeEntries->each(function ($entry) {
+                $entry->setAttribute('amount', null);
+                $entry->setAttribute('rate', null);
+            });
         }
 
         $timerKey = 'active_timer_'.$request->user()->id;
@@ -360,7 +367,7 @@ class MatterController extends Controller
         // SRA matter summary badge (client CR / office DR), for roles that can
         // view the ledger. Two aggregate sums — no postings payload here.
         $ledgerBalances = null;
-        if ($request->user()->canViewFinances()) {
+        if ($viewFinancial) {
             $svc = new LedgerService($matter->firm_id, $request->user()->id);
             $ledgerBalances = [
                 'client' => $svc->clientBalance($matter->id),
@@ -418,7 +425,7 @@ class MatterController extends Controller
                 'retention_until' => $matter->firm->defaultRetentionDate(),
                 'retention_years' => $matter->firm->retentionYears(),
                 'client_money_nil' => bccomp($balance, '0.00', 2) === 0,
-                'client_money_balance' => $request->user()->canViewFinances() ? $balance : null,
+                'client_money_balance' => $viewFinancial ? $balance : null,
             ],
             'canSupervise' => $request->user()->isFirmAdmin() || $request->user()->hasPermissionTo('manage_supervision'),
             'sinceLastLook' => app(MatterSinceLastLook::class)->forVisit($matter, $request->user()),

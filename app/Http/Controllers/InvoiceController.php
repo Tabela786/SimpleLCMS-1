@@ -182,24 +182,28 @@ class InvoiceController extends Controller
 
     public function create(Request $request)
     {
-        abort_unless($request->user()->canManageFinances(), 403);
-
         $user = auth()->user();
+        abort_unless($user->is_active && (
+            $user->canManageFinances()
+            || $user->hasPermissionTo('view_matters')
+            || $user->hasPermissionTo('edit_matters')
+        ), 403);
+
         $firmId = $user->firm_id;
 
-        $matters = Matter::where('firm_id', $firmId)
-            ->whereIn('status', Matter::ACTIVE_STATUSES)
-            ->visibleTo($user)
+        $matters = $this->invoiceableMatters($user)
             ->with(['responsibleUser', 'contacts'])
             ->orderBy('name')
             ->get()
             ->each(fn ($m) => $m->setAppends([]));
 
+        $matterIds = $matters->pluck('id');
+
         $unbilledTime = TimeEntry::where('firm_id', $firmId)
             ->where('billed', false)
             ->where('billable', true)
             ->whereNull('invoice_id')
-            ->when(! $user->isFirmAdmin(), fn ($q) => $q->whereHas('matter', fn ($qq) => $qq->visibleTo($user)))
+            ->whereIn('matter_id', $matterIds)
             ->with(['matter', 'user'])
             ->orderBy('date', 'desc')
             ->get();
@@ -207,7 +211,7 @@ class InvoiceController extends Controller
         $unbilledExpenses = Expense::where('firm_id', $firmId)
             ->where('billed', false)
             ->whereNull('invoice_id')
-            ->when(! $user->isFirmAdmin(), fn ($q) => $q->whereHas('matter', fn ($qq) => $qq->visibleTo($user)))
+            ->whereIn('matter_id', $matterIds)
             ->with('matter')
             ->orderBy('date', 'desc')
             ->get();
@@ -227,9 +231,8 @@ class InvoiceController extends Controller
 
     public function store(Request $request)
     {
-        abort_unless($request->user()->canManageFinances(), 403);
-
         $user = auth()->user();
+        abort_unless($user->is_active, 403);
         $firmId = $user->firm_id;
 
         $validated = $request->validate([
@@ -254,10 +257,11 @@ class InvoiceController extends Controller
             'message' => 'nullable|string|max:2000',
         ]);
 
-        // Staff with financial access invoice only matters they can see —
-        // and never a closed archive.
-        $targetMatter = Matter::where('firm_id', $firmId)->visibleTo($request->user())->where('id', $validated['matter_id'])->first();
-        abort_unless($targetMatter, 403);
+        // A draft may be raised for a matter the person works on. Firm-wide
+        // finance staff may raise one for any open matter in the firm.
+        // Nothing here numbers or emails the invoice.
+        $targetMatter = Matter::where('firm_id', $firmId)->where('id', $validated['matter_id'])->first();
+        abort_unless($targetMatter && $request->user()->canRaiseDraftInvoice($targetMatter), 403);
         $targetMatter->ensureMutableBy($request->user());
 
         // Linked unbilled records must belong to this firm + matter and not already be billed.
@@ -410,6 +414,10 @@ class InvoiceController extends Controller
         // works.
         $changingStatus = array_key_exists('status', $validated);
 
+        if ($changingStatus && ! $request->user()->canManageFinances() && ! $request->user()->isFirmAdmin()) {
+            return redirect()->back()->with('error', 'Only finance staff can change an invoice status. You can still edit a draft.');
+        }
+
         if ($changingStatus && in_array($validated['status'], ['approved', 'sent'], true)) {
             $message = $validated['status'] === 'approved'
                 ? 'Use Approve. Only someone with invoice approval can approve a draft.'
@@ -451,7 +459,8 @@ class InvoiceController extends Controller
 
     public function recordPayment(Request $request, Invoice $invoice)
     {
-        $this->authorize('update', $invoice);
+        $this->authorize('view', $invoice);
+        abort_unless($request->user()->canManageFinances(), 403);
 
         $maxAmount = $invoice->amount_outstanding;
 
@@ -596,7 +605,8 @@ class InvoiceController extends Controller
      */
     public function sendReminder(Request $request, Invoice $invoice)
     {
-        $this->authorize('update', $invoice);
+        $this->authorize('view', $invoice);
+        abort_unless($request->user()->canManageFinances() || $request->user()->canApproveInvoices(), 403);
 
         if (! in_array($invoice->status, ['sent', 'partial'], true)) {
             return back()->with('error', 'Reminders can only be sent for invoices that have already been sent to the client.');
@@ -626,7 +636,8 @@ class InvoiceController extends Controller
 
     public function retryEmail(Request $request, Invoice $invoice, InvoiceEmail $invoiceEmail)
     {
-        $this->authorize('update', $invoice);
+        $this->authorize('view', $invoice);
+        abort_unless($request->user()->canManageFinances() || $request->user()->canApproveInvoices(), 403);
 
         abort_unless($invoiceEmail->invoice_id === $invoice->id, 404);
 
@@ -659,7 +670,8 @@ class InvoiceController extends Controller
      */
     public function sendReceipt(Request $request, Invoice $invoice, InvoiceEmail $invoiceEmail)
     {
-        $this->authorize('update', $invoice);
+        $this->authorize('view', $invoice);
+        abort_unless($request->user()->canManageFinances() || $request->user()->canApproveInvoices(), 403);
         $this->assertReceiptOnInvoice($invoice, $invoiceEmail);
 
         if ($invoiceEmail->status === InvoiceEmail::STATUS_SENT) {
@@ -730,7 +742,8 @@ class InvoiceController extends Controller
      */
     public function declineReceipt(Request $request, Invoice $invoice, InvoiceEmail $invoiceEmail)
     {
-        $this->authorize('update', $invoice);
+        $this->authorize('view', $invoice);
+        abort_unless($request->user()->canManageFinances() || $request->user()->canApproveInvoices(), 403);
         $this->assertReceiptOnInvoice($invoice, $invoiceEmail);
 
         if ($invoiceEmail->status !== InvoiceEmail::STATUS_READY_TO_SEND) {
@@ -768,7 +781,8 @@ class InvoiceController extends Controller
      */
     public function previewReceipt(Invoice $invoice, InvoiceEmail $invoiceEmail)
     {
-        $this->authorize('update', $invoice);
+        $this->authorize('view', $invoice);
+        abort_unless(auth()->user()->canManageFinances() || auth()->user()->canApproveInvoices(), 403);
         $this->assertReceiptOnInvoice($invoice, $invoiceEmail);
 
         $invoice->loadMissing(['matter.contacts', 'lineItems', 'firm', 'payments']);
@@ -853,7 +867,8 @@ class InvoiceController extends Controller
      */
     public function writeOff(Request $request, Invoice $invoice)
     {
-        $this->authorize('update', $invoice);
+        $this->authorize('view', $invoice);
+        abort_unless($request->user()->canManageFinances(), 403);
 
         if (in_array($invoice->status, ['paid', 'cancelled', 'written_off', 'credited'], true)) {
             return back()->with('error', 'This invoice cannot be written off in its current state.');
@@ -893,9 +908,8 @@ class InvoiceController extends Controller
 
     public function prepareForMatter(Request $request, Matter $matter, InvoiceWorkflow $workflow)
     {
-        abort_unless($request->user()->canManageFinances(), 403);
         abort_unless($matter->firm_id === $request->user()->firm_id, 404);
-        abort_unless(Matter::whereKey($matter->id)->visibleTo($request->user())->exists(), 403);
+        abort_unless($request->user()->canRaiseDraftInvoice($matter), 403);
         $matter->ensureMutableBy($request->user());
 
         $invoice = $workflow->prepareDraft($matter, $request->user());
@@ -1097,6 +1111,25 @@ class InvoiceController extends Controller
     /**
      * @return Collection<int, string>
      */
+    /**
+     * Matters a person may put on a draft invoice: their own files, or
+     * every open file when they can see firm-wide finance.
+     */
+    private function invoiceableMatters(User $user)
+    {
+        $query = Matter::where('firm_id', $user->firm_id)
+            ->whereIn('status', Matter::ACTIVE_STATUSES);
+
+        if ($user->canViewFinances()) {
+            return $query->visibleTo($user);
+        }
+
+        return $query->where(function ($q) use ($user) {
+            $q->where('responsible_user_id', $user->id)
+                ->orWhereHas('assignees', fn ($qq) => $qq->where('users.id', $user->id));
+        });
+    }
+
     private function matterRecipientEmails(Invoice $invoice)
     {
         $invoice->loadMissing('matter.contacts');

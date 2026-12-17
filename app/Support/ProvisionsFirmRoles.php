@@ -8,44 +8,50 @@ use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
- * Gives every firm its own editable lawyer role.
+ * Gives every firm its own lawyer, partner, COFA and accounts roles.
  *
- * The shared lawyer row (firm_id NULL) is an immutable template: a firm
- * admin must never edit it, because one shared row serves every firm.
- * Instead each firm owns a `lawyer` row carrying its own permission set,
- * which the firm admin adjusts freely from the Roles screen. Users always
- * hold their own firm's row (resolved by ID, never by bare name).
+ * The shared rows (firm_id NULL) are templates. A firm admin must never
+ * edit one, because a shared row would change every firm. Each firm owns
+ * its own rows. Users are always assigned their own firm's row.
  *
- * Idempotent: safe to call on every firm creation (via the Firm model
- * hook) and from the backfill migration for pre-existing firms.
+ * Idempotent: safe on firm creation and from the backfill migration.
+ * A role that already has permissions is left alone, so a firm's own
+ * edits are not wiped when this runs again.
  */
 class ProvisionsFirmRoles
 {
     public static function for(Firm $firm): Role
     {
-        foreach (DefaultRoles::LAWYER_PERMISSIONS as $name) {
-            Permission::firstOrCreate(['name' => $name, 'guard_name' => 'web']);
-        }
+        foreach (DefaultRoles::firmRoles() as $name => $definition) {
+            foreach ($definition['permissions'] as $permission) {
+                Permission::firstOrCreate(['name' => $permission, 'guard_name' => 'web']);
+            }
 
-        $role = Role::firstOrNew(
-            ['name' => 'lawyer', 'guard_name' => 'web', 'firm_id' => $firm->id]
-        );
-
-        if (! $role->exists) {
-            $role->fill([
-                'description' => 'Lawyer. Sees only assigned matters; finances only with explicit grants.',
-                'is_system' => true,
+            $role = Role::firstOrNew([
+                'name' => $name,
+                'guard_name' => 'web',
+                'firm_id' => $firm->id,
             ]);
-            $role->save();
+
+            if (! $role->exists) {
+                $role->fill([
+                    'description' => $definition['description'],
+                    'is_system' => true,
+                ]);
+                $role->save();
+            }
+
+            if ($role->permissions()->count() === 0) {
+                $role->syncPermissions($definition['permissions']);
+            }
         }
 
-        // Fresh or empty rows get the defaults; a row holding any permission
-        // is a firm's customization and is never overwritten on repeat calls.
-        if ($role->permissions()->count() === 0) {
-            $role->syncPermissions(DefaultRoles::LAWYER_PERMISSIONS);
-            app()[PermissionRegistrar::class]->forgetCachedPermissions();
-        }
+        app()[PermissionRegistrar::class]->forgetCachedPermissions();
 
-        return $role->fresh();
+        return Role::query()
+            ->where('name', 'lawyer')
+            ->where('guard_name', 'web')
+            ->where('firm_id', $firm->id)
+            ->firstOrFail();
     }
 }

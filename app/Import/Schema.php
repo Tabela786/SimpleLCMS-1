@@ -84,7 +84,7 @@ class Schema
                 'status' => self::field('Status', 'For example open, on hold or closed. Blank means open.', 'text'),
                 'fee_earner_email' => self::field('Fee earner email', 'The email address of someone who already works at your firm.', 'text'),
                 'open_date' => self::field('Open date', 'dd.mm.yyyy, dd/mm/yyyy or yyyy-mm-dd.', 'date'),
-                'deadline' => self::field('Deadline', 'Optional. Creates a deadline task on the matter. The matters list reads its deadline from that task.', 'date'),
+                'deadline' => self::field('Deadline', 'Optional. Written to the matter deadline. A matching task is also kept so the date shows in the task list.', 'date'),
                 'description' => self::field('Description', 'Optional.', 'text'),
                 'fee_arrangement' => self::field('Fee arrangement', 'hourly rate, fixed fee, contingency or retainer. Blank means hourly rate.', 'text'),
                 'priority' => self::field('Priority', 'low, medium or high. Blank means medium.', 'text'),

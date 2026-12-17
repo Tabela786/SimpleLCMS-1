@@ -9,12 +9,9 @@ use Illuminate\Support\Facades\Schema;
 /**
  * Where the health check reads "when was the client account last reconciled?".
  *
- * This branch stores the date the reconciliation was run
- * (bank_reconciliations.reconciliation_date). Pull request #13, not yet
- * merged, adds signed_off_at for the COFA sign-off and locks that row.
- * When that column exists, only a real sign-off counts — a snapshot that
- * was never signed does not clear the alert. Change this class, and nowhere
- * else, when that column lands.
+ * The five-week check uses bank_reconciliations.signed_off_at, the date
+ * a COFA or manager signed the client-account reconciliation. A snapshot
+ * that was only recorded (reconciliation_date) does not clear the alert.
  */
 class ReconciliationSignOff
 {

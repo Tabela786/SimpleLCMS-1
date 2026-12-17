@@ -71,7 +71,7 @@ const navItems: NavItem[] = [
             { label: 'Accounts',           href: '/accounts',               icon: Landmark,      routeName: 'accounts.index',              requiresFinances: true },
             { label: 'Client Cash Sheet',  href: '/ledger/cash-sheet',      icon: ScrollText,    routeName: 'ledger.cash-sheet',           requiresFinances: true },
             { label: 'Reconciliation',     href: '/ledger/reconciliations', icon: Scale,         routeName: 'ledger.reconciliations.index', requiresFinances: true },
-            { label: 'Awaiting approval',  href: '/ledger/awaiting-approval', icon: ShieldCheck, routeName: 'ledger.awaiting-approval',    requiresFinances: true, altPermission: 'approve_client_account_payments' },
+            { label: 'Awaiting approval',  href: '/ledger/awaiting-approval', icon: ShieldCheck, routeName: 'ledger.awaiting-approval',    requiresFinances: true },
         ] },
     { label: 'Diary', href: '/calendar', icon: Calendar, routeName: 'diary.group', groupOnly: true,
         children: [

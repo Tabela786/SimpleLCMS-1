@@ -253,7 +253,27 @@ class HealthCheckTest extends TestCase
             'total' => 40,
         ]);
         $this->receive($svc, $over, '200.00');
-        $svc->recordTransfer($this->transfer($over, '100.00', 'INV-SMALL-1'));
+        // The ledger now refuses a transfer larger than the bill. The health
+        // check still has to notice one that was recorded before that guard,
+        // so this row is written directly.
+        $overTransfer = FinancialTransaction::create([
+            'firm_id' => $firm->id,
+            'matter_id' => $over->id,
+            'transaction_date' => now()->toDateString(),
+            'narrative' => 'Costs over the bill',
+            'reference' => 'INV-SMALL-1',
+            'transaction_type' => 'client_to_office_transfer',
+            'created_by' => $admin->id,
+        ]);
+        LedgerPosting::create([
+            'firm_id' => $firm->id,
+            'transaction_id' => $overTransfer->id,
+            'matter_id' => $over->id,
+            'account_type' => 'matter_client',
+            'entry_type' => 'debit',
+            'amount' => '100.00',
+            'value_date' => now()->toDateString(),
+        ]);
 
         app(HealthCheckScanner::class)->scan($firm);
 
@@ -577,10 +597,11 @@ class HealthCheckTest extends TestCase
 
         $this->actingAsUser($lawyer)->get('/compliance/report')->assertForbidden();
 
+        $this->grantFinances($lawyer);
         $firm->update(['settings' => ['health_check' => ['monthly_recipient_ids' => [$lawyer->id]]]]);
         $lawyer->unsetRelation('firm');
 
-        $this->actingAsUser($lawyer)->get('/compliance/report')
+        $this->actingAsUser($lawyer->fresh())->get('/compliance/report')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Compliance/Report')
@@ -685,6 +706,9 @@ class HealthCheckTest extends TestCase
             'aggregate_client_ledger_balance' => 0,
             'discrepancy' => 0,
             'status' => 'balanced',
+            'workflow_status' => 'signed_off',
+            'signed_off_at' => $when,
+            'signed_off_by' => $user->id,
             'performed_by' => $user->id,
         ]);
     }

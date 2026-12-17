@@ -102,8 +102,15 @@ class SearchTest extends TestCase
         $this->assignFirmRole($staff, 'lawyer');
         $this->assignToMatter($staff, $matter);
 
-        // Assigned but no financial flag: no invoice results.
+        // Assigned to the matter: the invoice is found. The amount is not in the result.
         $this->actingAsUser($staff->fresh())->getJson('/search?q=0099')
+            ->assertOk()
+            ->assertJsonPath('results.invoices.0.title', 'INV-2026-0099')
+            ->assertJsonMissingPath('results.invoices.0.total');
+
+        $stranger = User::factory()->forFirm($firm)->create(['role' => 'lawyer']);
+        $this->assignFirmRole($stranger, 'lawyer');
+        $this->actingAsUser($stranger)->getJson('/search?q=0099')
             ->assertOk()
             ->assertJsonMissingPath('results.invoices');
 

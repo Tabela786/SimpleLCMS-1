@@ -203,20 +203,25 @@ export default function Dashboard({ stats, viewFinancial, awaitingClientPayments
                 <div>
                     <h1 className="text-[1.65rem] font-bold tracking-[-0.03em] text-foreground">{greeting}</h1>
                     <p className="mt-1 text-sm text-muted-foreground">Here's what's happening across your matters today.</p>
-                    {healthAttention > 0 && (
+                    {(healthAttention > 0 || awaitingClientPayments > 0 || reconciliationNotice) && (
                         <p className="mt-2 text-sm text-foreground">
-                            <Link href="/compliance" className="font-medium text-primary hover:underline">
-                                {healthAttention === 1 ? '1 item needs attention' : `${healthAttention} items need attention`} on the health check.
-                            </Link>
-                        </p>
-                    )}
-                    {awaitingClientPayments > 0 && (
-                        <p className="mt-2 text-sm">
-                            <Link href="/ledger/awaiting-approval" className="font-medium text-primary hover:underline">
-                                {awaitingClientPayments === 1
-                                    ? '1 client account payment is waiting for approval.'
-                                    : `${awaitingClientPayments} client account payments are waiting for approval.`}
-                            </Link>
+                            {healthAttention > 0 && (
+                                <Link href="/compliance" className="font-medium text-primary hover:underline">
+                                    {healthAttention === 1 ? '1 item needs attention' : `${healthAttention} items need attention`} on the health check
+                                </Link>
+                            )}
+                            {healthAttention > 0 && (awaitingClientPayments > 0 || reconciliationNotice) ? ' · ' : ''}
+                            {awaitingClientPayments > 0 && (
+                                <Link href="/ledger/awaiting-approval" className="font-medium text-primary hover:underline">
+                                    {awaitingClientPayments === 1
+                                        ? '1 client account payment is waiting for approval'
+                                        : `${awaitingClientPayments} client account payments are waiting for approval`}
+                                </Link>
+                            )}
+                            {awaitingClientPayments > 0 && reconciliationNotice ? ' · ' : ''}
+                            {reconciliationNotice && (
+                                <Link href="/ledger/reconciliations" className="font-medium text-primary hover:underline">{reconciliationNotice}</Link>
+                            )}
                         </p>
                     )}
                 </div>
@@ -226,12 +231,6 @@ export default function Dashboard({ stats, viewFinancial, awaitingClientPayments
                 </Button>
                 )}
             </div>
-
-            {reconciliationNotice && (
-                <p className="mb-4 text-sm text-amber-800">
-                    <Link href="/ledger/reconciliations" className="underline decoration-amber-800/40 underline-offset-2">{reconciliationNotice}</Link>
-                </p>
-            )}
 
             {/* Matter states */}
             <div className="mb-3.5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">

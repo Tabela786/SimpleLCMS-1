@@ -99,10 +99,9 @@ class DashboardController extends Controller
             ->take(5)
             ->get();
 
-        // Financial KPIs + billing data are only exposed to roles that can view
-        // financials (firm_admin, accounts). Everyone else gets a restricted,
-        // non-financial dashboard scoped to their tasks and matters.
-        $viewFinancial = $user->canAccessFinancials();
+        // Firm-wide money widgets. People without view_finances get hours,
+        // matters and tasks only, even on files they work on.
+        $viewFinancial = $user->canViewFinances();
 
         $stats = [
             'hours_today' => round($hoursToday, 1),
@@ -117,15 +116,10 @@ class DashboardController extends Controller
         ];
 
         if ($viewFinancial) {
-            // Staff with financial access see money for their assigned
-            // matters only; admins see the whole firm.
-            $visibleMatterIds = $isAdmin ? null : Matter::where('firm_id', $firmId)
-                ->visibleTo($user)
-                ->pluck('id')
-                ->all();
-            $invoiceScope = fn ($q) => $visibleMatterIds === null
-                ? $q
-                : $q->whereIn('matter_id', $visibleMatterIds);
+            // view_finances is firm-wide: Partner, COFA, Accounts and firm admins
+            // see the firm's figures, not only the matters they personally run.
+            $visibleMatterIds = null;
+            $invoiceScope = fn ($q) => $q;
 
             $hoursBilled = $hoursScope(TimeEntry::where('firm_id', $firmId))
                 ->where('billed', true)
@@ -161,7 +155,7 @@ class DashboardController extends Controller
         }
 
         $awaitingClientPayments = 0;
-        if ($user->is_active && ($viewFinancial || $user->canApproveClientAccountPayments())) {
+        if ($viewFinancial) {
             $awaitingClientPayments = FinancialTransaction::awaitingFor($user)->count();
         }
 

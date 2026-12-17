@@ -20,7 +20,7 @@ class ClientAccountPaymentController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
-        abort_unless($user->is_active && ($user->canViewFinances() || $user->canApproveClientAccountPayments()), 403);
+        abort_unless($user->is_active && $user->canViewFinances(), 403);
 
         $with = [
             'matter:id,name,matter_number',
@@ -58,7 +58,7 @@ class ClientAccountPaymentController extends Controller
     public function approve(Request $request, string $transaction): RedirectResponse
     {
         $user = $request->user();
-        abort_unless($user->is_active && $user->canApproveClientAccountPayments(), 403);
+        abort_unless($user->is_active && $user->canViewFinances() && $user->canApproveClientAccountPayments(), 403);
 
         $txn = $this->findOutflow($user, $transaction);
         $request->validate([
@@ -123,7 +123,7 @@ class ClientAccountPaymentController extends Controller
         $user = $request->user();
         $txn = $this->findOutflow($user, $transaction);
         $isCreator = $txn->created_by === $user->id;
-        abort_unless($user->is_active && ($isCreator || $user->canApproveClientAccountPayments()), 403);
+        abort_unless($user->is_active && $user->canViewFinances() && ($isCreator || $user->canApproveClientAccountPayments()), 403);
 
         $validated = $request->validate([
             'rejection_reason' => ['required', 'string', 'min:10', 'max:1000'],

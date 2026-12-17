@@ -43,7 +43,7 @@ class DelegatedAccessTest extends TestCase
         $this->actingAsUser($auditor)->get('/reports')->assertOk();
         $this->actingAsUser($auditor)->get('/reports?export=csv&tab=financial')->assertForbidden();
 
-        $exporter = $this->customRoleUser($firm->id, ['view_reports', 'export_data'], 'Exporter');
+        $exporter = $this->customRoleUser($firm->id, ['view_reports', 'export_data', 'view_finances'], 'Exporter');
         $response = $this->actingAsUser($exporter)->get('/reports?export=csv&tab=financial');
         $response->assertOk();
         $this->assertStringContainsString('text/csv', $response->headers->get('Content-Type', ''));

@@ -54,7 +54,7 @@ class ClientAccountApprovalTest extends TestCase
     {
         $user = User::factory()->forFirm($firm)->create(['role' => 'lawyer']);
         $this->assignFirmRole($user, 'lawyer');
-        $user->givePermissionTo('approve_client_account_payments');
+        $user->givePermissionTo(['view_finances', 'approve_client_account_payments']);
 
         return $user;
     }

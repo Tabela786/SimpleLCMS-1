@@ -24,7 +24,7 @@ interface TimeByUser { user_id: string; full_name: string; total_minutes: number
 interface MatterByArea { practice_area: string; count: number; }
 interface FilterOptions { matters: { id: string; name: string; matter_number: string }[]; users: { id: string; full_name: string }[]; }
 interface Filters { timeframe?: string; date_from?: string; date_to?: string; date_field?: string; matter_id?: string; user_id?: string; practice_area?: string; status?: string; tab?: string; }
-interface Props { financialSummary: FinancialSummary; timeByUser: TimeByUser[]; mattersByPracticeArea: MatterByArea[]; filters: Filters; filterOptions: FilterOptions; }
+interface Props { financialSummary: FinancialSummary; timeByUser: TimeByUser[]; mattersByPracticeArea: MatterByArea[]; filters: Filters; filterOptions: FilterOptions; showMoney?: boolean; }
 
 const TABS = [
     { key: 'financial', label: 'Financial', icon: TrendingUp },
@@ -36,12 +36,13 @@ const TIMEFRAMES = [
     { value: 'month', label: 'Month' }, { value: 'quarter', label: 'Quarter' }, { value: 'ytd', label: 'YTD' }, { value: 'custom', label: 'Custom' },
 ];
 
-export default function ReportsIndex({ financialSummary, timeByUser, mattersByPracticeArea, filters, filterOptions }: Props) {
+export default function ReportsIndex({ financialSummary, timeByUser, mattersByPracticeArea, filters, filterOptions, showMoney = true }: Props) {
     const { auth } = usePage<PageProps>().props;
     // Backend mirrors this (export_data): viewing reports and taking their
     // data out of the system are separate grants.
     const canExport = hasAnyPermission(auth.user?.permissions, ['export_data']);
-    const [tab, setTab] = useState(filters.tab ?? 'financial');
+    const tabs = showMoney ? TABS : TABS.filter((item) => item.key !== 'financial');
+    const [tab, setTab] = useState(showMoney ? (filters.tab ?? 'financial') : (filters.tab === 'financial' ? 'time' : (filters.tab ?? 'time')));
     const [timeframe, setTimeframe] = useState(filters.timeframe ?? 'all');
     const [dateFrom, setDateFrom] = useState(filters.date_from ?? '');
     const [dateTo, setDateTo] = useState(filters.date_to ?? '');
@@ -216,7 +217,7 @@ export default function ReportsIndex({ financialSummary, timeByUser, mattersByPr
 
             {/* Tab bar */}
             <div className="flex gap-2 mb-6 border-b border-border/60 overflow-x-auto">
-                {TABS.map((t) => (
+                {tabs.map((t) => (
                     <button key={t.key} onClick={() => handleTabSwitch(t.key)}
                         className={cn('flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap transition-colors', tab === t.key ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}>
                         <t.icon className="h-4 w-4" /> {t.label}
@@ -286,7 +287,7 @@ export default function ReportsIndex({ financialSummary, timeByUser, mattersByPr
                 <Card className="rounded-2xl border border-border/60 bg-card shadow-sm overflow-hidden">
                     <CardHeader className="flex flex-row items-center justify-between">
                         <div><CardTitle className="text-base">Time by User</CardTitle><p className="text-xs text-muted-foreground mt-1">Billable utilisation and value — {timeByUser.length} active {timeByUser.length===1?'member':'members'} {hasActiveFilters && '· filtered'}</p></div>
-                        <Badge variant="secondary" className="rounded-full">{formatCurrency(totalTimeValue)} total</Badge>
+                        {showMoney && <Badge variant="secondary" className="rounded-full">{formatCurrency(totalTimeValue)} total</Badge>}
                     </CardHeader>
                     <CardContent className="p-0">
                         {timeByUser.length === 0 ? (
@@ -294,7 +295,7 @@ export default function ReportsIndex({ financialSummary, timeByUser, mattersByPr
                         ) : (
                             <div className="overflow-x-auto">
                                 <Table>
-                                    <TableHeader><TableHeaderRow><TableHead>User</TableHead><TableHead className="text-right">Total</TableHead><TableHead className="text-right">Billable</TableHead><TableHead className="text-right">Utilisation</TableHead><TableHead className="text-right">Total Value</TableHead></TableHeaderRow></TableHeader>
+                                    <TableHeader><TableHeaderRow><TableHead>User</TableHead><TableHead className="text-right">Total</TableHead><TableHead className="text-right">Billable</TableHead><TableHead className="text-right">Utilisation</TableHead>{showMoney && <TableHead className="text-right">Total Value</TableHead>}</TableHeaderRow></TableHeader>
                                     <TableBody>
                                         {timeByUser.map((row) => {
                                             const pct = row.total_minutes > 0 ? Math.round(row.billable_minutes / row.total_minutes * 100) : 0;
@@ -314,12 +315,12 @@ export default function ReportsIndex({ financialSummary, timeByUser, mattersByPr
                                                             <Badge variant={pct >= 80 ? 'success' : pct >= 50 ? 'warning' : 'secondary'} className="text-xs rounded-full">{pct}%</Badge>
                                                         </div>
                                                     </TableCell>
-                                                    <TableCell className="text-right font-medium tabular-nums">{formatCurrency(row.total_value)}</TableCell>
+                                                    {showMoney && <TableCell className="text-right font-medium tabular-nums">{formatCurrency(row.total_value)}</TableCell>}
                                                 </TableRow>
                                             );
                                         })}
                                     </TableBody>
-                                    <TableFooter><TableRow className="border-t-2 font-semibold"><TableCell>Total</TableCell><TableCell className="text-right tabular-nums">{formatDuration(totalMins)}</TableCell><TableCell className="text-right tabular-nums">{formatDuration(totalBillableMins)}</TableCell><TableCell className="text-right"><Badge variant="secondary" className="rounded-full">{totalMins>0?Math.round(totalBillableMins/totalMins*100):0}% avg</Badge></TableCell><TableCell className="text-right tabular-nums">{formatCurrency(totalTimeValue)}</TableCell></TableRow></TableFooter>
+                                    <TableFooter><TableRow className="border-t-2 font-semibold"><TableCell>Total</TableCell><TableCell className="text-right tabular-nums">{formatDuration(totalMins)}</TableCell><TableCell className="text-right tabular-nums">{formatDuration(totalBillableMins)}</TableCell><TableCell className="text-right"><Badge variant="secondary" className="rounded-full">{totalMins>0?Math.round(totalBillableMins/totalMins*100):0}% avg</Badge></TableCell>{showMoney && <TableCell className="text-right tabular-nums">{formatCurrency(totalTimeValue)}</TableCell>}</TableRow></TableFooter>
                                 </Table>
                             </div>
                         )}

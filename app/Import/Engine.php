@@ -614,6 +614,9 @@ class Engine
         if ($work['court_reference'] !== null) {
             $matter->court_reference = $work['court_reference'];
         }
+        if ($work['deadline']) {
+            $matter->deadline = $work['deadline'];
+        }
         $matter->firm_id = $batch->firm_id;
         $matter->save();
         $matter->assignees()->syncWithoutDetaching([$work['user_id']]);

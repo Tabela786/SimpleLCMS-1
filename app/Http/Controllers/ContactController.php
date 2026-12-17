@@ -164,8 +164,13 @@ class ContactController extends Controller
         $visibleIds = Matter::where('firm_id', $request->user()->firm_id)
             ->visibleTo($request->user())
             ->pluck('id');
-        $invoices = $request->user()->canViewFinances() && $matterIds->isNotEmpty()
-            ? Invoice::whereIn('matter_id', $matterIds->intersect($visibleIds))
+        $moneyIds = Matter::where('firm_id', $request->user()->firm_id)
+            ->whereIn('id', $matterIds->intersect($visibleIds))
+            ->get()
+            ->filter(fn (Matter $matter) => $request->user()->canSeeMatterMoney($matter))
+            ->pluck('id');
+        $invoices = $moneyIds->isNotEmpty()
+            ? Invoice::whereIn('matter_id', $moneyIds)
                 ->with(['matter', 'payments'])
                 ->orderBy('created_at', 'desc')
                 ->get()

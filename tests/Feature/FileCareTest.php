@@ -12,7 +12,6 @@ use App\Models\Task;
 use App\Models\User;
 use App\Services\Accounting\LedgerService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 /**
@@ -321,14 +320,9 @@ class FileCareTest extends TestCase
         $unreviewed = Matter::factory()->forFirm($firm, $lawyer)->create(['name' => 'Never looked at', 'status' => 'open']);
         $foreign = Matter::factory()->forFirm($firmB, $adminB)->create(['status' => 'open']);
 
-        $role = Role::create([
-            'name' => 'Partner',
-            'guard_name' => 'web',
-            'firm_id' => $firm->id,
-        ]);
-        $role->givePermissionTo(['manage_supervision', 'view_all_matters']);
-        $partner = User::factory()->forFirm($firm)->create(['full_name' => 'Pat Supervisor']);
-        $partner->assignRole($role);
+        $partner = User::factory()->forFirm($firm)->create(['full_name' => 'Pat Supervisor', 'role' => 'partner']);
+        $this->assignFirmRole($partner, 'partner');
+        $partner->givePermissionTo('view_all_matters');
 
         $this->actingAsUser($lawyer)->post("/matters/{$matter->id}/reviews", [
             'reviewed_on' => now()->toDateString(),
@@ -414,7 +408,13 @@ class FileCareTest extends TestCase
         $page->assertSee('Other Party Ltd');
         $page->assertSee('Casey Fee');
         $page->assertSee('Send the draft letter');
-        $page->assertDontSee('Client ledger');
+        $page->assertSee('Client ledger');
+        $outsider = User::factory()->forFirm($firm)->create(['role' => 'lawyer']);
+        $this->assignFirmRole($outsider, 'lawyer');
+        $outsider->givePermissionTo('view_all_matters');
+        $this->actingAsUser($outsider)->get("/matters/{$matter->id}/summary")
+            ->assertOk()
+            ->assertDontSee('Client ledger');
         $this->assertDatabaseHas('activity_log', [
             'description' => 'matter_summary_opened',
             'subject_id' => $matter->id,

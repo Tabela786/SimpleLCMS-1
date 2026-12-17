@@ -213,6 +213,10 @@ class LedgerService
             throw new SraComplianceException('A client-to-office transfer must reference the delivered bill or invoice number.');
         }
 
+        if ($type === 'client_to_office_transfer') {
+            $this->assertBillGivenBeforeTransfer($data, $amount);
+        }
+
         return DB::transaction(function () use ($data, $amount, $type) {
             $this->assertAvailableForNewOutflow($data['matter_id'], $amount);
 
