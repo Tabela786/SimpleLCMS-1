@@ -16,6 +16,7 @@ use App\Services\Accounting\LedgerService;
 use App\Services\FileCare\HandoverNoteBuilder;
 use App\Services\FileCare\MatterClosureService;
 use App\Services\MatterLetterService;
+use App\Services\MatterSinceLastLook;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -420,6 +421,7 @@ class MatterController extends Controller
                 'client_money_balance' => $request->user()->canViewFinances() ? $balance : null,
             ],
             'canSupervise' => $request->user()->isFirmAdmin() || $request->user()->hasPermissionTo('manage_supervision'),
+            'sinceLastLook' => app(MatterSinceLastLook::class)->forVisit($matter, $request->user()),
         ]);
     }
 

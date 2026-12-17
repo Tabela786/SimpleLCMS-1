@@ -1,4 +1,5 @@
 import { Head, Link, useForm } from '@inertiajs/react';
+import { allowNextNavigation, useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { useState, useMemo, useCallback, useRef } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -60,6 +61,7 @@ export default function CreateInvoice({ matters, unbilledTime, unbilledExpenses,
     });
 
     const actionRef = useRef<'draft' | 'send'>('draft');
+    useUnsavedChanges(data.notes.trim() !== '' || data.message.trim() !== '');
 
     const [selectedMatter, setSelectedMatter] = useState<MatterWithContacts | null>(null);
 
@@ -207,6 +209,7 @@ export default function CreateInvoice({ matters, unbilledTime, unbilledExpenses,
         e.preventDefault();
         actionRef.current = action;
         transform((d) => ({ ...d, action: actionRef.current }));
+        allowNextNavigation();
         post('/billing');
     };
 

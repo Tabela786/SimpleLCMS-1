@@ -7,6 +7,7 @@ use App\Models\Matter;
 use App\Models\User;
 use App\Notifications\DocumentUploadedNotification;
 use App\Support\DocumentMediaType;
+use App\Support\DocumentName;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -71,6 +72,11 @@ class DocumentController extends Controller
             'matter_id' => ['required', 'uuid', Rule::exists('matters', 'id')->where(fn ($q) => $q->where('firm_id', $request->user()->firm_id))],
             'is_client_visible' => ['boolean'],
             'folder' => ['nullable', 'string', 'max:255'],
+            // Display name chosen on the upload form. The file's own name
+            // is always stored as original_name, whatever is sent here.
+            'name' => ['nullable', 'string', 'max:255'],
+            'document_type' => ['nullable', 'string', Rule::in(DocumentName::TYPES)],
+            'use_original' => ['nullable', 'boolean'],
         ]);
 
         $matter = Matter::findOrFail($request->matter_id);
@@ -119,6 +125,16 @@ class DocumentController extends Controller
         // Mirrors sanitizeUploadFilename() in resources/js/lib/utils.ts; the
         // extension is never altered, so the allowlist above still rules.
         $originalName = self::sanitizeDocumentName($file->getClientOriginalName());
+        $chosenName = $request->filled('name')
+            ? self::sanitizeDocumentName((string) $request->input('name'))
+            : null;
+        $displayName = DocumentName::displayName(
+            $originalName,
+            $chosenName,
+            $request->input('document_type'),
+            $request->boolean('use_original'),
+            (string) $matter->matter_number,
+        );
 
         // Folders are named for the matter title; the tree matcher still
         // recognises legacy number-based folders so nothing ever hides.
@@ -127,7 +143,7 @@ class DocumentController extends Controller
             'firm_id' => $firmId,
             'matter_id' => $request->input('matter_id'),
             'uploaded_by_id' => $request->user()->id,
-            'name' => $originalName,
+            'name' => $displayName,
             'original_name' => $originalName,
             's3_key' => $path,
             'folder' => $request->input('folder', $defaultFolder) ?: $defaultFolder,

@@ -17,6 +17,8 @@ import { ArrowLeft, ChevronDown, Download, Eye, FileText, Folder, FolderOpen, Pa
 import type { Document, PaginatedData, PageProps } from '@/types';
 import { useUploadQueue } from '@/hooks/useUploadQueue';
 import { UploadQueueList } from '@/components/documents/UploadQueueList';
+import { SuggestedDocumentNames } from '@/components/documents/SuggestedDocumentNames';
+import { namedUploadsFromFiles, refreshSuggestedNames, type NamedUpload } from '@/lib/documentName';
 
 interface Props {
     documents: PaginatedData<Document & { matter?: { id: string; name: string }; uploadedBy?: { full_name: string } }>;
@@ -49,6 +51,8 @@ export default function DocumentsIndex({ documents, matters, filters }: Props) {
     const [activeFolder, setActiveFolder] = useState<string | null>(null);
 
     const [uploadMatterId, setUploadMatterId] = useState('');
+    const [pendingDocs, setPendingDocs] = useState<NamedUpload[]>([]);
+    const chosenDocNames = useRef<Map<File, { name: string; useOriginal: boolean; documentType: string }>>(new Map());
     const [uploadClientVisible, setUploadClientVisible] = useState(false);
     const [uploadFolder, setUploadFolder] = useState('');
     const existingFolders = [...new Set(documents.data.map((d: any) => { let f=(d as any).folder; if (f==='General' || f==='GENERAL' || f==='GENERAL CASE DOCUMENTS') f=(d as any).matter?.name || f; return f; }).filter(Boolean))] as string[];
@@ -90,6 +94,13 @@ export default function DocumentsIndex({ documents, matters, filters }: Props) {
 
             fd.append('folder', rawFolder);
             fd.append('is_client_visible', uploadClientVisible ? '1' : '0');
+            const chosen = chosenDocNames.current.get(file);
+            if (chosen?.useOriginal) {
+                fd.append('use_original', '1');
+            } else if (chosen?.name) {
+                fd.append('name', chosen.name);
+                fd.append('document_type', chosen.documentType);
+            }
             return fd;
         },
         // The document list is server-paginated Inertia state, so refresh it
@@ -102,8 +113,15 @@ export default function DocumentsIndex({ documents, matters, filters }: Props) {
         },
     });
 
+    const uploadMatterNumber = matters.find((m) => m.id === uploadMatterId)?.matter_number ?? '';
+
+    useEffect(() => {
+        setPendingDocs((prev) => refreshSuggestedNames(prev, uploadMatterNumber));
+    }, [uploadMatterNumber]);
+
     const openUploadModal = () => {
         uploadQueue.clearAll();
+        setPendingDocs([]);
         setUploadMatterId('');
         setUploadClientVisible(false);
         setUploadFolder(activeFolder || '');
@@ -111,11 +129,24 @@ export default function DocumentsIndex({ documents, matters, filters }: Props) {
     };
 
     const handleFilesChosen = (fileList: FileList | null) => {
-        if (!fileList || fileList.length === 0) return;
-        uploadQueue.enqueue(fileList);
+        if (!fileList || fileList.length === 0 || !uploadMatterNumber) return;
+        setPendingDocs((prev) => [...prev, ...namedUploadsFromFiles(fileList, uploadMatterNumber)]);
         // Without this, choosing the exact same file(s) again fires no change
         // event the second time, since the input's value has not changed.
         if (fileRef.current) fileRef.current.value = '';
+    };
+
+    const uploadNamedDocuments = () => {
+        if (pendingDocs.length === 0) return;
+        pendingDocs.forEach((item) => {
+            chosenDocNames.current.set(item.file, {
+                name: item.name,
+                useOriginal: item.useOriginal,
+                documentType: item.documentType,
+            });
+        });
+        uploadQueue.enqueue(pendingDocs.map((item) => item.file));
+        setPendingDocs([]);
     };
 
     const handleDelete = (doc: { id: string; name: string }) => {
@@ -545,7 +576,7 @@ export default function DocumentsIndex({ documents, matters, filters }: Props) {
                                 </div>
                                 <div>
                                     <p className="text-sm font-semibold text-foreground">
-                                        {uploadQueue.total > 0 ? 'Add more files' : 'Click to browse files'}
+                                        {uploadQueue.total > 0 || pendingDocs.length > 0 ? 'Add more files' : 'Click to browse files'}
                                     </p>
                                     <p className="mt-0.5 text-xs text-muted-foreground">or drag and drop</p>
                                 </div>
@@ -563,6 +594,12 @@ export default function DocumentsIndex({ documents, matters, filters }: Props) {
                             )}
                         </div>
 
+                        <SuggestedDocumentNames
+                            matterNumber={uploadMatterNumber}
+                            items={pendingDocs}
+                            onChange={setPendingDocs}
+                        />
+
                         <UploadQueueList
                             items={uploadQueue.items}
                             overallProgress={uploadQueue.overallProgress}
@@ -574,6 +611,11 @@ export default function DocumentsIndex({ documents, matters, filters }: Props) {
                         />
                     </div>
                     <DialogFooter>
+                        {pendingDocs.length > 0 && (
+                            <Button type="button" onClick={uploadNamedDocuments} disabled={uploadQueue.isUploading || !uploadMatterId}>
+                                Upload {pendingDocs.length === 1 ? '1 file' : `${pendingDocs.length} files`}
+                            </Button>
+                        )}
                         <Button variant="outline" onClick={() => setUploadModalOpen(false)} className="gap-2">
                             <X className="h-4 w-4" />
                             {uploadQueue.isUploading ? 'Upload in background' : 'Close'}

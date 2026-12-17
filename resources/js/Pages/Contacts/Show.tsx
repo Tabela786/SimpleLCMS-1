@@ -1,5 +1,6 @@
 import { Head, Link } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
+import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import AppLayout from '@/Layouts/AppLayout';
 import { CollapsiblePanel } from '@/components/CollapsiblePanel';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -111,6 +112,8 @@ export default function ShowContact({ contact, invoices = [], documents = [], ca
     const [noteError, setNoteError] = useState<string | null>(null);
     const [editingNote, setEditingNote] = useState<ContactNote | null>(null);
     const [noteForm, setNoteForm] = useState<{ body: string; type: string }>({ body: '', type: 'note' });
+    const [noteBaseline, setNoteBaseline] = useState<{ body: string; type: string }>({ body: '', type: 'note' });
+    useUnsavedChanges(noteModalOpen && (noteForm.body !== noteBaseline.body || noteForm.type !== noteBaseline.type));
 
     const sendJson = async (method: string, url: string, body?: Record<string, unknown>) => {
         const token = (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement | null)?.content;
@@ -130,7 +133,9 @@ export default function ShowContact({ contact, invoices = [], documents = [], ca
     const openNoteModal = (note: ContactNote | null = null) => {
         setNoteError(null);
         setEditingNote(note);
-        setNoteForm({ body: note?.body ?? '', type: note?.type ?? 'note' });
+        const next = { body: note?.body ?? '', type: note?.type ?? 'note' };
+        setNoteForm(next);
+        setNoteBaseline(next);
         setNoteModalOpen(true);
     };
 

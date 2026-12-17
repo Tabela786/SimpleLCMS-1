@@ -1,4 +1,5 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { allowNextNavigation, useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { useState } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -169,6 +170,7 @@ export default function ShowInvoice({ invoice }: Props) {
         recipient_name: defaultRecipient?.name ?? '',
         message: '',
     });
+    useUnsavedChanges(emailForm.data.message.trim() !== '');
 
     const receiptForm = useForm({
         recipient_email: '',
@@ -177,6 +179,7 @@ export default function ShowInvoice({ invoice }: Props) {
 
     const handleSendEmail = (e: React.FormEvent) => {
         e.preventDefault();
+        allowNextNavigation();
         emailForm.post(`/billing/${invoice.id}/send-email`, {
             onSuccess: () => { setEmailOpen(false); emailForm.reset('message'); },
         });
