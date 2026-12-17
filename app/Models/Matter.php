@@ -196,8 +196,8 @@ class Matter extends Model
     }
 
     /**
-     * Staff assigned to this matter. Assignment is the visibility gate for
-     * non-admin users (see scopeVisibleTo).
+     * Staff assigned to this matter. Assignment decides who sees this
+     * matter's money. Opening the file is firm-wide (see scopeVisibleTo).
      */
     public function assignees(): BelongsToMany
     {
@@ -234,21 +234,15 @@ class Matter extends Model
 
     public function scopeVisibleTo($query, User $user)
     {
-        if ($user->hasRole('super_admin') || $user->hasRole('firm_admin')) {
-            return $query;
-        }
-        // The all-matters override: lets an admin grant firm-wide file
-        // visibility (e.g. a supervisor) without making them firm_admin.
-        // Read-only widening -- every mutation still needs its own module
-        // permission plus the closed-file freeze, checked at the endpoint.
-        if ($user->hasPermissionTo('view_all_matters')) {
-            return $query;
+        // Everyone working in the firm can open every matter of that firm.
+        // Callers already limit the query to one firm. An inactive user sees none.
+        // Another firm's matters never appear: the tenant scope and firm_id
+        // filters exclude them, and the policy returns 404 for a cross-firm id.
+        if (! $user->is_active) {
+            return $query->whereRaw('0 = 1');
         }
 
-        return $query->where(function ($q) use ($user) {
-            $q->whereHas('assignees', fn ($qq) => $qq->where('users.id', $user->id))
-                ->orWhere('responsible_user_id', $user->id);
-        });
+        return $query;
     }
 
     public function timeEntries(): HasMany

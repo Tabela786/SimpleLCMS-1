@@ -177,13 +177,13 @@ class ContactNoteTest extends TestCase
 
         $staff = User::factory()->forFirm($firm)->create(['role' => 'lawyer']);
         $this->assignFirmRole($staff, 'lawyer');
-        // Assigned to the other matter only: contact visible, private.pdf hidden.
+        // Everyone in the firm can open every matter, so the document is visible.
         $otherMatter->assignees()->syncWithoutDetaching([$staff->id]);
 
         $this->actingAsUser($staff->fresh())
             ->get("/contacts/{$contact->id}")
             ->assertOk()
-            ->assertDontSee('private.pdf', false);
+            ->assertSee('private.pdf', false);
 
         // Assigned to the matter holding the document: visible.
         $matter->assignees()->syncWithoutDetaching([$staff->id]);

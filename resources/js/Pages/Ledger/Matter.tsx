@@ -178,7 +178,7 @@ export default function MatterLedger({ matter, postings, balances, awaiting = []
                 </div>
             )}
 
-            <Card className="rounded-2xl border border-border/60 bg-card shadow-sm overflow-hidden">
+            <Card className="max-w-full min-w-0 overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm">
                 <CardContent className="p-0">
                     {postings.length === 0 ? (
                         <div className="py-16 text-center">
@@ -186,8 +186,8 @@ export default function MatterLedger({ matter, postings, balances, awaiting = []
                             <p className="text-sm text-muted-foreground">Record the first receipt to open this matter&apos;s ledger.</p>
                         </div>
                     ) : (
-                        <div className="overflow-x-auto">
-                            <Table className="min-w-[900px]">
+                        <div className="w-full max-w-full overflow-x-auto">
+                            <Table className="min-w-[1100px]">
                                 <TableHeader>
                                     <TableHeaderRow>
                                         <TableHead>Date</TableHead>

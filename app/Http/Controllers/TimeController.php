@@ -72,7 +72,13 @@ class TimeController extends Controller
             // Staff see their own entries plus entries on assigned matters.
             $query->where(function ($q) use ($user) {
                 $q->where('user_id', $user->id)
-                    ->orWhereHas('matter', fn ($qq) => $qq->visibleTo($user));
+                    ->orWhereHas('matter', function ($qq) use ($user) {
+                        if ($user->canViewFinances()) {
+                            return;
+                        }
+                        $qq->where('responsible_user_id', $user->id)
+                            ->orWhereHas('assignees', fn ($team) => $team->where('users.id', $user->id));
+                    });
             });
         }
 
@@ -114,7 +120,13 @@ class TimeController extends Controller
         if (! $canManageAll) {
             $statsBase->where(function ($q) use ($user) {
                 $q->where('user_id', $user->id)
-                    ->orWhereHas('matter', fn ($qq) => $qq->visibleTo($user));
+                    ->orWhereHas('matter', function ($qq) use ($user) {
+                        if ($user->canViewFinances()) {
+                            return;
+                        }
+                        $qq->where('responsible_user_id', $user->id)
+                            ->orWhereHas('assignees', fn ($team) => $team->where('users.id', $user->id));
+                    });
             });
         }
 

@@ -35,10 +35,10 @@ class LedgerController extends Controller
     /** Combined matter ledger: client + business columns with running balances. */
     public function matterLedger(Request $request, string $matter): Response
     {
-        // Money surface: financial permission first, then assignment scope.
-        abort_unless($request->user()->is_active && $request->user()->canViewFinances(), 403);
-
-        $record = Matter::where('firm_id', $request->user()->firm_id)->visibleTo($request->user())->findOrFail($matter);
+        $record = Matter::where('firm_id', $request->user()->firm_id)->findOrFail($matter);
+        // Assigned case workers see this matter's ledger. Firm-wide finance
+        // (Partner, COFA, Accounts) see every matter. Anyone else: 403.
+        abort_unless($request->user()->canSeeMatterMoney($record), 403);
         $svc = $this->service($request);
 
         $postings = LedgerPosting::where('firm_id', $request->user()->firm_id)
@@ -138,6 +138,7 @@ class LedgerController extends Controller
                 ->get(['id', 'name', 'matter_number'])
                 ->each(fn ($m) => $m->setAppends([])),
             'filters' => $request->only('account', 'date_from', 'date_to', 'matter_id'),
+            'canPost' => $request->user()->isFirmAdmin() || $request->user()->hasPermissionTo('post_ledger'),
         ]);
     }
 
@@ -164,10 +165,10 @@ class LedgerController extends Controller
         $data = $request->validated();
 
         $target = Matter::where('firm_id', $request->user()->firm_id)
-            ->visibleTo($request->user())
             ->where('id', $data['matter_id'])
             ->first();
-        abort_unless($target, 403);
+        abort_unless($target, 404);
+        abort_unless($request->user()->canSeeMatterMoney($target), 403);
         $target->ensureMutableBy($request->user());
 
         $svc = $this->service($request);

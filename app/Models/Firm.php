@@ -29,7 +29,7 @@ class Firm extends Model
         'logo_path', 'signature_path', 'settings', 'subscription_status', 'trial_ends_at',
         'address_line1', 'address_line2', 'city', 'county', 'postcode',
         'phone', 'email', 'letter_from_email', 'website', 'timezone', 'default_hourly_rate',
-        'invoice_prefix', 'invoice_sequence', 'credit_note_sequence', 'vat_rate', 'vat_registered', 'payment_terms_days',
+        'invoice_prefix', 'invoice_sequence', 'matter_prefix', 'matter_sequence', 'credit_note_sequence', 'vat_rate', 'vat_registered', 'payment_terms_days',
         'file_retention_years', 'invoice_reminders_enabled', 'invoice_from_email',
         'bank_name', 'bank_sort_code', 'bank_account_number', 'bank_account_name',
         'bank_iban', 'bank_swift_code', 'payment_instructions',
@@ -54,6 +54,7 @@ class Firm extends Model
             'vat_registered' => 'boolean',
             'invoice_reminders_enabled' => 'boolean',
             'credit_note_sequence' => 'integer',
+            'matter_sequence' => 'integer',
             'file_retention_years' => 'integer',
         ];
     }
@@ -90,6 +91,28 @@ class Firm extends Model
         }
 
         return (string) config('mail.from.address');
+    }
+
+    /**
+     * Letters used at the start of a new matter reference, such as GA in
+     * GA-2026-0001. A saved prefix wins. Otherwise the invoice prefix, then
+     * the firm name. Existing matter numbers are never rewritten.
+     */
+    public function matterReferencePrefix(): string
+    {
+        $stored = strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', (string) $this->matter_prefix));
+        if ($stored !== '') {
+            return substr($stored, 0, 8);
+        }
+
+        $fromInvoice = strtoupper((string) preg_replace('/[^A-Za-z]/', '', (string) $this->invoice_prefix));
+        if (strlen($fromInvoice) >= 2) {
+            return substr($fromInvoice, 0, 4);
+        }
+
+        $letters = strtoupper((string) preg_replace('/[^A-Za-z]/', '', (string) $this->name));
+
+        return substr($letters !== '' ? $letters : 'MAT', 0, 4);
     }
 
     /** Years a closed file is kept. The closure checklist starts from this. */

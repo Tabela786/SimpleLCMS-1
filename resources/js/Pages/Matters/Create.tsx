@@ -13,6 +13,7 @@ import { Separator } from '@/components/ui/separator';
 import { ArrowLeft, Plus, Info } from 'lucide-react';
 import type { User, Contact, PageProps } from '@/types';
 import { PREFIX_OPTIONS, hasAnyPermission } from '@/lib/utils';
+import { allowNextNavigation, useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import ConflictCheckPanel from '@/components/conflicts/ConflictCheckPanel';
 import type { ConflictSubjectInput } from '@/components/conflicts/ConflictCheckPanel';
 
@@ -70,7 +71,7 @@ export default function CreateMatter({ users, contacts, prefill_contact_id, view
         address: { line1: '', line2: '', city: '', county: '', postcode: '', country: '' },
     });
 
-    const { data, setData, post, processing, errors } = useForm({
+    const { data, setData, post, processing, errors, isDirty } = useForm({
         name: '',
         description: '',
         practice_area: '',
@@ -183,8 +184,11 @@ export default function CreateMatter({ users, contacts, prefill_contact_id, view
         }
     };
 
+    useUnsavedChanges(isDirty);
+
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
+        allowNextNavigation();
         post('/matters');
     };
 
@@ -208,6 +212,16 @@ export default function CreateMatter({ users, contacts, prefill_contact_id, view
                     </CardHeader>
                     <CardContent className="space-y-8">
                         <form onSubmit={submit} className="space-y-6">
+                            {Object.keys(errors).length > 0 && (
+                                <div className="rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+                                    <p className="font-medium">This matter was not saved. Please check:</p>
+                                    <ul className="mt-1 list-disc pl-5">
+                                        {Object.entries(errors).map(([key, message]) => (
+                                            <li key={key}>{message}</li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            )}
 
                             {/* ── Matter basics ── */}
                             <div className="space-y-3">
@@ -387,8 +401,7 @@ export default function CreateMatter({ users, contacts, prefill_contact_id, view
 
                             <Separator />
 
-                            {/* ── Fee Arrangement ── */}
-                            {viewFinancial && (
+                            {/* Fee arrangement is matter setup, not firm finances. */}
                             <div className="space-y-4">
                                 <h3 className="text-sm font-semibold text-foreground">Fee Arrangement</h3>
 
@@ -547,7 +560,6 @@ export default function CreateMatter({ users, contacts, prefill_contact_id, view
                                     </div>
                                 )}
                             </div>
-                            )}
 
                             <Separator />
 

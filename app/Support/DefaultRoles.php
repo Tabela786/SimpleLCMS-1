@@ -84,7 +84,7 @@ class DefaultRoles
     {
         return [
             'lawyer' => [
-                'description' => 'Lawyer. Sees only assigned matters. Can raise draft invoices and see money on those matters, not firm-wide finance.',
+                'description' => 'Lawyer. Can open every matter in the firm. Sees money and raises draft invoices only on matters they are assigned to.',
                 'permissions' => self::LAWYER_PERMISSIONS,
             ],
             'partner' => [

@@ -129,11 +129,14 @@ export default function LettersToSend({ matterId, letters }: Props) {
         const missing = confirm.letter.missing_fields.length
             ? ` Some details are still blank: ${confirm.letter.missing_fields.join(', ')}.`
             : '';
+        const sample = confirm.letter.used_sample_template
+            ? ' This letter uses the system\'s sample wording, not your firm\'s own template. Upload your template in Settings → Letter templates before sending to clients.'
+            : '';
         return {
             title: `Send this ${confirm.letter.kind_label.toLowerCase()}?`,
             body: email
-                ? `It will be emailed to ${who} at ${email}, from ${confirm.letter.from_email}.${missing} Nothing is sent until you confirm.`
-                : `This client has no email address. Download the letter and post it instead.${missing}`,
+                ? `It will be emailed to ${who} at ${email}, from ${confirm.letter.from_email}.${missing}${sample} Nothing is sent until you confirm.`
+                : `This client has no email address. Download the letter and post it instead.${missing}${sample}`,
         };
     })();
 
@@ -160,8 +163,8 @@ export default function LettersToSend({ matterId, letters }: Props) {
                                     )}
                                 </div>
                                 {letter.used_sample_template && draft && (
-                                    <p className="text-xs text-muted-foreground">
-                                        This is the sample wording, not your firm’s own letter. Upload your template under Settings, in Letter templates.
+                                    <p className="text-xs text-amber-800">
+                                        This letter uses the system&apos;s sample wording, not your firm&apos;s own template. Upload your template in Settings → Letter templates before sending to clients.
                                     </p>
                                 )}
                                 {letter.sent_at && (

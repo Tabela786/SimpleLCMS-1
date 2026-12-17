@@ -35,13 +35,13 @@ class PermissionUnificationTest extends TestCase
         return $user->fresh();
     }
 
-    public function test_permission_without_assignment_cannot_view_matter(): void
+    public function test_view_permission_opens_every_matter_in_the_firm(): void
     {
         [$firm, $admin] = $this->createFirmAndAdmin();
         $matter = Matter::factory()->forFirm($firm)->create(['status' => 'open']);
         $user = $this->customRoleUser($firm->id, ['view_matters']);
 
-        $this->actingAsUser($user)->get("/matters/{$matter->id}")->assertForbidden();
+        $this->actingAsUser($user)->get("/matters/{$matter->id}")->assertOk();
         $this->actingAsUser($user)->get('/matters')->assertOk();
     }
 
@@ -155,10 +155,10 @@ class PermissionUnificationTest extends TestCase
         $this->actingAsUser($lawyer)->get('/transactions')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('stats.total_received', 0)
+                ->where('stats.total_received', 500)
                 ->where('matters', fn ($matters) => collect($matters)->pluck('id')->contains($matterA->id)
-                    && ! collect($matters)->pluck('id')->contains($matterB->id))
-                ->where('openInvoices', fn ($invoices) => ! collect($invoices)->pluck('id')->contains($invoiceB->id)));
+                    && collect($matters)->pluck('id')->contains($matterB->id))
+                ->where('openInvoices', fn ($invoices) => collect($invoices)->pluck('id')->contains($invoiceB->id)));
     }
 
     public function test_inertia_denial_renders_error_page(): void

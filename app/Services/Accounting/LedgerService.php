@@ -8,6 +8,7 @@ use App\Models\FinancialTransaction;
 use App\Models\Invoice;
 use App\Models\LedgerPosting;
 use App\Models\Matter;
+use App\Models\Payment;
 use App\Models\TrustEntry;
 use Illuminate\Support\Facades\DB;
 
@@ -425,6 +426,60 @@ class LedgerService
      *
      * @param  array{matter_id:string, transaction_date:string, narrative:string, reference:string, amount:string}  $data
      */
+    /**
+     * Money received against a delivered bill. This is office money: a
+     * credit on the matter office ledger (so the bill is no longer shown
+     * as owed) and a debit on the office cash sheet. The client ledger is
+     * not touched. A transfer from the client account is a different
+     * entry and still has to wait until the bill has been sent.
+     *
+     * Safe to call again for the same payment: the first posting is kept.
+     */
+    public function recordInvoiceOfficeReceipt(Payment $payment): ?FinancialTransaction
+    {
+        $payment->loadMissing('invoice');
+        $invoice = $payment->invoice;
+        if (! $invoice || (string) $invoice->firm_id !== (string) $this->firmId) {
+            return null;
+        }
+
+        if ($payment->ledger_transaction_id) {
+            return FinancialTransaction::where('firm_id', $this->firmId)->find($payment->ledger_transaction_id);
+        }
+
+        $amount = $this->normalizeAmount($payment->amount);
+        $paidOn = $payment->paid_at?->toDateString() ?? now()->toDateString();
+        $number = $invoice->invoice_number ?: 'draft';
+
+        return DB::transaction(function () use ($payment, $invoice, $amount, $paidOn, $number) {
+            $locked = Payment::where('firm_id', $this->firmId)->whereKey($payment->id)->lockForUpdate()->first();
+            if (! $locked) {
+                return null;
+            }
+            if ($locked->ledger_transaction_id) {
+                return FinancialTransaction::where('firm_id', $this->firmId)->find($locked->ledger_transaction_id);
+            }
+
+            $this->lockMatter($invoice->matter_id);
+
+            $transaction = $this->createTransaction([
+                'matter_id' => $invoice->matter_id,
+                'transaction_date' => $paidOn,
+                'narrative' => "Payment received on invoice {$number}",
+                'reference' => $number,
+            ], 'invoice_payment', $amount);
+
+            $officeLeg = $this->post($transaction, 'matter_business', 'credit', $amount, $paidOn);
+            $this->stampBalanceAfter($officeLeg);
+            $cashLeg = $this->post($transaction, 'cash_sheet_business', 'debit', $amount, $paidOn);
+            $this->stampBalanceAfter($cashLeg);
+
+            $locked->forceFill(['ledger_transaction_id' => $transaction->id])->save();
+
+            return $transaction->load('postings');
+        });
+    }
+
     public function recordBill(array $data): FinancialTransaction
     {
         $amount = $this->normalizeAmount($data['amount']);

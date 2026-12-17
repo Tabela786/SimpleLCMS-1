@@ -21,6 +21,7 @@ export interface Firm {
     timezone: string;
     default_hourly_rate: number;
     invoice_prefix: string;
+    matter_prefix?: string | null;
     invoice_sequence: number;
     vat_rate: number;
     vat_registered?: boolean;

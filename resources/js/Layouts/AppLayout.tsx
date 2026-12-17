@@ -435,7 +435,7 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
             )}
 
             {/* Main content */}
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
                 {/* Topbar */}
                 <header className="flex h-[64px] lg:h-[72px] items-center justify-between border-b border-border/70 bg-card px-3 sm:px-5 lg:px-8 shrink-0">
                     <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
@@ -561,7 +561,7 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
                 )}
 
                 {/* Page content */}
-                <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-background p-3 sm:p-5 lg:p-10">
+                <main className="min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain bg-background p-3 sm:p-5 lg:p-10">
                     <div className="mx-auto w-full max-w-7xl">
                         {children}
                     </div>

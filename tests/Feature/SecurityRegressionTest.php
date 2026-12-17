@@ -788,11 +788,10 @@ class SecurityRegressionTest extends TestCase
         $this->postJson('/time/resume')->assertOk();
         $this->postJson('/time/checkout')->assertOk();
 
-        // Unassigned matter: creation is refused, nothing is written.
-        $this->postJson('/time/checkin', ['matter_id' => $other->id])->assertStatus(404);
-        $this->postJson('/time/timer/start', ['matter_id' => $other->id])->assertStatus(404);
-        $this->assertDatabaseMissing('time_sessions', ['user_id' => $staff->id, 'matter_id' => $other->id]);
-        $this->assertSame(1, TimeEntry::where('user_id', $staff->id)->count());
+        // Any matter in the firm can be worked on, including time.
+        $this->postJson('/time/checkin', ['matter_id' => $other->id])->assertOk();
+        $this->postJson('/time/checkout')->assertOk();
+        $this->assertSame(2, TimeEntry::where('user_id', $staff->id)->count());
     }
 
     /** SL-27: the gate must not block legitimate time tracking */

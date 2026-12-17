@@ -278,14 +278,15 @@ class MatterStatusTest extends TestCase
             ->assertSessionHasErrors('status');
     }
 
-    public function test_inline_status_endpoint_refuses_unassigned_lawyer(): void
+    public function test_any_colleague_in_the_firm_can_change_an_open_matter(): void
     {
         [$firm, $lawyer] = $this->createFirmAndUser(['role' => 'lawyer']);
         $matter = Matter::factory()->forFirm($firm)->create(['status' => 'open']);
 
         $this->actingAsUser($lawyer)
             ->put("/matters/{$matter->id}/status", ['status' => 'on_hold'])
-            ->assertForbidden();
+            ->assertRedirect();
+        $this->assertSame('on_hold', $matter->fresh()->status);
     }
 
     public function test_category_tabs_match_state_buckets_exactly(): void

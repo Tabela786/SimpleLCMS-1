@@ -60,9 +60,9 @@ class MatterTest extends TestCase
 
         $number = Matter::where('firm_id', $firm->id)->value('matter_number');
 
-        // YYYY + 4 random digits (not month/day) + initials + serial.
+        // PREFIX-YEAR-SEQUENCE. The old year-random-initials form is no longer issued.
         $this->assertMatchesRegularExpression(
-            '/^'.now()->format('Y').'\d{4}-[A-Z]{2}-\d{5}$/',
+            '/^[A-Z0-9]{2,8}-'.now()->format('Y').'-\d{4}$/',
             $number
         );
     }

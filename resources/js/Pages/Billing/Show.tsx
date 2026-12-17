@@ -77,11 +77,15 @@ const statusLabel: Record<string, string> = {
 };
 
 const METHOD_LABELS: Record<string, string> = {
-    cash:         'Cash',
-    cheque:       'Cheque',
-    bank_transfer:'Bank Transfer',
-    stripe_card:  'Card Payment',
-    stripe_sepa:  'Bank Debit (SEPA)',
+    cash: 'Cash',
+    cheque: 'Cheque',
+    bacs: 'BACS',
+    faster_payments: 'Faster Payments',
+    chaps: 'CHAPS',
+    card: 'Card',
+    bank_transfer: 'Bank Transfer',
+    stripe_card: 'Card',
+    stripe_sepa: 'Bank Debit (SEPA)',
 };
 
 const EMAIL_TYPE_LABELS: Record<string, string> = {
@@ -130,13 +134,15 @@ export default function ShowInvoice({ invoice }: Props) {
         || hasPermission(auth.user?.permissions, 'manage_finances');
     const canApproveInvoice = userRoles.includes('firm_admin') || userRoles.includes('super_admin')
         || hasPermission(auth.user?.permissions, 'approve_invoices');
+    const canOpenFirmBilling = userRoles.includes('firm_admin') || userRoles.includes('super_admin')
+        || hasPermission(auth.user?.permissions, 'view_finances');
     const [paymentOpen, setPaymentOpen] = useState(false);
     const [emailOpen, setEmailOpen] = useState(false);
     const [historyOpen, setHistoryOpen] = useState(false);
     const [receiptToSend, setReceiptToSend] = useState<InvoiceEmail | null>(null);
     const { data, setData, post, processing, errors, reset } = useForm({
         amount:  String(invoice.amount_outstanding ?? invoice.total ?? 0),
-        method:  'bank_transfer',
+        method:  'bacs',
         paid_at: new Date().toISOString().split('T')[0],
         notes:   '',
     });
@@ -301,9 +307,9 @@ export default function ShowInvoice({ invoice }: Props) {
                 {/* Topbar */}
                 <div className="mb-6 flex flex-wrap items-center justify-between gap-2">
                     <Button asChild variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground">
-                        <Link href="/billing">
+                        <Link href={canOpenFirmBilling ? '/billing' : `/matters/${invoice.matter_id ?? invoice.matter?.id ?? ''}`}>
                             <ArrowLeft className="h-4 w-4 mr-2" />
-                            Back to Billing
+                            {canOpenFirmBilling ? 'Back to Billing' : 'Back to matter'}
                         </Link>
                     </Button>
                     <div className="flex items-center gap-2">
@@ -875,11 +881,12 @@ export default function ShowInvoice({ invoice }: Props) {
                                     <Select value={data.method} onValueChange={v => setData('method', v)}>
                                         <SelectTrigger><SelectValue /></SelectTrigger>
                                         <SelectContent>
-                                            <SelectItem value="cash">Cash</SelectItem>
+                                            <SelectItem value="bacs">BACS</SelectItem>
+                                            <SelectItem value="faster_payments">Faster Payments</SelectItem>
+                                            <SelectItem value="chaps">CHAPS</SelectItem>
+                                            <SelectItem value="card">Card</SelectItem>
                                             <SelectItem value="cheque">Cheque</SelectItem>
-                                            <SelectItem value="bank_transfer">Bank Transfer</SelectItem>
-                                            <SelectItem value="stripe_card">Card Payment</SelectItem>
-                                            <SelectItem value="stripe_sepa">Bank Debit (SEPA)</SelectItem>
+                                            <SelectItem value="cash">Cash</SelectItem>
                                         </SelectContent>
                                     </Select>
                                 </div>

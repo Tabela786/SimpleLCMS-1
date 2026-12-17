@@ -16,7 +16,7 @@ class Payment extends Model
     public $incrementing = false;
 
     protected $fillable = [
-        'firm_id', 'invoice_id', 'amount', 'method', 'stripe_charge_id', 'paid_at', 'notes',
+        'firm_id', 'invoice_id', 'ledger_transaction_id', 'amount', 'method', 'stripe_charge_id', 'paid_at', 'notes',
     ];
 
     protected function casts(): array

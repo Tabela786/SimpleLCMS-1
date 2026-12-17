@@ -11,16 +11,20 @@ export function formatCurrency(amount: number, currency = 'GBP'): string {
 
 export function formatDate(date: string | null | undefined, opts?: Intl.DateTimeFormatOptions): string {
     if (!date) return '—';
-    return new Intl.DateTimeFormat('en-GB', {
+    // Staff-facing dates are UK dd.mm.yyyy. A date-only value is not shifted
+    // by the clock timezone. Callers that pass extra options (a time, for
+    // example) still get a numeric day and month with dots.
+    if (!opts) {
+        return formatUkDate(date, false);
+    }
+    const formatted = new Intl.DateTimeFormat('en-GB', {
         day: '2-digit',
-        month: 'short',
         year: 'numeric',
-        // The whole app runs on UK time (APP_TIMEZONE=Europe/London), so pin
-        // formatting here too — otherwise a device in another zone would show
-        // a different day/time for the same stored instant.
         timeZone: 'Europe/London',
         ...opts,
-    }).format(new Date(date));
+        month: '2-digit',
+    }).format(new Date(/^\d{4}-\d{2}-\d{2}$/.test(date) ? `${date}T12:00:00` : date));
+    return formatted.replace(/\//g, '.');
 }
 
 /**
@@ -53,6 +57,8 @@ export function formatUkDate(date: string | null | undefined, withTime = false):
 export function clientMoneyLabel(type?: string | null, payee?: string | null): string {
     if (type === 'client_to_office_transfer') return 'Transfer to office';
     if (type === 'client_receipt') return 'Receipt';
+    if (type === 'bill') return 'Bill';
+    if (type === 'invoice_payment') return 'Invoice payment';
     if (type === 'reversal') return 'Reversal';
     if (type === 'client_payment') {
         if (payee === 'third_party') return 'Payment to third party';
@@ -74,18 +80,9 @@ export function formatDmy(date: string | null | undefined): string {
     }).format(new Date(value)).replace(/\//g, '.');
 }
 
-/** "12 Oct 2026, 14:30" UK time — date plus clock time. */
+/** "16.12.2026 14:30" in UK time. */
 export function formatDateTime(date: string | null | undefined): string {
-    if (!date) return '—';
-    return new Intl.DateTimeFormat('en-GB', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false,
-        timeZone: 'Europe/London',
-    }).format(new Date(date));
+    return formatUkDate(date, true);
 }
 
 /** "14:30" UK time — for hearing times and anywhere a clock time accompanies a date. */

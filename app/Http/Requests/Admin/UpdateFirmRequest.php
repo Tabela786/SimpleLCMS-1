@@ -27,6 +27,7 @@ class UpdateFirmRequest extends FormRequest
             'timezone' => ['nullable', 'string'],
             'default_hourly_rate' => ['nullable', 'numeric', 'min:0'],
             'invoice_prefix' => ['nullable', 'string', 'max:20'],
+            'matter_prefix' => ['nullable', 'string', 'max:8', 'regex:/^[A-Za-z0-9]*$/'],
             'vat_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'vat_registered' => ['nullable', 'boolean'],
             'payment_terms_days' => ['nullable', 'integer', 'min:1'],

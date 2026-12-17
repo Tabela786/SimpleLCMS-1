@@ -30,6 +30,7 @@ export default function FirmSetupForm({ firm, isSuperAdmin }: FirmSetupFormProps
         vat_rate: firm.vat_rate ?? 20,
         vat_registered: firm.vat_registered ?? true,
         invoice_prefix: firm.invoice_prefix ?? 'INV',
+        matter_prefix: firm.matter_prefix ?? '',
         payment_terms_days: firm.payment_terms_days ?? 30,
         file_retention_years: firm.file_retention_years ?? 6,
         invoice_reminders_enabled: firm.invoice_reminders_enabled ?? false,
@@ -206,6 +207,17 @@ export default function FirmSetupForm({ firm, isSuperAdmin }: FirmSetupFormProps
                             </div>
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="space-y-2">
+                                    <Label htmlFor="matter_prefix">Matter reference prefix</Label>
+                                    <Input
+                                        id="matter_prefix"
+                                        value={data.matter_prefix}
+                                        onChange={(e) => setData('matter_prefix', e.target.value.toUpperCase())}
+                                        placeholder="GA"
+                                        maxLength={8}
+                                        className="h-10"
+                                    />
+                                    <p className="text-xs text-muted-foreground">New matters are numbered PREFIX-YEAR-SEQUENCE, for example GA-2026-0001. Existing numbers stay as they are.</p>
+                                    {errors.matter_prefix && <p className="text-xs text-destructive">{errors.matter_prefix}</p>}
                                     <Label htmlFor="invoice_prefix">Invoice prefix</Label>
                                     <Input
                                         id="invoice_prefix"

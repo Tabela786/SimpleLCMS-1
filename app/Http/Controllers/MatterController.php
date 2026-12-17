@@ -6,6 +6,7 @@ use App\Http\Requests\Matter\StoreMatterRequest;
 use App\Http\Requests\Matter\UpdateMatterRequest;
 use App\Models\CalendarEvent;
 use App\Models\ConflictCheck;
+use App\Models\Firm;
 use App\Models\Contact;
 use App\Models\Matter;
 use App\Models\MatterOtherParty;
@@ -977,57 +978,35 @@ class MatterController extends Controller
         });
     }
 
+    /**
+     * New files are PREFIX-YEAR-SEQUENCE, for example GA-2026-0001.
+     * The prefix is the firm's matter prefix (Settings → Firm Setup), or
+     * letters from the invoice prefix, or the firm name. Numbers already
+     * on file, including the old year-random-initials-serial form, are
+     * not changed. The sequence only counts this new form.
+     */
     private function generateMatterNumber(string $firmId, ?string $contactId = null): string
     {
-        // Year + 4 random digits (not month/day): e.g. 20264821-SK-01002.
-        // Uniqueness still comes from the firm-global serial + retry loop below.
-        $datePart = now()->format('Y').str_pad((string) random_int(0, 9999), 4, '0', STR_PAD_LEFT);
-
-        $initials = 'XX';
-        if ($contactId) {
-            $contact = Contact::where('id', $contactId)->where('firm_id', $firmId)->first();
-            if ($contact) {
-                $parts = array_filter([
-                    $contact->first_name,
-                    $contact->last_name,
-                ]);
-                if (count($parts) >= 2) {
-                    $initials = strtoupper(mb_substr($parts[0], 0, 1).mb_substr($parts[1], 0, 1));
-                } elseif (count($parts) === 1) {
-                    $initials = strtoupper(mb_substr($parts[0], 0, 2));
-                } else {
-                    $nameParts = array_filter(explode(' ', trim($contact->name ?? '')));
-                    if (count($nameParts) >= 2) {
-                        $initials = strtoupper(mb_substr($nameParts[0], 0, 1).mb_substr($nameParts[1], 0, 1));
-                    } elseif (count($nameParts) === 1) {
-                        $initials = strtoupper(mb_substr($nameParts[0], 0, 2));
-                    }
-                }
+        return DB::transaction(function () use ($firmId) {
+            $firm = Firm::whereKey($firmId)->lockForUpdate()->firstOrFail();
+            if (! filled($firm->matter_prefix)) {
+                $firm->matter_prefix = $firm->matterReferencePrefix();
             }
-        }
 
-        $prefix = "{$datePart}-{$initials}";
+            $prefix = $firm->matterReferencePrefix();
+            $year = now()->format('Y');
+            $next = max(1, (int) $firm->matter_sequence + 1);
+            $candidate = sprintf('%s-%s-%04d', $prefix, $year, $next);
 
-        // Global sequential per firm — suffix must progress across all matters,
-        // not reset per date+initials (bug: every new client/day got 00001).
-        // Requirement: sequence starts at 01000. Use MAX suffix so jumping to
-        // 01000 for existing data is respected and soft-deleted numbers are still
-        // reserved.
-        $maxSuffix = Matter::where('firm_id', $firmId)
-            ->withTrashed()
-            ->get(['matter_number'])
-            ->map(fn ($m) => (int) substr($m->matter_number, -5))
-            ->filter(fn ($n) => $n > 0)
-            ->max();
+            while (Matter::where('firm_id', $firmId)->withTrashed()->where('matter_number', $candidate)->exists()) {
+                $next++;
+                $candidate = sprintf('%s-%s-%04d', $prefix, $year, $next);
+            }
 
-        $serial = max(1000, ($maxSuffix ?? 999) + 1);
+            $firm->matter_sequence = $next;
+            $firm->save();
 
-        $candidate = $prefix.'-'.str_pad($serial, 5, '0', STR_PAD_LEFT);
-        while (Matter::where('firm_id', $firmId)->withTrashed()->where('matter_number', $candidate)->exists()) {
-            $serial++;
-            $candidate = $prefix.'-'.str_pad($serial, 5, '0', STR_PAD_LEFT);
-        }
-
-        return $candidate;
+            return $candidate;
+        });
     }
 }

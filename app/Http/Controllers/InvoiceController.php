@@ -12,6 +12,7 @@ use App\Models\Matter;
 use App\Models\Payment;
 use App\Models\TimeEntry;
 use App\Models\User;
+use App\Services\Accounting\LedgerService;
 use App\Services\Billing\InvoiceWorkflow;
 use App\Services\InvoiceEmailService;
 use App\Support\InvoiceNumberGenerator;
@@ -466,7 +467,7 @@ class InvoiceController extends Controller
 
         $validated = $request->validate([
             'amount' => ['required', 'numeric', 'min:0.01', 'max:'.$maxAmount],
-            'method' => 'required|in:cash,cheque,bank_transfer,stripe_card,stripe_sepa',
+            'method' => 'required|in:cash,cheque,bacs,faster_payments,chaps,card,bank_transfer,stripe_card',
             'paid_at' => 'required|date',
             'notes' => 'nullable|string',
         ]);
@@ -481,6 +482,22 @@ class InvoiceController extends Controller
         ]);
 
         $invoice->refresh();
+
+        // Office money for a delivered bill. The client ledger is left
+        // alone; taking client cash is the separate transfer, and only
+        // after the bill has been sent. A second call for this payment
+        // does not post again.
+        $ledger = (new LedgerService($invoice->firm_id, $request->user()->id))
+            ->recordInvoiceOfficeReceipt($payment);
+        if ($ledger) {
+            activity()->causedBy($request->user())->performedOn($invoice)->withProperties([
+                'payment_id' => $payment->id,
+                'ledger_transaction_id' => $ledger->id,
+                'amount' => $payment->amount,
+                'method' => $payment->method,
+            ])->log('invoice_payment_posted_to_office_ledger');
+        }
+
         if ($invoice->amount_outstanding <= 0.01) {
             $invoice->update(['status' => 'paid', 'paid_at' => $validated['paid_at']]);
         } elseif ($invoice->amount_paid > 0) {

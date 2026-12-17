@@ -62,12 +62,18 @@ interface Props {
 }
 
 const METHOD_LABELS: Record<string, string> = {
-    cash:          'Cash',
-    cheque:        'Cheque',
+    cash: 'Cash',
+    cheque: 'Cheque',
+    bacs: 'BACS',
+    faster_payments: 'Faster Payments',
+    chaps: 'CHAPS',
+    card: 'Card',
     bank_transfer: 'Bank Transfer',
-    stripe_card:   'Card Payment',
-    stripe_sepa:   'Bank Debit (SEPA)',
+    stripe_card: 'Card',
+    stripe_sepa: 'Bank Debit (SEPA)',
 };
+
+const METHOD_CHOICES = ['bacs', 'faster_payments', 'chaps', 'card', 'cheque', 'cash'] as const;
 
 const METHOD_COLOURS: Record<string, string> = {
     cash:          'bg-amber-100 text-amber-800',
@@ -75,6 +81,10 @@ const METHOD_COLOURS: Record<string, string> = {
     bank_transfer: 'bg-green-100 text-green-800',
     stripe_card:   'bg-primary/10 text-primary dark:bg-primary/20 dark:text-primary',
     stripe_sepa:   'bg-sky-100 text-sky-800 dark:bg-sky-900/30 dark:text-sky-400',
+    bacs: 'bg-green-100 text-green-800',
+    faster_payments: 'bg-green-100 text-green-800',
+    chaps: 'bg-green-100 text-green-800',
+    card: 'bg-primary/10 text-primary',
 };
 
 export default function TransactionsIndex({ transactions, stats, matters, openInvoices, filters }: Props) {
@@ -97,7 +107,7 @@ export default function TransactionsIndex({ transactions, stats, matters, openIn
     const [recForm, setRecForm] = useState({
         invoice_id: '',
         amount: '',
-        method: 'bank_transfer',
+        method: 'bacs',
         paid_at: new Date().toISOString().slice(0, 10),
         notes: '',
     });
@@ -121,7 +131,7 @@ export default function TransactionsIndex({ transactions, stats, matters, openIn
             onFinish: () => {
                 setRecSaving(false);
                 setRecordOpen(false);
-                setRecForm({ invoice_id: '', amount: '', method: 'bank_transfer', paid_at: new Date().toISOString().slice(0, 10), notes: '' });
+                setRecForm({ invoice_id: '', amount: '', method: 'bacs', paid_at: new Date().toISOString().slice(0, 10), notes: '' });
             },
         });
     }
@@ -411,8 +421,8 @@ export default function TransactionsIndex({ transactions, stats, matters, openIn
                             <Select value={recForm.method} onValueChange={(v) => setRecForm((p) => ({ ...p, method: v }))}>
                             <SelectTrigger><SelectValue /></SelectTrigger>
                             <SelectContent>
-                                {Object.entries(METHOD_LABELS).map(([k, v]) => (
-                                    <SelectItem key={k} value={k}>{v}</SelectItem>
+                                {METHOD_CHOICES.map((k) => (
+                                    <SelectItem key={k} value={k}>{METHOD_LABELS[k]}</SelectItem>
                                 ))}
                             </SelectContent>
                         </Select>
