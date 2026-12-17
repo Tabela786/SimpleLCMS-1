@@ -8,6 +8,7 @@ use App\Models\Payment;
 use App\Models\Task;
 use App\Models\TimeEntry;
 use App\Models\TrustEntry;
+use App\Services\Compliance\HealthCheckVisibility;
 use App\Support\ReconciliationAttention;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -166,6 +167,7 @@ class DashboardController extends Controller
             'reconciliationNotice' => $viewFinancial
                 ? ReconciliationAttention::message($firmId)
                 : null,
+            'healthAttention' => app(HealthCheckVisibility::class)->openCount($user),
         ]);
     }
 

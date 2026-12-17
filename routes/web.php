@@ -17,6 +17,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DataImportController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\FirmSetupController;
+use App\Http\Controllers\HealthCheckController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\LedgerController;
 use App\Http\Controllers\LetterTemplateController;
@@ -269,6 +270,13 @@ Route::middleware(['auth', 'requires.two.factor', 'verified', 'set.tenant', 'red
     // Reports
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
 
+    // Compliance health check. Staff only; the controller filters each alert.
+    Route::get('/compliance', [HealthCheckController::class, 'index'])->name('compliance.index');
+    Route::get('/compliance/report', [HealthCheckController::class, 'report'])->name('compliance.report');
+    Route::get('/compliance/report/pdf', [HealthCheckController::class, 'livePdf'])->name('compliance.report.pdf');
+    Route::get('/compliance/report/{report}/pdf', [HealthCheckController::class, 'download'])->name('compliance.report.download');
+    Route::post('/compliance/{alert}/review', [HealthCheckController::class, 'review'])->name('compliance.review');
+
     // Global search (the header's command palette)
     Route::get('/search', [SearchController::class, 'index'])->name('search');
 
@@ -304,6 +312,7 @@ Route::middleware(['auth', 'requires.two.factor', 'verified', 'set.tenant', 'red
     Route::delete('/settings/letter-templates/{template}', [LetterTemplateController::class, 'destroy'])->name('settings.letter-templates.destroy');
     Route::get('/settings/letter-templates/{template}/download', [LetterTemplateController::class, 'download'])->name('settings.letter-templates.download');
     Route::put('/settings/letter-from-email', [LetterTemplateController::class, 'updateFromEmail'])->name('settings.letter-from-email');
+    Route::put('/settings/health-check', [SettingsController::class, 'updateHealthCheck'])->name('settings.health-check');
 
     // SRA ledger: no update/delete routes exist by design (reversals only).
     Route::get('/ledger/cash-sheet', [LedgerController::class, 'cashSheet'])->name('ledger.cash-sheet');

@@ -11,9 +11,10 @@ import { applyTheme, type ThemeChoice } from '@/lib/theme';
 import FirmSetupForm from '@/components/settings/FirmSetupForm';
 import UsersManager, { type UserItem, type RoleOption } from '@/components/settings/UsersManager';
 import RolesManager, { type RoleData } from '@/components/settings/RolesManager';
+import HealthCheckSettings, { type HealthCheckSettingsData } from '@/components/settings/HealthCheckSettings';
 import {
     Building2, FileText, KeyRound, Moon, Monitor, Palette, Sun, UserRound, Users,
-    ShieldCheck,
+    ShieldCheck, ShieldAlert,
 } from 'lucide-react';
 import LetterTemplatesPanel, { type LetterKind, type LetterTemplateRow, type MergeField } from '@/components/settings/LetterTemplatesPanel';
 import type { LucideIcon } from 'lucide-react';
@@ -37,10 +38,11 @@ interface Props {
     letterMergeFields?: MergeField[];
     letterFromEmail?: string;
     letterFromFallback?: string;
+    healthCheck?: HealthCheckSettingsData | null;
 }
 
 type Category = 'account' | 'firm';
-type SectionKey = 'profile' | 'appearance' | 'security' | 'company' | 'users' | 'roles' | 'letters';
+type SectionKey = 'profile' | 'appearance' | 'security' | 'company' | 'users' | 'roles' | 'letters' | 'health';
 
 interface Section {
     key: SectionKey;
@@ -61,13 +63,13 @@ const THEMES: { value: ThemeChoice; label: string; hint: string; icon: LucideIco
 ];
 
 function sectionCategory(section: SectionKey): Category {
-    return section === 'company' || section === 'users' || section === 'roles' || section === 'letters' ? 'firm' : 'account';
+    return section === 'company' || section === 'users' || section === 'roles' || section === 'letters' || section === 'health' ? 'firm' : 'account';
 }
 
 export default function SettingsIndex({
     preferences, canEditFirm, canManageTeam, canManageRoles, canManageLetterTemplates, firm, isSuperAdmin,
     users, availableRoles, roles, groupedPermissions,
-    letterTemplateRows, letterKinds, letterMergeFields, letterFromEmail, letterFromFallback,
+    letterTemplateRows, letterKinds, letterMergeFields, letterFromEmail, letterFromFallback, healthCheck,
 }: Props) {
     const { auth, theme: activeTheme, twoFactorRequired } = usePage<PageProps>().props;
     const user = auth.user!;
@@ -77,6 +79,7 @@ export default function SettingsIndex({
         ...(canManageLetterTemplates ? [{ key: 'letters', label: 'Letter templates', icon: FileText } as Section] : []),
         ...(canManageTeam && users && availableRoles ? [{ key: 'users', label: 'Users', icon: Users } as Section] : []),
         ...(canManageRoles && roles && groupedPermissions ? [{ key: 'roles', label: 'Roles', icon: ShieldCheck } as Section] : []),
+        ...(canEditFirm && healthCheck ? [{ key: 'health', label: 'Health check', icon: ShieldAlert } as Section] : []),
     ];
     const showFirmCategory = firmSections.length > 0;
 
@@ -319,6 +322,9 @@ export default function SettingsIndex({
                     )}
                     {section === 'roles' && canManageRoles && roles && groupedPermissions && (
                         <RolesManager roles={roles} groupedPermissions={groupedPermissions} />
+                    )}
+                    {section === 'health' && healthCheck && (
+                        <HealthCheckSettings settings={healthCheck} />
                     )}
                 </div>
             </div>

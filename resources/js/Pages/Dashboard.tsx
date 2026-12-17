@@ -36,6 +36,7 @@ interface Props {
     recentMatters: Matter[];
     upcomingTasks: Task[];
     reconciliationNotice?: string | null;
+    healthAttention?: number;
 }
 
 interface KpiCard {
@@ -169,7 +170,7 @@ function getGreeting(): string {
     return 'Good evening';
 }
 
-export default function Dashboard({ stats, viewFinancial, recentMatters, upcomingTasks, reconciliationNotice }: Props) {
+export default function Dashboard({ stats, viewFinancial, recentMatters, upcomingTasks, reconciliationNotice, healthAttention = 0 }: Props) {
     const { auth } = usePage<PageProps>().props;
     const canCreateMatter = hasPermission(auth.user?.permissions, 'create_matters');
     const greeting = getGreeting();
@@ -201,6 +202,13 @@ export default function Dashboard({ stats, viewFinancial, recentMatters, upcomin
                 <div>
                     <h1 className="text-[1.65rem] font-bold tracking-[-0.03em] text-foreground">{greeting}</h1>
                     <p className="mt-1 text-sm text-muted-foreground">Here's what's happening across your matters today.</p>
+                    {healthAttention > 0 && (
+                        <p className="mt-2 text-sm text-foreground">
+                            <Link href="/compliance" className="font-medium text-primary hover:underline">
+                                {healthAttention === 1 ? '1 item needs attention' : `${healthAttention} items need attention`} on the health check.
+                            </Link>
+                        </p>
+                    )}
                 </div>
                 {canCreateMatter && (
                 <Button asChild className="h-10 rounded-xl px-5 shadow-sm bg-primary hover:bg-primary-hover text-white font-medium">
