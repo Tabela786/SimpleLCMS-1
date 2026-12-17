@@ -233,7 +233,6 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
     }
     const [editingDeadline, setEditingDeadline] = useState<Matter | null>(null);
     const [deadlineDate, setDeadlineDate] = useState('');
-    const [deadlineTime, setDeadlineTime] = useState('');
     const [deadlineSaving, setDeadlineSaving] = useState(false);
     const [viewingTasks, setViewingTasks] = useState<Matter | null>(null);
 
@@ -359,7 +358,6 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
                                 e.stopPropagation();
                                 setEditingDeadline(matter);
                                 setDeadlineDate('');
-                                setDeadlineTime('');
                             }}
                             title="Set deadline"
                         >
@@ -393,9 +391,8 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
                         onClick={(e) => {
                             e.stopPropagation();
                             setEditingDeadline(matter);
-                            const [d, t] = splitDateTime(matter.next_deadline);
+                            const [d] = splitDateTime(matter.next_deadline);
                             setDeadlineDate(d);
-                            setDeadlineTime(t);
                         }}
                     >
                         <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded border ${boxStyles}`}>
@@ -737,28 +734,17 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
                         </DialogDescription>
                     </DialogHeader>
                     <div className="space-y-3 py-2">
-                        <div className="grid grid-cols-2 gap-3">
-                            <div className="space-y-1.5">
-                                <Label htmlFor="deadline_date">Date</Label>
-                                <Input
-                                    id="deadline_date"
-                                    type="date"
-                                    value={deadlineDate}
-                                    onChange={(e) => setDeadlineDate(e.target.value)}
-                                />
-                            </div>
-                            <div className="space-y-1.5">
-                                <Label htmlFor="deadline_time">Time</Label>
-                                <Input
-                                    id="deadline_time"
-                                    type="time"
-                                    value={deadlineTime}
-                                    onChange={(e) => setDeadlineTime(e.target.value)}
-                                />
-                            </div>
+                        <div className="space-y-1.5">
+                            <Label htmlFor="deadline_date">Date</Label>
+                            <Input
+                                id="deadline_date"
+                                type="date"
+                                value={deadlineDate}
+                                onChange={(e) => setDeadlineDate(e.target.value)}
+                            />
                         </div>
                         <p className="text-xs text-muted-foreground">
-                            This updates the due date on the next open task for this matter. Time defaults to 16:00 when left empty.
+                            This date belongs to the matter. It does not change any task.
                         </p>
                     </div>
                     <DialogFooter className="gap-2">
@@ -785,7 +771,6 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
                                 setDeadlineSaving(true);
                                 router.put(`/matters/${editingDeadline.id}/deadline`, {
                                     deadline: deadlineDate,
-                                    deadline_time: deadlineTime || undefined,
                                 }, {
                                     preserveScroll: true,
                                     preserveState: true,

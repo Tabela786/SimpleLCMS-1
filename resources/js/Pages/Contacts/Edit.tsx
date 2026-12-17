@@ -86,6 +86,7 @@ export default function EditContact({ contact }: Props) {
     };
 
     const isIndividual = data.type === 'individual' || data.type === 'other_party';
+    const surnameRequired = data.type === 'individual';
 
     return (
         <AppLayout title={`Edit ${contact.name}`}>
@@ -175,11 +176,12 @@ export default function EditContact({ contact }: Props) {
                                             />
                                         </div>
                                         <div className="space-y-3">
-                                            <Label htmlFor="last_name" className="text-sm font-medium">Last Name *</Label>
+                                            <Label htmlFor="last_name" className="text-sm font-medium">Last Name{surnameRequired ? ' *' : ''}</Label>
                                             <Input
                                                 id="last_name"
                                                 value={data.last_name}
                                                 onChange={(e) => handleFieldChange('last_name', e.target.value)}
+                                                required={surnameRequired}
                                                 className="h-11"
                                             />
                                             {errors.last_name && <p className="text-xs text-destructive mt-1">{errors.last_name}</p>}

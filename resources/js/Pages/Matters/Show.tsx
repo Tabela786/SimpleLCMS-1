@@ -78,9 +78,10 @@ interface Props {
         paused_at?: string | null;
         total_paused_seconds?: number;
     } | null;
+    deletedDocuments?: any[];
 }
 
-export default function ShowMatter({ matter, users, viewFinancial, activeTimer: serverTimer, ledgerBalances }: Props) {
+export default function ShowMatter({ matter, users, viewFinancial, activeTimer: serverTimer, ledgerBalances, deletedDocuments = [] }: Props) {
     const { auth } = usePage<PageProps>().props;
     // Page access enforces assignment, the can* flags below mirror the
     // backend gates exactly (module permission + closed-file freeze). Money
@@ -123,6 +124,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
     const [expenses, setExpenses] = useState<any[]>(matter.expenses ?? []);
     const [tasks, setTasks] = useState<any[]>(matter.tasks ?? []);
     const [documents, setDocuments] = useState<any[]>(matter.documents ?? []);
+    const [removedDocuments, setRemovedDocuments] = useState<any[]>(deletedDocuments);
     const [docSearch, setDocSearch] = useState('');
     // Folder tree collapse state (Windows-style explorer). Empty = all expanded.
     const [collapsedFolders, setCollapsedFolders] = useState<string[]>([]);
@@ -909,7 +911,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
     };
 
     const deleteDocument = async (doc: any) => {
-        if (!window.confirm(`Delete document "${doc.name}"? This cannot be undone.`)) return;
+        if (!window.confirm(`Remove document "${doc.name}" from this matter? It will be kept on record and can be restored by a firm admin.`)) return;
         try {
             const token = (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement | null)?.content;
             const res = await fetch(`/documents/${doc.id}`, {
@@ -918,12 +920,34 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
             });
             if (res.ok) {
                 setDocuments((prev) => prev.filter((d: any) => d.id !== doc.id));
+                if (isFirmAdmin) {
+                    setRemovedDocuments((prev) => [doc, ...prev.filter((d: any) => d.id !== doc.id)]);
+                }
             } else {
                 const payload = await res.json().catch(() => null);
-                window.alert(payload?.message || 'Unable to delete document.');
+                window.alert(payload?.message || 'Unable to remove document.');
             }
         } catch {
-            window.alert('Unable to delete document.');
+            window.alert('Unable to remove document.');
+        }
+    };
+
+    const restoreDocument = async (doc: any) => {
+        try {
+            const token = (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement | null)?.content;
+            const res = await fetch(`/documents/${doc.id}/restore`, {
+                method: 'POST',
+                headers: { Accept: 'application/json', ...(token ? { 'X-CSRF-TOKEN': token } : {}) },
+            });
+            if (res.ok) {
+                setRemovedDocuments((prev) => prev.filter((d: any) => d.id !== doc.id));
+                setDocuments((prev) => [doc, ...prev.filter((d: any) => d.id !== doc.id)]);
+            } else {
+                const payload = await res.json().catch(() => null);
+                window.alert(payload?.message || 'Unable to restore document.');
+            }
+        } catch {
+            window.alert('Unable to restore document.');
         }
     };
 
@@ -2268,7 +2292,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                                 <a href={`/documents/${doc.id}/download`} download><Download className="h-3.5 w-3.5" /></a>
                                             </Button>
                                             {canDeleteDoc && (
-                                                <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" title="Delete" onClick={() => deleteDocument(doc)}>
+                                                <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" title="Remove" onClick={() => deleteDocument(doc)}>
                                                     <Trash2 className="h-3.5 w-3.5" />
                                                 </Button>
                                             )}
@@ -2355,6 +2379,41 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                 No documents yet.
                             </div>
                         )}
+                    </CardContent>
+                </Card>
+            )}
+
+            {tab === 'documents' && isFirmAdmin && removedDocuments.length > 0 && (
+                <Card className="surface-card">
+                    <CardHeader className="pb-3">
+                        <CardTitle className="text-base tracking-tight flex items-center gap-2">
+                            <RotateCcw className="h-4 w-4" /> Removed documents
+                        </CardTitle>
+                    </CardHeader>
+                    <CardContent className="p-0">
+                        <p className="px-5 pt-4 text-sm text-muted-foreground">
+                            These files were taken off the matter. They are kept on record and can be put back.
+                        </p>
+                        <div className="divide-y divide-border/40">
+                            {removedDocuments.map((doc: any) => (
+                                <div key={doc.id} className="px-5 py-3.5 flex items-center gap-3">
+                                    <Paperclip className="h-4 w-4 text-muted-foreground shrink-0" />
+                                    <div className="flex-1 min-w-0">
+                                        <p className="text-sm font-medium truncate">{doc.name}</p>
+                                        <p className="text-xs text-muted-foreground">
+                                            {doc.deleted_at ? `Removed ${formatDate(doc.deleted_at)}` : 'Removed from this matter'}
+                                        </p>
+                                    </div>
+                                    <Button variant="ghost" size="icon" className="h-7 w-7" title="View" onClick={() => setViewerDoc(doc)}>
+                                        <Eye className="h-3.5 w-3.5" />
+                                    </Button>
+                                    <Button variant="outline" size="sm" type="button" onClick={() => restoreDocument(doc)}>
+                                        <RotateCcw className="h-3.5 w-3.5 mr-1" />
+                                        Restore
+                                    </Button>
+                                </div>
+                            ))}
+                        </div>
                     </CardContent>
                 </Card>
             )}

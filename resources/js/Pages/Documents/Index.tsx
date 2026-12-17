@@ -118,9 +118,9 @@ export default function DocumentsIndex({ documents, matters, filters }: Props) {
         if (fileRef.current) fileRef.current.value = '';
     };
 
-    const handleDelete = (id: string) => {
-        if (!confirm('Delete this document? This cannot be undone.')) return;
-        router.delete(`/documents/${id}`);
+    const handleDelete = (doc: { id: string; name: string }) => {
+        if (!confirm(`Remove document "${doc.name}" from this matter? It will be kept on record and can be restored by a firm admin.`)) return;
+        router.delete(`/documents/${doc.id}`);
     };
 
     const setFilter = (key: string, value: string) => {
@@ -314,7 +314,7 @@ export default function DocumentsIndex({ documents, matters, filters }: Props) {
                                                                 </a>
                                                             </Button>
                                                             {canDeleteDoc && (
-                                                            <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => handleDelete(doc.id)}>
+                                                            <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => handleDelete(doc)}>
                                                                 <Trash2 className="h-3.5 w-3.5" />
                                                             </Button>
                                                             )}
@@ -406,7 +406,7 @@ export default function DocumentsIndex({ documents, matters, filters }: Props) {
                                                                 </a>
                                                             </Button>
                                                             {canDeleteDoc && (
-                                                            <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => handleDelete(doc.id)}>
+                                                            <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => handleDelete(doc)}>
                                                                 <Trash2 className="h-3.5 w-3.5" />
                                                             </Button>
                                                             )}

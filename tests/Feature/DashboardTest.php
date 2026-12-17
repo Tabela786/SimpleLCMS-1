@@ -49,4 +49,46 @@ class DashboardTest extends TestCase
                     === collect([$recent->id, $future->id])->sort()->values()->all())
                 ->where('upcomingTasks', fn ($tasks) => collect($tasks)->pluck('id')->doesntContain($stale->id)));
     }
+
+    public function test_tasks_on_closed_matters_are_left_out_of_dashboard_counts(): void
+    {
+        [$firm, $admin] = $this->createFirmAndAdmin();
+        $open = Matter::factory()->forFirm($firm, $admin)->create(['status' => 'open']);
+        $onHold = Matter::factory()->forFirm($firm, $admin)->create(['status' => 'on_hold']);
+        $closed = Matter::factory()->forFirm($firm, $admin)->create(['status' => 'closed']);
+        $archived = Matter::factory()->forFirm($firm, $admin)->create(['status' => 'archived']);
+
+        $due = now()->subDay();
+        $openTask = Task::factory()->forFirm($firm, $admin)->create([
+            'matter_id' => $open->id, 'status' => 'todo', 'due_date' => $due,
+        ]);
+        $holdTask = Task::factory()->forFirm($firm, $admin)->create([
+            'matter_id' => $onHold->id, 'status' => 'todo', 'due_date' => $due,
+        ]);
+        $closedTask = Task::factory()->forFirm($firm, $admin)->create([
+            'matter_id' => $closed->id, 'status' => 'todo', 'due_date' => $due,
+        ]);
+        $archivedTask = Task::factory()->forFirm($firm, $admin)->create([
+            'matter_id' => $archived->id, 'status' => 'in_progress', 'due_date' => $due,
+        ]);
+        $unlinked = Task::factory()->forFirm($firm, $admin)->create([
+            'matter_id' => null, 'status' => 'todo', 'due_date' => $due,
+        ]);
+        $futureOnClosed = Task::factory()->forFirm($firm, $admin)->create([
+            'matter_id' => $closed->id, 'status' => 'todo', 'due_date' => now()->addDay(),
+        ]);
+
+        $this->actingAsUser($admin)->get('/dashboard')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('stats.overdue_tasks', 3)
+                ->where('upcomingTasks', fn ($tasks) => collect($tasks)->pluck('id')->sort()->values()->all()
+                    === collect([$openTask->id, $holdTask->id, $unlinked->id])->sort()->values()->all()));
+
+        // The tasks stay on record, unchanged.
+        $this->assertSame('todo', $closedTask->fresh()->status);
+        $this->assertSame('in_progress', $archivedTask->fresh()->status);
+        $this->assertSame('todo', $futureOnClosed->fresh()->status);
+        $this->assertNotNull($closedTask->fresh()->due_date);
+    }
 }

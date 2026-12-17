@@ -64,10 +64,12 @@ class DashboardController extends Controller
 
         $taskBase = Task::where('firm_id', $firmId)->visibleTo($user);
 
-        $overdueTasks = (clone $taskBase)
-            ->where('status', '!=', 'done')
-            ->whereDate('due_date', '<', $today)
-            ->count();
+        $overdueTasks = $this->whereMatterIsOpen(
+            (clone $taskBase)
+                ->where('status', '!=', 'done')
+                ->whereDate('due_date', '<', $today),
+            $firmId
+        )->count();
 
         $recentMatters = Matter::where('firm_id', $firmId)
             ->visibleTo($user)
@@ -79,13 +81,16 @@ class DashboardController extends Controller
         // Widget window: overdue tasks stay listed only while within 3 days
         // past due. Older overdues remain in the overdue count and the Tasks
         // page — the widget stays actionable instead of clogging.
-        $upcomingTasks = Task::where('firm_id', $firmId)
-            ->visibleTo($user)
-            ->where('status', '!=', 'done')
-            ->where(function ($q) use ($today) {
-                $q->whereNull('due_date')
-                    ->orWhereDate('due_date', '>=', $today->copy()->subDays(3));
-            })
+        $upcomingTasks = $this->whereMatterIsOpen(
+            Task::where('firm_id', $firmId)
+                ->visibleTo($user)
+                ->where('status', '!=', 'done')
+                ->where(function ($q) use ($today) {
+                    $q->whereNull('due_date')
+                        ->orWhereDate('due_date', '>=', $today->copy()->subDays(3));
+                }),
+            $firmId
+        )
             ->with('assignee')
             ->orderByRaw('due_date IS NULL, due_date ASC')
             ->take(5)
@@ -158,5 +163,20 @@ class DashboardController extends Controller
             'recentMatters' => $recentMatters,
             'upcomingTasks' => $upcomingTasks,
         ]);
+    }
+
+    /**
+     * Leave out tasks whose matter is closed or archived. The tasks stay
+     * on record; they just do not appear in the dashboard counts or lists.
+     * A task with no matter is unaffected.
+     */
+    private function whereMatterIsOpen($query, string $firmId)
+    {
+        return $query->where(function ($q) use ($firmId) {
+            $q->whereNull('matter_id')
+                ->orWhereHas('matter', fn ($matter) => $matter
+                    ->where('firm_id', $firmId)
+                    ->whereNotIn('status', Matter::CLOSED_STATUSES));
+        });
     }
 }

@@ -71,6 +71,7 @@ export default function CreateContact() {
     };
 
     const isIndividual = data.type === 'individual' || data.type === 'other_party';
+    const surnameRequired = data.type === 'individual';
 
     return (
         <AppLayout title="New Contact">
@@ -156,12 +157,13 @@ export default function CreateContact() {
                                             />
                                         </div>
                                         <div className="space-y-3">
-                                            <Label htmlFor="last_name" className="text-sm font-medium">Last Name *</Label>
+                                            <Label htmlFor="last_name" className="text-sm font-medium">Last Name{surnameRequired ? ' *' : ''}</Label>
                                             <Input
                                                 id="last_name"
                                                 value={data.last_name}
                                                 onChange={(e) => handleFieldChange('last_name', e.target.value)}
                                                 placeholder="Smith"
+                                                required={surnameRequired}
                                                 className="h-11"
                                             />
                                             {errors.last_name && <p className="text-xs text-destructive mt-1">{errors.last_name}</p>}

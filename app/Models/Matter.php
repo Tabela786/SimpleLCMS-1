@@ -109,7 +109,7 @@ class Matter extends Model
         'firm_id', 'matter_number', 'name', 'description', 'status', 'priority',
         'practice_area', 'fee_arrangement', 'responsible_user_id',
         'originating_user_id', 'court', 'court_reference',
-        'opened_at', 'closed_at', 'custom_fields',
+        'opened_at', 'closed_at', 'deadline', 'custom_fields',
     ];
 
     protected function casts(): array
@@ -117,6 +117,8 @@ class Matter extends Model
         return [
             'opened_at' => 'datetime',
             'closed_at' => 'datetime',
+            // A calendar date set by staff. Separate from task due dates.
+            'deadline' => 'date',
             'custom_fields' => 'array',
         ];
     }
@@ -341,16 +343,14 @@ class Matter extends Model
         return $task?->title;
     }
 
+    /**
+     * The date staff set on the matter itself. Date-only (no clock time),
+     * so the screens treat it as due all day. Task due dates are separate
+     * and do not change this.
+     */
     public function getNextDeadlineAttribute(): ?string
     {
-        $task = $this->tasks()
-            ->whereIn('status', ['todo', 'in_progress'])
-            ->whereNull('completed_at')
-            ->whereNotNull('due_date')
-            ->orderBy('due_date')
-            ->first();
-
-        return $task?->due_date?->format('Y-m-d H:i:s');
+        return $this->deadline?->format('Y-m-d');
     }
 
     public function getClientNamesAttribute(): ?string
