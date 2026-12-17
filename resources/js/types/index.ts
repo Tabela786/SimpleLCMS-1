@@ -25,6 +25,7 @@ export interface Firm {
     vat_rate: number;
     vat_registered?: boolean;
     payment_terms_days: number;
+    file_retention_years?: number;
     invoice_reminders_enabled: boolean;
     invoice_from_email?: string | null;
     bank_name: string | null;

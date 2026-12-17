@@ -51,7 +51,7 @@ abstract class TestCase extends BaseTestCase
             'view_tasks', 'create_tasks', 'edit_tasks',
             'post_ledger', 'manage_data_import',
             'approve_client_account_payments',
-        ], ['view_finances', 'manage_finances', 'approve_invoices', 'conflicts.clear', 'sign_reconciliation']) as $permission) {
+        ], ['view_finances', 'manage_finances', 'approve_invoices', 'conflicts.clear', 'sign_reconciliation', 'manage_supervision']) as $permission) {
             Permission::firstOrCreate(['name' => $permission, 'guard_name' => 'web']);
         }
 

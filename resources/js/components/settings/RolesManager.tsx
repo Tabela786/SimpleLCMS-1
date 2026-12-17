@@ -45,6 +45,7 @@ const ENTITY_LABELS: Record<string, string> = {
     reports: 'Reports',
     assignments: 'Matter Assignment',
     finances: 'Financial Access',
+    supervision: 'Supervision',
     ledger: 'Client Ledger',
     reconciliation: 'Reconciliation',
     client_funds: 'Client Funds',

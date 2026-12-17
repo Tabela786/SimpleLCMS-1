@@ -324,6 +324,21 @@ class Matter extends Model
         return $this->hasMany(Note::class);
     }
 
+    public function handovers(): HasMany
+    {
+        return $this->hasMany(MatterHandover::class);
+    }
+
+    public function closures(): HasMany
+    {
+        return $this->hasMany(MatterClosure::class);
+    }
+
+    public function fileReviews(): HasMany
+    {
+        return $this->hasMany(FileReview::class);
+    }
+
     public function trustEntries(): HasMany
     {
         return $this->hasMany(TrustEntry::class);

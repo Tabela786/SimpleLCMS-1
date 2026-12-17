@@ -16,7 +16,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
-import { cn, daysUntilDate, formatCurrency, formatDate, formatDateTime, formatTime, formatHearingRange, hasPermission, hasAnyPermission, isOverdueDate, splitDateTime, sanitizeUploadFilename, MATTER_STATUS_LABELS, MATTER_PRIORITY_LABELS, MATTER_PRIORITY_STYLES, PRACTICE_AREA_LABELS, shortName } from '@/lib/utils';
+import { cn, daysUntilDate, formatCurrency, formatDate, formatDateTime, formatDmy, formatTime, formatHearingRange, hasPermission, hasAnyPermission, isOverdueDate, splitDateTime, sanitizeUploadFilename, MATTER_STATUS_LABELS, MATTER_PRIORITY_LABELS, MATTER_PRIORITY_STYLES, PRACTICE_AREA_LABELS, shortName } from '@/lib/utils';
 import { UserAvatar } from '@/components/ui/user-avatar';
 import { AccountBadges } from '@/components/AccountBadge';
 import {
@@ -31,6 +31,7 @@ import LettersToSend, { type MatterLetterRow } from '@/components/letters/Letter
 import MatterConflicts from '@/components/conflicts/MatterConflicts';
 import type { ConflictCheckView, OtherPartyView } from '@/types';
 import { UploadQueueList } from '@/components/documents/UploadQueueList';
+import MatterFileMenu, { ClosureChecklistFields, UnreadHandoverBanner, type ClosureDefaults, type ClosureRecord, type FileReviewRow, type HandoverNote } from '@/components/matters/MatterFileMenu';
 
 // Mirrors the enum on expenses.category -- anything else is rejected by the
 // database, so the form offers exactly these.
@@ -88,9 +89,14 @@ interface Props {
     conflictChecks?: ConflictCheckView[];
     otherParties?: OtherPartyView[];
     canClearConflicts?: boolean;
+    handovers?: HandoverNote[];
+    fileReviews?: FileReviewRow[];
+    closure?: ClosureRecord | null;
+    closureDefaults?: ClosureDefaults;
+    canSupervise?: boolean;
 }
 
-export default function ShowMatter({ matter, users, viewFinancial, activeTimer: serverTimer, ledgerBalances, deletedDocuments = [], letters = [], conflictChecks = [], otherParties = [], canClearConflicts = false }: Props) {
+export default function ShowMatter({ matter, users, viewFinancial, activeTimer: serverTimer, ledgerBalances, deletedDocuments = [], letters = [], conflictChecks = [], otherParties = [], canClearConflicts = false, handovers = [], fileReviews = [], closure = null, closureDefaults, canSupervise = false }: Props) {
     const { auth } = usePage<PageProps>().props;
     // Page access enforces assignment, the can* flags below mirror the
     // backend gates exactly (module permission + closed-file freeze). Money
@@ -240,9 +246,33 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
     const [statusSaving, setStatusSaving] = useState(false);
     const openTasksCount = tasks.filter((t: any) => t.status !== 'done').length;
 
+    const openHandoverRef = useRef<(() => void) | null>(null);
+    const checklistDefaults: ClosureDefaults = closureDefaults ?? {
+        retention_until: '',
+        retention_years: 6,
+        client_money_nil: true,
+        client_money_balance: null,
+    };
+    const [closeBill, setCloseBill] = useState(false);
+    const [closeDocs, setCloseDocs] = useState(false);
+    const [closeRetention, setCloseRetention] = useState(checklistDefaults.retention_until);
+
+    function resetClosureFields() {
+        setCloseBill(false);
+        setCloseDocs(false);
+        setCloseRetention(checklistDefaults.retention_until);
+    }
+
     function submitStatusChange(next: 'closed' | 'open') {
         setStatusSaving(true);
-        router.patch(`/matters/${matter.id}`, { status: next }, {
+        router.patch(`/matters/${matter.id}`, {
+            status: next,
+            ...(next === 'closed' ? {
+                final_bill_settled: closeBill,
+                documents_filed: closeDocs,
+                retention_until: closeRetention,
+            } : {}),
+        }, {
             preserveScroll: true,
             onFinish: () => { setStatusSaving(false); setStatusDialog(null); },
         });
@@ -612,15 +642,23 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
     function openStatusModal() {
         setStatusValue(matter.status);
         setStatusError(null);
+        resetClosureFields();
         setStatusModalOpen(true);
     }
 
     function saveStatus() {
         if (!statusValue) return;
+        const becomingClosed = (statusValue === 'closed' || statusValue === 'archived')
+            && matter.status !== 'closed' && matter.status !== 'archived';
         setStatusModalSaving(true);
         setStatusError(null);
         router.put(`/matters/${matter.id}/status`, {
             status: statusValue,
+            ...(becomingClosed ? {
+                final_bill_settled: closeBill,
+                documents_filed: closeDocs,
+                retention_until: closeRetention,
+            } : {}),
         }, {
             preserveScroll: true,
             onSuccess: () => setStatusModalOpen(false),
@@ -1269,12 +1307,33 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                         </Link>
                     </Button>
                     )}
+                    <MatterFileMenu
+                        matterId={matter.id}
+                        matterNumber={matter.matter_number}
+                        isClosed={isClosed}
+                        canEdit={canEditMatter}
+                        canSupervise={canSupervise}
+                        isFirmAdmin={isFirmAdmin}
+                        userId={auth.user?.id}
+                        handovers={handovers}
+                        reviews={fileReviews}
+                        closureDefaults={checklistDefaults}
+                        onCloseFile={() => { resetClosureFields(); setStatusDialog('close'); }}
+                        onReopen={() => setStatusDialog('reopen')}
+                        bindOpenHandover={(open) => { openHandoverRef.current = open; }}
+                    />
                 </div>
                 {matterLocked && (
                     <div className="mb-5 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800">
                         <Lock className="h-4 w-4 shrink-0" />
                         <span>This matter is <strong>closed — read-only</strong>. Only a firm admin can make changes.</span>
                     </div>
+                )}
+                <UnreadHandoverBanner handovers={handovers} userId={auth.user?.id} onOpen={() => openHandoverRef.current?.()} />
+                {closure && (
+                    <p className="mb-4 text-sm text-muted-foreground">
+                        Closed by {closure.closed_by?.full_name ?? 'a colleague'} on {formatDmy(closure.closed_at)}. Keep until {formatDmy(closure.retention_until)}.
+                    </p>
                 )}
             </div>
 
@@ -1292,9 +1351,22 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                         <DialogDescription>
                             {statusDialog === 'reopen'
                                 ? 'The matter returns to the Opened tab and back into the Open counts.'
-                                : 'Closing moves the matter to the Closed tab and out of the Open counts. Time entries, documents, invoices and history are kept.'}
+                                : 'Tick the checklist. Client money must already be nil. Time entries, documents, invoices and history are kept.'}
                         </DialogDescription>
                     </DialogHeader>
+                    {statusDialog === 'close' && (
+                        <ClosureChecklistFields
+                            bill={closeBill}
+                            docs={closeDocs}
+                            retention={closeRetention}
+                            clientMoneyNil={checklistDefaults.client_money_nil}
+                            clientMoneyBalance={checklistDefaults.client_money_balance}
+                            retentionYears={checklistDefaults.retention_years}
+                            onBill={setCloseBill}
+                            onDocs={setCloseDocs}
+                            onRetention={setCloseRetention}
+                        />
+                    )}
                     {statusDialog === 'close' && (openTasksCount > 0 || totalOutstanding > 0) && (
                         <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
                             {openTasksCount > 0 && (
@@ -1322,7 +1394,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                         ) : (
                             <Button
                                 onClick={() => submitStatusChange('closed')}
-                                disabled={statusSaving}
+                                disabled={statusSaving || !closeBill || !closeDocs || !checklistDefaults.client_money_nil}
                                 className="bg-emerald-600 hover:bg-emerald-700"
                             >
                                 {statusSaving ? 'Closing…' : 'Close Matter'}
@@ -1354,7 +1426,20 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                 ))}
                             </SelectContent>
                         </Select>
-                        {(statusValue === 'closed' || statusValue === 'archived') && (
+                        {(statusValue === 'closed' || statusValue === 'archived') && matter.status !== 'closed' && matter.status !== 'archived' && (
+                            <ClosureChecklistFields
+                                bill={closeBill}
+                                docs={closeDocs}
+                                retention={closeRetention}
+                                clientMoneyNil={checklistDefaults.client_money_nil}
+                                clientMoneyBalance={checklistDefaults.client_money_balance}
+                                retentionYears={checklistDefaults.retention_years}
+                                onBill={setCloseBill}
+                                onDocs={setCloseDocs}
+                                onRetention={setCloseRetention}
+                            />
+                        )}
+                        {(statusValue === 'closed' || statusValue === 'archived') && (matter.status === 'closed' || matter.status === 'archived') && (
                             <p className="text-xs text-amber-700">Closing makes the file read-only for lawyers. Only a firm admin can reopen it.</p>
                         )}
                         {statusError && <p className="text-xs text-destructive">{statusError}</p>}
@@ -1363,7 +1448,10 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                         <Button variant="outline" onClick={() => setStatusModalOpen(false)} disabled={statusModalSaving}>
                             Cancel
                         </Button>
-                        <Button disabled={!statusValue || statusModalSaving} onClick={saveStatus}>
+                        <Button
+                            disabled={!statusValue || statusModalSaving || ((statusValue === 'closed' || statusValue === 'archived') && matter.status !== 'closed' && matter.status !== 'archived' && (!closeBill || !closeDocs || !checklistDefaults.client_money_nil))}
+                            onClick={saveStatus}
+                        >
                             {statusModalSaving ? 'Saving…' : 'Save'}
                         </Button>
                     </DialogFooter>

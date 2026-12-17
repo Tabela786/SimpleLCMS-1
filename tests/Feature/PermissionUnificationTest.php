@@ -119,6 +119,9 @@ class PermissionUnificationTest extends TestCase
         $this->actingAsUser($user)->get('/ledger/reconciliations')->assertForbidden();
         $this->actingAsUser($user)->get('/reports')->assertForbidden();
         $this->actingAsUser($user)->get('/activities')->assertForbidden();
+        $this->actingAsUser($user)->get('/holiday-cover')->assertForbidden();
+        $this->actingAsUser($user)->get('/file-reviews')->assertForbidden();
+        $this->actingAsUser($user)->get('/file-care')->assertForbidden();
 
         // Search surfaces contacts only — never matters, documents or tasks.
         // Faker names can begin with "Dr. " / "Mr. "; a raw 4-char slice may

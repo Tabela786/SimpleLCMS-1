@@ -30,7 +30,7 @@ class Firm extends Model
         'address_line1', 'address_line2', 'city', 'county', 'postcode',
         'phone', 'email', 'letter_from_email', 'website', 'timezone', 'default_hourly_rate',
         'invoice_prefix', 'invoice_sequence', 'credit_note_sequence', 'vat_rate', 'vat_registered', 'payment_terms_days',
-        'invoice_reminders_enabled', 'invoice_from_email',
+        'file_retention_years', 'invoice_reminders_enabled', 'invoice_from_email',
         'bank_name', 'bank_sort_code', 'bank_account_number', 'bank_account_name',
         'bank_iban', 'bank_swift_code', 'payment_instructions',
     ];
@@ -54,6 +54,7 @@ class Firm extends Model
             'vat_registered' => 'boolean',
             'invoice_reminders_enabled' => 'boolean',
             'credit_note_sequence' => 'integer',
+            'file_retention_years' => 'integer',
         ];
     }
 
@@ -89,6 +90,19 @@ class Firm extends Model
         }
 
         return (string) config('mail.from.address');
+    }
+
+    /** Years a closed file is kept. The closure checklist starts from this. */
+    public function retentionYears(): int
+    {
+        $years = (int) ($this->file_retention_years ?: 6);
+
+        return ($years >= 1 && $years <= 100) ? $years : 6;
+    }
+
+    public function defaultRetentionDate(): string
+    {
+        return now()->addYears($this->retentionYears())->toDateString();
     }
 
     public function getActivitylogOptions(): LogOptions

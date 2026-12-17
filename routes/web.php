@@ -17,16 +17,20 @@ use App\Http\Controllers\ContactNoteController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DataImportController;
 use App\Http\Controllers\DocumentController;
+use App\Http\Controllers\FileReviewController;
 use App\Http\Controllers\FirmSetupController;
 use App\Http\Controllers\HealthCheckController;
+use App\Http\Controllers\HolidayCoverController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\LedgerController;
 use App\Http\Controllers\LetterTemplateController;
 use App\Http\Controllers\MatterController;
 use App\Http\Controllers\MatterExpenseController;
+use App\Http\Controllers\MatterHandoverController;
 use App\Http\Controllers\MatterLetterController;
 use App\Http\Controllers\MatterNoteController;
 use App\Http\Controllers\MatterOtherPartyController;
+use App\Http\Controllers\MatterSummaryController;
 use App\Http\Controllers\MatterTimeEntryController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ProfileController;
@@ -165,6 +169,11 @@ Route::middleware(['auth', 'requires.two.factor', 'verified', 'set.tenant', 'red
     Route::put('/matters/{matter}/deadline', [MatterController::class, 'updateDeadline'])->name('matters.deadline');
     Route::put('/matters/{matter}/responsible', [MatterController::class, 'updateResponsible'])->name('matters.responsible');
     Route::put('/matters/{matter}/status', [MatterController::class, 'updateStatus'])->name('matters.status');
+    Route::get('/matters/{matter}/summary', [MatterSummaryController::class, 'show'])->name('matters.summary');
+    Route::get('/matters/{matter}/summary/pdf', [MatterSummaryController::class, 'pdf'])->name('matters.summary.pdf');
+    Route::put('/matters/{matter}/handovers/{handover}', [MatterHandoverController::class, 'update'])->name('matters.handovers.update');
+    Route::post('/matters/{matter}/handovers/{handover}/read', [MatterHandoverController::class, 'markRead'])->name('matters.handovers.read');
+    Route::post('/matters/{matter}/reviews', [FileReviewController::class, 'store'])->name('matters.reviews.store');
     Route::post('/matters/{matter}/notes', [MatterNoteController::class, 'store'])->name('matters.notes.store');
     Route::put('/matters/{matter}/notes/{note}', [MatterNoteController::class, 'update'])->name('matters.notes.update');
     Route::delete('/matters/{matter}/notes/{note}', [MatterNoteController::class, 'destroy'])->name('matters.notes.destroy');
@@ -247,6 +256,28 @@ Route::middleware(['auth', 'requires.two.factor', 'verified', 'set.tenant', 'red
     Route::post('/tasks', [TaskController::class, 'store'])->name('tasks.store');
     Route::put('/tasks/{task}', [TaskController::class, 'update'])->name('tasks.update');
     Route::delete('/tasks/{task}', [TaskController::class, 'destroy'])->name('tasks.destroy');
+
+    Route::get('/file-care', function (Request $request) {
+        $user = $request->user();
+        abort_unless($user->is_active, 403);
+        if ($user->isFirmAdmin()
+            || $user->hasPermissionTo('view_matters')
+            || $user->hasPermissionTo('view_all_matters')
+            || $user->hasPermissionTo('view_tasks')
+            || $user->hasPermissionTo('view_calendar')) {
+            return redirect()->route('holiday-cover.index');
+        }
+        if ($user->hasPermissionTo('manage_supervision')) {
+            return redirect()->route('file-reviews.index');
+        }
+        abort(403);
+    })->name('file-care.home');
+    Route::get('/holiday-cover', [HolidayCoverController::class, 'index'])->name('holiday-cover.index');
+    Route::get('/holiday-cover/print', [HolidayCoverController::class, 'print'])->name('holiday-cover.print');
+    Route::get('/holiday-cover/pdf', [HolidayCoverController::class, 'pdf'])->name('holiday-cover.pdf');
+    Route::post('/holiday-cover/assign', [HolidayCoverController::class, 'assign'])->name('holiday-cover.assign');
+    Route::post('/holiday-cover/assign-all', [HolidayCoverController::class, 'assignAll'])->name('holiday-cover.assign-all');
+    Route::get('/file-reviews', [FileReviewController::class, 'index'])->name('file-reviews.index');
 
     // Calendar
     Route::get('/calendar', [CalendarController::class, 'index'])->name('calendar.index');

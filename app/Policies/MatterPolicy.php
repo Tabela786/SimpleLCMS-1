@@ -70,4 +70,18 @@ class MatterPolicy
             && $user->hasPermissionTo('delete_matters'))
             || (! $matter->isClosed() && $user->hasPermissionTo('delete_all_matters'));
     }
+
+    /**
+     * File reviews. Firm admins hold manage_supervision; a partner is given
+     * the same permission without becoming a firm admin. Assignment is not
+     * required: supervision is of the firm's files, not only one's own.
+     */
+    public function supervise(User $user, Matter $matter): bool
+    {
+        if (! $user->is_active || ! $user->firm_id || $matter->firm_id !== $user->firm_id) {
+            return false;
+        }
+
+        return $user->isFirmAdmin() || $user->hasPermissionTo('manage_supervision');
+    }
 }

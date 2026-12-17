@@ -26,7 +26,11 @@ class MatterStatusTest extends TestCase
 
         foreach (Matter::ALL_STATUSES as $status) {
             $this->actingAsUser($admin)
-                ->patch("/matters/{$matter->id}", ['status' => $status])
+                ->patch("/matters/{$matter->id}", [
+                    'status' => $status,
+                    'final_bill_settled' => true,
+                    'documents_filed' => true,
+                ])
                 ->assertRedirect();
 
             $this->assertDatabaseHas('matters', ['id' => $matter->id, 'status' => $status]);
@@ -159,7 +163,11 @@ class MatterStatusTest extends TestCase
         $matter = Matter::factory()->forFirm($firm, $admin)->create(['status' => 'open']);
 
         $this->actingAsUser($admin)
-            ->patch("/matters/{$matter->id}", ['status' => 'closed'])
+            ->patch("/matters/{$matter->id}", [
+                'status' => 'closed',
+                'final_bill_settled' => true,
+                'documents_filed' => true,
+            ])
             ->assertRedirect();
 
         $this->assertDatabaseHas('matters', ['id' => $matter->id, 'status' => 'closed']);
@@ -250,7 +258,11 @@ class MatterStatusTest extends TestCase
 
         // Closing stamps closed_at.
         $this->actingAsUser($lawyer)
-            ->put("/matters/{$matter->id}/status", ['status' => 'closed'])
+            ->put("/matters/{$matter->id}/status", [
+                'status' => 'closed',
+                'final_bill_settled' => true,
+                'documents_filed' => true,
+            ])
             ->assertRedirect();
         $this->assertSame('closed', $matter->fresh()->status);
         $this->assertNotNull($matter->fresh()->closed_at);

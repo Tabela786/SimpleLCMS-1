@@ -158,6 +158,9 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
     const [statusValue, setStatusValue] = useState('');
     const [statusSaving, setStatusSaving] = useState(false);
     const [statusError, setStatusError] = useState<string | null>(null);
+    const [closeBill, setCloseBill] = useState(false);
+    const [closeDocs, setCloseDocs] = useState(false);
+    const [closeRetention, setCloseRetention] = useState('');
 
     const openResponsibleModal = (matter: Matter) => {
         setEditingResponsible(matter);
@@ -169,6 +172,9 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
         setEditingStatus(matter);
         setStatusValue(matter.status);
         setStatusError(null);
+        setCloseBill(false);
+        setCloseDocs(false);
+        setCloseRetention('');
     };
     const filteredUsers = users.filter((u) =>
         u.full_name.toLowerCase().includes(responsibleSearch.trim().toLowerCase())
@@ -188,10 +194,17 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
     }
     function saveStatus() {
         if (!editingStatus || !statusValue) return;
+        const becomingClosed = (statusValue === 'closed' || statusValue === 'archived')
+            && editingStatus.status !== 'closed' && editingStatus.status !== 'archived';
         setStatusSaving(true);
         setStatusError(null);
         router.put(`/matters/${editingStatus.id}/status`, {
             status: statusValue,
+            ...(becomingClosed ? {
+                final_bill_settled: closeBill,
+                documents_filed: closeDocs,
+                retention_until: closeRetention,
+            } : {}),
         }, {
             preserveScroll: true,
             onSuccess: () => { setEditingStatus(null); router.reload({ only: ['matters'] }); },
@@ -1028,7 +1041,24 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
                                 ))}
                             </SelectContent>
                         </Select>
-                        {(statusValue === 'closed' || statusValue === 'archived') && (
+                        {(statusValue === 'closed' || statusValue === 'archived') && editingStatus && editingStatus.status !== 'closed' && editingStatus.status !== 'archived' && (
+                            <div className="space-y-3 pt-1">
+                                <p className="text-xs text-amber-700">The file will not close while client money is still held. Tick both boxes. Leave the date blank to use the firm’s retention period (usually 6 years).</p>
+                                <label className="flex items-start gap-2 text-sm">
+                                    <input type="checkbox" className="mt-0.5 h-4 w-4" checked={closeBill} onChange={(e) => setCloseBill(e.target.checked)} />
+                                    <span>Final bill has been issued and paid, or written off</span>
+                                </label>
+                                <label className="flex items-start gap-2 text-sm">
+                                    <input type="checkbox" className="mt-0.5 h-4 w-4" checked={closeDocs} onChange={(e) => setCloseDocs(e.target.checked)} />
+                                    <span>Documents have been filed</span>
+                                </label>
+                                <div className="space-y-1">
+                                    <Label htmlFor="index_retention">Destruction date</Label>
+                                    <Input id="index_retention" type="date" value={closeRetention} onChange={(e) => setCloseRetention(e.target.value)} />
+                                </div>
+                            </div>
+                        )}
+                        {(statusValue === 'closed' || statusValue === 'archived') && editingStatus && (editingStatus.status === 'closed' || editingStatus.status === 'archived') && (
                             <p className="text-xs text-amber-700">Closing makes the file read-only for lawyers. Only a firm admin can reopen it.</p>
                         )}
                         {statusError && <p className="text-xs text-destructive">{statusError}</p>}
@@ -1037,7 +1067,10 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
                         <Button variant="outline" onClick={() => setEditingStatus(null)} disabled={statusSaving}>
                             Cancel
                         </Button>
-                        <Button disabled={!statusValue || statusSaving} onClick={saveStatus}>
+                        <Button
+                            disabled={!statusValue || statusSaving || ((statusValue === 'closed' || statusValue === 'archived') && !!editingStatus && editingStatus.status !== 'closed' && editingStatus.status !== 'archived' && (!closeBill || !closeDocs))}
+                            onClick={saveStatus}
+                        >
                             {statusSaving ? 'Saving…' : 'Save'}
                         </Button>
                     </DialogFooter>

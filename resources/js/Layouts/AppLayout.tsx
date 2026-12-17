@@ -78,6 +78,11 @@ const navItems: NavItem[] = [
             { label: 'Calendar', href: '/calendar', icon: Calendar,    routeName: 'calendar.index', permission: 'view_calendar' },
             { label: 'Tasks',    href: '/tasks',    icon: CheckSquare, routeName: 'tasks.index',    permission: 'view_tasks' },
         ] },
+    { label: 'File care', href: '/file-care', icon: ClipboardList, routeName: 'file-care.group', groupOnly: true,
+        children: [
+            { label: 'Holiday cover', href: '/holiday-cover', icon: Calendar, routeName: 'holiday-cover.index', permission: ['view_matters', 'view_all_matters', 'view_tasks', 'view_calendar'] },
+            { label: 'File reviews', href: '/file-reviews', icon: ShieldCheck, routeName: 'file-reviews.index', permission: 'manage_supervision' },
+        ] },
     { label: 'Insights', href: '/reports', icon: BarChart2, routeName: 'insights.group', groupOnly: true,
         children: [
             { label: 'Activities', href: '/activities', icon: Activity,  routeName: 'activities.index', adminOnly: true },
