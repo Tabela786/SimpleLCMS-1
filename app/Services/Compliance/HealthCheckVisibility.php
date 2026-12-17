@@ -4,6 +4,7 @@ namespace App\Services\Compliance;
 
 use App\Models\HealthAlert;
 use App\Models\User;
+use Illuminate\Support\Carbon;
 
 /**
  * Who may see an alert.
@@ -63,7 +64,26 @@ class HealthCheckVisibility
             ->whereIn('status', [HealthAlert::STATUS_OPEN, HealthAlert::STATUS_REVIEWED])
             ->with(['matter.assignees'])
             ->get()
-            ->filter(fn (HealthAlert $alert) => $this->visible($alert, $user))
+            ->filter(fn (HealthAlert $alert) => $this->visible($alert, $user) && $this->shownOnToday($alert))
             ->count();
+    }
+
+    /**
+     * The Health check page opens on Today. A serious problem stays on that
+     * list however old it is. Anything else is listed only when it was
+     * flagged today or yesterday. The dashboard uses this same rule.
+     */
+    public function shownOnToday(HealthAlert $alert): bool
+    {
+        if ($alert->isSerious()) {
+            return true;
+        }
+
+        $detected = $alert->detected_at?->copy()->timezone('Europe/London');
+        if (! $detected) {
+            return false;
+        }
+
+        return $detected->gte(Carbon::now('Europe/London')->startOfDay()->subDay());
     }
 }

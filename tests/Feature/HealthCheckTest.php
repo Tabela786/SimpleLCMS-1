@@ -664,6 +664,38 @@ class HealthCheckTest extends TestCase
                 ->missing('alerts'));
     }
 
+    public function test_dashboard_attention_matches_todays_health_check(): void
+    {
+        [$firm, $admin] = $this->createFirmAndAdmin();
+        $partner = User::factory()->forFirm($firm)->create(['role' => 'lawyer']);
+        $this->assignFirmRole($partner, 'partner');
+        $this->reconcile($firm, $admin);
+        $matter = $this->matter($firm, $admin);
+        TimeEntry::factory()->forMatter($matter)->forUser($admin)->create([
+            'date' => now()->subDays(90)->toDateString(),
+            'billable' => true,
+            'billed' => false,
+        ]);
+
+        app(HealthCheckScanner::class)->scan($firm);
+        $alert = HealthAlert::where('firm_id', $firm->id)->where('check_key', 'unbilled_time')->first();
+        $this->assertNotNull($alert);
+        $this->assertSame(HealthAlert::SEVERITY_ATTENTION, $alert->severity);
+        $alert->forceFill(['detected_at' => now()->subDays(10)])->save();
+
+        $this->actingAsUser($partner)->get('/dashboard')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('healthAttention', 0));
+
+        $this->actingAsUser($partner)->get('/compliance')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('period', 'today')
+                ->where('counts.today', 0)
+                ->where('counts.month', fn ($count) => $count >= 1)
+                ->where('alerts', []));
+    }
+
     public function test_schedule_is_hourly_serious_monday_weekly_and_monthly(): void
     {
         $events = collect(app(Schedule::class)->events());

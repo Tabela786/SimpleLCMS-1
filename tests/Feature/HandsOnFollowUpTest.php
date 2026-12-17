@@ -161,6 +161,63 @@ class HandsOnFollowUpTest extends TestCase
         $this->assertDatabaseHas('matters', ['name' => 'Second new file', 'matter_number' => "GA-{$year}-0002"]);
     }
 
+    public function test_a_blank_matter_prefix_uses_the_firm_name_not_the_invoice_prefix(): void
+    {
+        [$firm, $admin] = $this->createFirmAndAdmin([
+            'name' => 'Godwin Austen Solicitors',
+            'invoice_prefix' => 'INV',
+            'matter_prefix' => null,
+        ]);
+        $contact = \App\Models\Contact::factory()->forFirm($firm)->create([
+            'name' => 'Ann Example',
+            'type' => 'individual',
+            'first_name' => 'Ann',
+            'last_name' => 'Example',
+        ]);
+
+        $this->actingAsUser($admin)->post('/matters', [
+            'name' => 'Named from the firm',
+            'practice_area' => 'litigation',
+            'fee_arrangement' => 'hourly_rate',
+            'responsible_user_id' => $admin->id,
+            'contact_ids' => [$contact->id],
+            'conflict_check_id' => $this->clearedConflictCheckId($admin, $contact),
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $year = now()->format('Y');
+        $this->assertDatabaseHas('matters', ['name' => 'Named from the firm', 'matter_number' => "GA-{$year}-0001"]);
+        $this->assertSame('GA', $firm->fresh()->matter_prefix);
+    }
+
+    public function test_a_firm_name_with_no_main_words_uses_mat(): void
+    {
+        [$firm, $admin] = $this->createFirmAndAdmin([
+            'name' => 'Law & Co',
+            'invoice_prefix' => 'INV',
+            'matter_prefix' => null,
+        ]);
+        $contact = \App\Models\Contact::factory()->forFirm($firm)->create([
+            'name' => 'Ben Example',
+            'type' => 'individual',
+            'first_name' => 'Ben',
+            'last_name' => 'Example',
+        ]);
+
+        $this->actingAsUser($admin)->post('/matters', [
+            'name' => 'Fallback file',
+            'practice_area' => 'litigation',
+            'fee_arrangement' => 'hourly_rate',
+            'responsible_user_id' => $admin->id,
+            'contact_ids' => [$contact->id],
+            'conflict_check_id' => $this->clearedConflictCheckId($admin, $contact),
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('matters', [
+            'name' => 'Fallback file',
+            'matter_number' => 'MAT-'.now()->format('Y').'-0001',
+        ]);
+    }
+
     public function test_a_sample_letter_can_still_be_sent(): void
     {
         [$firm, $admin] = $this->createFirmAndAdmin(['letter_from_email' => 'office@example.test']);

@@ -46,7 +46,10 @@ class MatterTest extends TestCase
 
     public function test_matter_number_uses_year_plus_random_digits(): void
     {
-        [$firm, $admin] = $this->createFirmAndAdmin();
+        [$firm, $admin] = $this->createFirmAndAdmin([
+            'name' => 'Godwin Austen Solicitors',
+            'invoice_prefix' => 'INV',
+        ]);
         $contact = Contact::factory()->forFirm($firm)->create();
 
         $this->actingAsUser($admin)->post('/matters', [
@@ -60,9 +63,9 @@ class MatterTest extends TestCase
 
         $number = Matter::where('firm_id', $firm->id)->value('matter_number');
 
-        // PREFIX-YEAR-SEQUENCE. The old year-random-initials form is no longer issued.
+        // Initials of the firm name. The invoice prefix INV is not used.
         $this->assertMatchesRegularExpression(
-            '/^[A-Z0-9]{2,8}-'.now()->format('Y').'-\d{4}$/',
+            '/^GA-'.now()->format('Y').'-\d{4}$/',
             $number
         );
     }

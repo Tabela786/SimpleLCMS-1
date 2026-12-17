@@ -95,8 +95,9 @@ class Firm extends Model
 
     /**
      * Letters used at the start of a new matter reference, such as GA in
-     * GA-2026-0001. A saved prefix wins. Otherwise the invoice prefix, then
-     * the firm name. Existing matter numbers are never rewritten.
+     * GA-2026-0001. A saved prefix wins. Otherwise the initials of the
+     * firm's name, never the invoice prefix (that would look like an
+     * invoice number). Existing matter numbers are never rewritten.
      */
     public function matterReferencePrefix(): string
     {
@@ -105,14 +106,20 @@ class Firm extends Model
             return substr($stored, 0, 8);
         }
 
-        $fromInvoice = strtoupper((string) preg_replace('/[^A-Za-z]/', '', (string) $this->invoice_prefix));
-        if (strlen($fromInvoice) >= 2) {
-            return substr($fromInvoice, 0, 4);
+        $skip = ['solicitors', 'solicitor', 'ltd', 'limited', 'llp', 'law', 'co', 'company', 'plc', 'inc', 'and', 'the', 'of'];
+        $words = preg_split('/[^A-Za-z0-9]+/', (string) $this->name, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $initials = '';
+        foreach ($words as $word) {
+            if (in_array(strtolower($word), $skip, true)) {
+                continue;
+            }
+            $initials .= strtoupper($word[0]);
+            if (strlen($initials) === 4) {
+                break;
+            }
         }
 
-        $letters = strtoupper((string) preg_replace('/[^A-Za-z]/', '', (string) $this->name));
-
-        return substr($letters !== '' ? $letters : 'MAT', 0, 4);
+        return $initials !== '' ? $initials : 'MAT';
     }
 
     /** Years a closed file is kept. The closure checklist starts from this. */

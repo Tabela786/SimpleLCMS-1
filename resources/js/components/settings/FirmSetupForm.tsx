@@ -216,7 +216,7 @@ export default function FirmSetupForm({ firm, isSuperAdmin }: FirmSetupFormProps
                                         maxLength={8}
                                         className="h-10"
                                     />
-                                    <p className="text-xs text-muted-foreground">New matters are numbered PREFIX-YEAR-SEQUENCE, for example GA-2026-0001. Existing numbers stay as they are.</p>
+                                    <p className="text-xs text-muted-foreground">New matters are numbered PREFIX-YEAR-SEQUENCE, for example GA-2026-0001. Leave this blank to use the initials of the firm name (Godwin Austen Solicitors becomes GA). It is never taken from the invoice prefix. Existing numbers stay as they are.</p>
                                     {errors.matter_prefix && <p className="text-xs text-destructive">{errors.matter_prefix}</p>}
                                     <Label htmlFor="invoice_prefix">Invoice prefix</Label>
                                     <Input

@@ -561,8 +561,8 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
                 )}
 
                 {/* Page content */}
-                <main className="min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain bg-background p-3 sm:p-5 lg:p-10">
-                    <div className="mx-auto w-full max-w-7xl">
+                <main className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain bg-background p-3 sm:p-5 lg:p-10">
+                    <div className="mx-auto w-full min-w-0 max-w-7xl">
                         {children}
                     </div>
                 </main>

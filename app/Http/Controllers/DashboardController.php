@@ -9,6 +9,7 @@ use App\Models\Payment;
 use App\Models\Task;
 use App\Models\TimeEntry;
 use App\Models\TrustEntry;
+use App\Services\Compliance\HealthCheckScanner;
 use App\Services\Compliance\HealthCheckVisibility;
 use App\Support\ReconciliationAttention;
 use Illuminate\Http\RedirectResponse;
@@ -168,8 +169,22 @@ class DashboardController extends Controller
             'reconciliationNotice' => $viewFinancial
                 ? ReconciliationAttention::message($firmId)
                 : null,
-            'healthAttention' => app(HealthCheckVisibility::class)->openCount($user),
+            'healthAttention' => $this->healthAttention($user),
         ]);
+    }
+
+    /**
+     * Same number the Health check page shows on its Today tab. The scan
+     * runs first, as it does when that page opens, so a cleared problem
+     * is not still counted here.
+     */
+    private function healthAttention($user): int
+    {
+        if ($user->firm) {
+            app(HealthCheckScanner::class)->scan($user->firm);
+        }
+
+        return app(HealthCheckVisibility::class)->openCount($user);
     }
 
     /**

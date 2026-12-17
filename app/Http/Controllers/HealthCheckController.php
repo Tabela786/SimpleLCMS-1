@@ -201,7 +201,7 @@ class HealthCheckController extends Controller
         $today = Carbon::now('Europe/London')->startOfDay();
 
         return match ($period) {
-            'today' => $alert->isSerious() || $detected->gte($today->copy()->subDay()),
+            'today' => $this->visibility->shownOnToday($alert),
             'week' => $detected->gte($today->copy()->startOfWeek(Carbon::MONDAY)),
             'month' => $detected->gte($today->copy()->startOfMonth()),
             default => false,

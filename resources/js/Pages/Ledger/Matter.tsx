@@ -112,9 +112,9 @@ export default function MatterLedger({ matter, postings, balances, awaiting = []
         <AppLayout title={`Ledger — ${matter.name}`}>
             <Head title={`Ledger — ${matter.name}`} />
 
-            <div className="mb-6 flex flex-col gap-3">
-                <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
+            <div className="mb-6 flex min-w-0 max-w-full flex-col gap-3">
+                <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+                    <div className="flex min-w-0 flex-wrap items-center gap-3">
                         <Button asChild variant="ghost" size="sm" className="-ml-2 text-muted-foreground hover:text-foreground">
                             <Link href={`/matters/${matter.id}`} className="inline-flex items-center gap-1.5">
                                 <ArrowLeft className="h-4 w-4" />
@@ -178,29 +178,29 @@ export default function MatterLedger({ matter, postings, balances, awaiting = []
                 </div>
             )}
 
-            <Card className="max-w-full min-w-0 overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm">
-                <CardContent className="p-0">
+            <Card className="min-w-0 max-w-full overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm">
+                <CardContent className="min-w-0 p-0">
                     {postings.length === 0 ? (
                         <div className="py-16 text-center">
                             <p className="font-medium text-foreground mb-1">No ledger entries yet</p>
                             <p className="text-sm text-muted-foreground">Record the first receipt to open this matter&apos;s ledger.</p>
                         </div>
                     ) : (
-                        <div className="w-full max-w-full overflow-x-auto">
-                            <Table className="min-w-[1100px]">
+                        <div className="w-full min-w-0 max-w-full overflow-x-auto">
+                            <Table className="w-full table-fixed">
                                 <TableHeader>
                                     <TableHeaderRow>
-                                        <TableHead>Date</TableHead>
-                                        <TableHead className="min-w-[220px]">Details / Narrative</TableHead>
-                                        <TableHead>Ref</TableHead>
-                                        <TableHead>Type</TableHead>
-                                        <TableHead className="text-right">Client DR</TableHead>
-                                        <TableHead className="text-right">Client CR</TableHead>
-                                        <TableHead className="text-right">Client Bal</TableHead>
-                                        <TableHead className="text-right">Office DR</TableHead>
-                                        <TableHead className="text-right">Office CR</TableHead>
-                                        <TableHead className="text-right">Office Bal</TableHead>
-                                        {canReverse && !ledgerLocked && <TableHead><span className="sr-only">Actions</span></TableHead>}
+                                        <TableHead className="w-[11%] whitespace-normal px-2">Date</TableHead>
+                                        <TableHead className="whitespace-normal px-2">Details</TableHead>
+                                        <TableHead className="w-[8%] whitespace-normal px-2">Ref</TableHead>
+                                        <TableHead className="w-[12%] whitespace-normal px-2">Type</TableHead>
+                                        <TableHead className="w-[8%] whitespace-normal px-2 text-right">Client DR</TableHead>
+                                        <TableHead className="w-[8%] whitespace-normal px-2 text-right">Client CR</TableHead>
+                                        <TableHead className="w-[9%] whitespace-normal px-2 text-right">Client Bal</TableHead>
+                                        <TableHead className="w-[8%] whitespace-normal px-2 text-right">Office DR</TableHead>
+                                        <TableHead className="w-[8%] whitespace-normal px-2 text-right">Office CR</TableHead>
+                                        <TableHead className="w-[9%] whitespace-normal px-2 text-right">Office Bal</TableHead>
+                                        {canReverse && !ledgerLocked && <TableHead className="w-[8%] whitespace-normal px-2 text-right"><span className="sr-only">Actions</span></TableHead>}
                                     </TableHeaderRow>
                                 </TableHeader>
                                 <TableBody>
@@ -211,8 +211,8 @@ export default function MatterLedger({ matter, postings, balances, awaiting = []
                                         const isClient = posting.account_type === 'matter_client';
                                         return (
                                             <TableRow key={posting.id} className={cn(txn?.transaction_type === 'reversal' && 'bg-muted/30')}>
-                                                <TableCell className="whitespace-nowrap text-muted-foreground">{formatDate(posting.value_date)}</TableCell>
-                                                <TableCell className="max-w-[260px]">
+                                                <TableCell className="whitespace-nowrap px-2 text-muted-foreground">{formatDate(posting.value_date)}</TableCell>
+                                                <TableCell className="px-2">
                                                     <p className="truncate text-sm text-foreground" title={txn?.narrative}>{txn?.narrative ?? '—'}</p>
                                                     {txn?.approver && (
                                                         <ApprovalTrail
@@ -226,8 +226,8 @@ export default function MatterLedger({ matter, postings, balances, awaiting = []
                                                         />
                                                     )}
                                                 </TableCell>
-                                                <TableCell className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">{txn?.reference ?? '—'}</TableCell>
-                                                <TableCell>
+                                                <TableCell className="truncate px-2 text-xs tabular-nums text-muted-foreground" title={txn?.reference ?? undefined}>{txn?.reference ?? '—'}</TableCell>
+                                                <TableCell className="px-2">
                                                     <span className={cn(
                                                         'inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium',
                                                         txn?.transaction_type === 'reversal'
@@ -237,16 +237,16 @@ export default function MatterLedger({ matter, postings, balances, awaiting = []
                                                         {clientMoneyLabel(txn?.transaction_type, txn?.payee_kind)}
                                                     </span>
                                                 </TableCell>
-                                                <TableCell className="text-right tabular-nums">{isClient && posting.entry_type === 'debit' ? gbp(posting.amount) : '—'}</TableCell>
-                                                <TableCell className="text-right tabular-nums">{isClient && posting.entry_type === 'credit' ? gbp(posting.amount) : '—'}</TableCell>
-                                                <TableCell className="text-right tabular-nums font-medium">
+                                                <TableCell className="px-2 text-right text-xs tabular-nums">{isClient && posting.entry_type === 'debit' ? gbp(posting.amount) : '—'}</TableCell>
+                                                <TableCell className="px-2 text-right text-xs tabular-nums">{isClient && posting.entry_type === 'credit' ? gbp(posting.amount) : '—'}</TableCell>
+                                                <TableCell className="px-2 text-right text-xs font-medium tabular-nums">
                                                     {isClient && posting.balance_after !== null ? (
                                                         <>{gbp(posting.balance_after)} <span className="text-muted-foreground">{parseFloat(posting.balance_after) < 0 ? 'DR' : 'CR'}</span></>
                                                     ) : '—'}
                                                 </TableCell>
-                                                <TableCell className="text-right tabular-nums">{!isClient && posting.entry_type === 'debit' ? gbp(posting.amount) : '—'}</TableCell>
-                                                <TableCell className="text-right tabular-nums">{!isClient && posting.entry_type === 'credit' ? gbp(posting.amount) : '—'}</TableCell>
-                                                <TableCell className="text-right tabular-nums font-medium">
+                                                <TableCell className="px-2 text-right text-xs tabular-nums">{!isClient && posting.entry_type === 'debit' ? gbp(posting.amount) : '—'}</TableCell>
+                                                <TableCell className="px-2 text-right text-xs tabular-nums">{!isClient && posting.entry_type === 'credit' ? gbp(posting.amount) : '—'}</TableCell>
+                                                <TableCell className="px-2 text-right text-xs font-medium tabular-nums">
                                                     {!isClient && posting.balance_after !== null ? (
                                                         <>{gbp(Math.abs(parseFloat(posting.balance_after)))} <span className="text-muted-foreground">{parseFloat(posting.balance_after) < 0 ? 'CR' : 'DR'}</span></>
                                                     ) : '—'}
