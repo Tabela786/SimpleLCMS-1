@@ -123,8 +123,24 @@ class SettingsController extends Controller
         $canManageLetterTemplates = (bool) ($firm && $user->is_active && (
             $user->isFirmAdmin() || $user->hasPermissionTo('manage_letter_templates')
         ));
+        $canManageInvoiceTemplates = (bool) ($firm && $user->is_active && (
+            $user->isFirmAdmin()
+            || $user->hasRole('partner')
+            || $user->hasRole('cofa')
+            || $user->hasPermissionTo('manage_letter_templates')
+        ));
 
         $letterTemplateRows = [];
+        $invoiceTemplate = null;
+        if ($canManageLetterTemplates || $canManageInvoiceTemplates) {
+            $stored = LetterTemplate::where('firm_id', $firmId)->get();
+            $invoiceRow = $stored->first(fn ($row) => $row->kind === 'invoice' && $row->matter_type === 'default');
+            $invoiceTemplate = $invoiceRow ? [
+                'id' => $invoiceRow->id,
+                'original_name' => $invoiceRow->original_name,
+                'updated_at' => $invoiceRow->updated_at?->toIso8601String(),
+            ] : null;
+        }
         if ($canManageLetterTemplates) {
             $stored = LetterTemplate::where('firm_id', $firmId)->get();
             foreach (LetterCatalogue::MATTER_TYPES as $type => $typeLabel) {
@@ -178,6 +194,9 @@ class SettingsController extends Controller
             'canManageTeam' => $canManageTeam,
             'canManageRoles' => $canManageRoles,
             'canManageLetterTemplates' => $canManageLetterTemplates,
+            'canManageInvoiceTemplates' => $canManageInvoiceTemplates,
+            'invoiceTemplate' => $invoiceTemplate,
+            'invoiceMergeFields' => \App\Services\InvoiceTemplateService::mergeFields(),
             'firm' => $canEditFirm ? $firm : null,
             'matterReferenceFormats' => $matterReferenceFormats,
             'isSuperAdmin' => $user->hasRole('super_admin'),

@@ -16,11 +16,16 @@ class LetterTemplateController extends Controller
 {
     public function store(Request $request): RedirectResponse
     {
-        $this->authorizeManage($request);
+        $invoiceUpload = $request->input('kind') === 'invoice';
+        if ($invoiceUpload) {
+            $this->authorizeInvoiceManage($request);
+        } else {
+            $this->authorizeManage($request);
+        }
 
         $validated = $request->validate([
-            'kind' => ['required', Rule::in(array_keys(LetterCatalogue::KINDS))],
-            'matter_type' => ['required', Rule::in(array_keys(LetterCatalogue::MATTER_TYPES))],
+            'kind' => ['required', Rule::in([...array_keys(LetterCatalogue::KINDS), 'invoice'])],
+            'matter_type' => ['required', Rule::in($invoiceUpload ? ['default'] : array_keys(LetterCatalogue::MATTER_TYPES))],
             'file' => ['required', 'file', 'max:10240'],
         ]);
 
@@ -67,12 +72,14 @@ class LetterTemplateController extends Controller
             ])
             ->log($existing ? 'letter_template_replaced' : 'letter_template_uploaded');
 
-        return back()->with('success', 'Template saved. New matters will use this file. Letters already prepared are left as they are.');
+        return back()->with('success', $invoiceUpload
+            ? 'Invoice template saved. Download Word on an invoice will use this file. The PDF invoice is unchanged.'
+            : 'Template saved. New matters will use this file. Letters already prepared are left as they are.');
     }
 
     public function destroy(Request $request, LetterTemplate $template): RedirectResponse
     {
-        $this->authorizeManage($request);
+        $this->authorizeTemplate($request, $template);
         abort_unless($template->firm_id === $request->user()->firm_id, 404);
 
         $path = $template->storage_path;
@@ -91,12 +98,14 @@ class LetterTemplateController extends Controller
             Storage::disk('local')->delete($path);
         }
 
-        return back()->with('success', 'Template removed. Until you upload another, new matters of this type will use the sample.');
+        return back()->with('success', $template->kind === 'invoice'
+            ? 'Invoice template removed. Invoices still download as PDF.'
+            : 'Template removed. Until you upload another, new matters of this type will use the sample.');
     }
 
     public function download(Request $request, LetterTemplate $template): StreamedResponse
     {
-        $this->authorizeManage($request);
+        $this->authorizeTemplate($request, $template);
         abort_unless($template->firm_id === $request->user()->firm_id, 404);
         abort_unless(Storage::disk('local')->exists($template->storage_path), 404);
 
@@ -135,5 +144,29 @@ class LetterTemplateController extends Controller
             $user->isFirmAdmin() || $user->hasPermissionTo('manage_letter_templates'),
             403,
         );
+    }
+
+    private function authorizeInvoiceManage(Request $request): void
+    {
+        $user = $request->user();
+        abort_unless($user && $user->is_active && $user->firm_id, 403);
+        abort_unless(
+            $user->isFirmAdmin()
+                || $user->hasRole('partner')
+                || $user->hasRole('cofa')
+                || $user->hasPermissionTo('manage_letter_templates'),
+            403,
+        );
+    }
+
+    private function authorizeTemplate(Request $request, LetterTemplate $template): void
+    {
+        if ($template->kind === 'invoice') {
+            $this->authorizeInvoiceManage($request);
+
+            return;
+        }
+
+        $this->authorizeManage($request);
     }
 }

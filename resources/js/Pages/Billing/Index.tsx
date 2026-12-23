@@ -26,6 +26,7 @@ interface Props {
     stats: { total_outstanding: number; overdue_amount: number; paid_this_month: number; draft_count: number; };
     filters: { status?: string; search?: string; matter_id?: string; user_id?: string; timeframe?: string; date_from?: string; date_to?: string; date_field?: string; sort_by?: string | null; sort_dir?: 'asc' | 'desc' | null };
     filterOptions: { matters: { id: string; name: string; matter_number: string }[]; users: { id: string; full_name: string }[]; };
+    hasInvoiceTemplate?: boolean;
 }
 
 const statusVariant: Record<string, 'default' | 'success' | 'warning' | 'destructive' | 'secondary' | 'info'> = {
@@ -39,7 +40,7 @@ const TIMEFRAMES = [
     { value: 'month', label: 'Month' }, { value: 'quarter', label: 'Quarter' }, { value: 'ytd', label: 'YTD' }, { value: 'custom', label: 'Custom' },
 ];
 
-export default function BillingIndex({ invoices, stats, filters, filterOptions }: Props) {
+export default function BillingIndex({ invoices, stats, filters, filterOptions, hasInvoiceTemplate = false }: Props) {
     const { auth } = usePage<PageProps>().props;
     const userRoles = auth.user?.roles ?? [];
     const canCreateInvoice = userRoles.includes('firm_admin') || userRoles.includes('super_admin')
@@ -327,7 +328,20 @@ export default function BillingIndex({ invoices, stats, filters, filterOptions }
                                                     <p className="font-medium text-sm tabular-nums">{formatCurrency(invoice.total)}</p>
                                                     {invoice.status === 'partial' && <p className="text-xs text-muted-foreground tabular-nums">{formatCurrency(paid)} paid • {formatCurrency(outstanding)} due</p>}
                                                 </TableCell>
-                                                <TableCell><Badge variant={statusVariant[invoice.status]} className="rounded-full text-xs">{statusLabel[invoice.status]}</Badge></TableCell>
+                                                <TableCell>
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        <Badge variant={statusVariant[invoice.status]} className="rounded-full text-xs">{statusLabel[invoice.status]}</Badge>
+                                                        {hasInvoiceTemplate && (
+                                                            <a
+                                                                href={`/billing/${invoice.id}/docx`}
+                                                                className="text-xs font-medium text-primary hover:underline"
+                                                                onClick={(e) => e.stopPropagation()}
+                                                            >
+                                                                Download Word (firm template)
+                                                            </a>
+                                                        )}
+                                                    </div>
+                                                </TableCell>
                                             </TableRow>
                                         );
                                     })}

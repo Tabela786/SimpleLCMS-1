@@ -18,6 +18,7 @@ import {
     ShieldCheck, ShieldAlert,
 } from 'lucide-react';
 import LetterTemplatesPanel, { type LetterKind, type LetterTemplateRow, type MergeField } from '@/components/settings/LetterTemplatesPanel';
+import InvoiceTemplatePanel, { type InvoiceTemplateCell } from '@/components/settings/InvoiceTemplatePanel';
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { Firm, PageProps } from '@/types';
@@ -35,6 +36,9 @@ interface Props {
     groupedPermissions?: Record<string, { id: number; name: string }[]>;
     canManageRoles?: boolean;
     canManageLetterTemplates?: boolean;
+    canManageInvoiceTemplates?: boolean;
+    invoiceTemplate?: InvoiceTemplateCell | null;
+    invoiceMergeFields?: MergeField[];
     letterTemplateRows?: LetterTemplateRow[];
     letterKinds?: LetterKind[];
     letterMergeFields?: MergeField[];
@@ -69,16 +73,17 @@ function sectionCategory(section: SectionKey): Category {
 }
 
 export default function SettingsIndex({
-    preferences, canEditFirm, canManageTeam, canManageRoles, canManageLetterTemplates, firm, isSuperAdmin, matterReferenceFormats,
+    preferences, canEditFirm, canManageTeam, canManageRoles, canManageLetterTemplates, canManageInvoiceTemplates, firm, isSuperAdmin, matterReferenceFormats,
     users, availableRoles, roles, groupedPermissions,
     letterTemplateRows, letterKinds, letterMergeFields, letterFromEmail, letterFromFallback, healthCheck,
+    invoiceTemplate = null, invoiceMergeFields,
 }: Props) {
     const { auth, theme: activeTheme, twoFactorRequired } = usePage<PageProps>().props;
     const user = auth.user!;
 
     const firmSections: Section[] = [
         ...(canEditFirm && firm ? [{ key: 'company', label: 'Company', icon: Building2 } as Section] : []),
-        ...(canManageLetterTemplates ? [{ key: 'letters', label: 'Letter templates', icon: FileText } as Section] : []),
+        ...((canManageLetterTemplates || canManageInvoiceTemplates) ? [{ key: 'letters', label: canManageLetterTemplates ? 'Letter templates' : 'Invoice template', icon: FileText } as Section] : []),
         ...(canManageTeam && users && availableRoles ? [{ key: 'users', label: 'Users', icon: Users } as Section] : []),
         ...(canManageRoles && roles && groupedPermissions ? [{ key: 'roles', label: 'Roles', icon: ShieldCheck } as Section] : []),
         ...(canEditFirm && healthCheck ? [{ key: 'health', label: 'Health check', icon: ShieldAlert } as Section] : []),
@@ -319,6 +324,12 @@ export default function SettingsIndex({
                             fromEmail={letterFromEmail ?? ''}
                             fromFallback={letterFromFallback ?? ''}
                         />
+                    )}
+
+                    {section === 'letters' && canManageInvoiceTemplates && invoiceMergeFields && (
+                        <div className={canManageLetterTemplates ? 'mt-6' : undefined}>
+                            <InvoiceTemplatePanel template={invoiceTemplate ?? null} mergeFields={invoiceMergeFields} />
+                        </div>
                     )}
 
                     {section === 'users' && canManageTeam && users && availableRoles && (

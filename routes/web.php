@@ -244,6 +244,8 @@ Route::middleware(['auth', 'requires.two.factor', 'verified', 'set.tenant', 'red
     Route::post('/billing/{invoice}/duplicate', [InvoiceController::class, 'duplicate'])->name('billing.duplicate');
     Route::post('/billing/{invoice}/write-off', [InvoiceController::class, 'writeOff'])->name('billing.write-off');
     Route::get('/billing/{invoice}/pdf', [InvoiceController::class, 'downloadPdf'])->name('billing.pdf');
+    Route::get('/billing/{invoice}/docx', [InvoiceController::class, 'downloadDocx'])->name('billing.docx');
+    Route::get('/invoices/{invoice}/docx', [InvoiceController::class, 'downloadDocx'])->name('invoices.docx');
 
     // Time Tracking / Check-in & Check-out
     Route::post('/time/checkin', [TimeController::class, 'checkIn'])->name('time.checkin');
