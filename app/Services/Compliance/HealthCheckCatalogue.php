@@ -36,9 +36,12 @@ class HealthCheckCatalogue
                 ['key' => 'overdue_tasks', 'area' => 'Deadlines', 'label' => 'Overdue tasks', 'detail' => 'Ordinary tasks whose due date has passed. Key dates are covered by the serious check above.'],
                 ['key' => 'unbilled_time', 'area' => 'Billing', 'label' => 'Old unbilled time', 'detail' => 'Billable time that has not been put on an invoice. How old it must be is set below.'],
             ],
-            'unavailable' => [
-                ['key' => 'missing_aml', 'area' => 'Compliance', 'label' => 'ID or AML check missing', 'detail' => 'Stays off. The system does not record ID or AML checks yet, so this would only raise false alarms.'],
-                ['key' => 'client_care_unsent', 'area' => 'Client care', 'label' => 'Client care letter not sent', 'detail' => 'Stays off. The system does not yet record whether a client care letter has been sent.'],
+            'unavailable' => [],
+            'sra' => [
+                ['key' => 'missing_aml', 'area' => 'Compliance', 'label' => 'ID or AML check missing', 'detail' => 'Imported open matters with no ID / AML check recorded.'],
+                ['key' => 'client_care_unsent', 'area' => 'Client care', 'label' => 'Client care letter not sent', 'detail' => 'Imported open matters whose client care letter is missing or still waiting to be sent.'],
+                ['key' => 'imported_sra_conflict', 'area' => 'Compliance', 'label' => 'Conflict check missing', 'detail' => 'Imported open matters with no conflict check on the file.'],
+                ['key' => 'imported_sra_authority', 'area' => 'Client care', 'label' => 'Letter of authority missing', 'detail' => 'Imported open matters whose letter of authority is missing or still waiting to be sent.'],
             ],
         ];
     }

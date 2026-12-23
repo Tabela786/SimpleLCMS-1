@@ -61,6 +61,59 @@ class MatterLetterService
         }
     }
 
+    /**
+     * Optional closing letter. Prepared as a draft only; staff review and
+     * send it themselves. It is never emailed from this method.
+     */
+    public function prepareClosingLetter(Matter $matter, User $user): MatterLetter
+    {
+        $existing = MatterLetter::where('matter_id', $matter->id)->where('kind', 'closing')->first();
+        if ($existing) {
+            return $existing;
+        }
+
+        $matter->loadMissing(['contacts', 'responsibleUser', 'firm']);
+        $values = LetterCatalogue::mergeValues($matter);
+        $path = tempnam(sys_get_temp_dir(), 'closing');
+        if ($path === false) {
+            throw new \RuntimeException('Could not create a temporary letter file.');
+        }
+        $docx = $path.'.docx';
+        @unlink($path);
+
+        LetterDocx::writeLines([
+            'Closing letter (draft — review before sending)',
+            'Date: '.($values['date'] ?? now()->timezone('Europe/London')->format('d.m.Y')),
+            'Firm: '.($values['firm_name'] ?? ''),
+            'Client: '.($values['client_name'] ?? ''),
+            'Client reference: '.($values['client_reference'] ?? ''),
+            'Client email: '.($values['client_email'] ?? ''),
+            'Matter: '.($values['matter_name'] ?? ''),
+            'Reference: '.($values['matter_reference'] ?? ''),
+            'We are writing to confirm that this matter is being closed.',
+            'Please keep this letter with your papers. A member of staff will review this draft and send it only when they click Send.',
+        ], $docx);
+
+        $document = $this->storeGeneratedFile($matter, $user, $docx, 'Closing letter.docx');
+        @unlink($docx);
+
+        $letter = MatterLetter::create([
+            'firm_id' => $matter->firm_id,
+            'matter_id' => $matter->id,
+            'kind' => 'closing',
+            'document_id' => $document->id,
+            'used_sample_template' => true,
+            'status' => MatterLetter::STATUS_DRAFT,
+        ]);
+
+        $this->audit($user, $letter, 'letter_prepared', [
+            'kind' => 'closing',
+            'document_id' => $document->id,
+        ]);
+
+        return $letter;
+    }
+
     public function prepareDueChasersFor(Matter $matter, ?User $actor = null): void
     {
         $letters = MatterLetter::where('matter_id', $matter->id)->get();

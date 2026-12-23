@@ -29,6 +29,7 @@ class Schema
             'tasks' => 'Tasks and key dates',
             'time_entries' => 'Time entries',
             'opening_balances' => 'Client ledger opening balances',
+            'zip_folder' => 'ZIP folder',
             default => $type,
         };
     }

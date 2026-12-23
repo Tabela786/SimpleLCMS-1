@@ -49,6 +49,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'redirect.super.admin' => RedirectSuperAdmin::class,
             'role' => RoleMiddleware::class,
             'permission' => PermissionMiddleware::class,
+            'firm.api' => \App\Http\Middleware\AuthenticateFirmApiKey::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

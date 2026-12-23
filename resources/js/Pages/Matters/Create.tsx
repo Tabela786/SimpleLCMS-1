@@ -31,6 +31,7 @@ interface Props {
     prefill_contact_id?: string | null;
     viewFinancial: boolean;
     canClearConflicts?: boolean;
+    starterPacks?: Record<string, string>;
 }
 
 const FEE_ARRANGEMENT_HINTS: Record<string, string> = {
@@ -40,7 +41,7 @@ const FEE_ARRANGEMENT_HINTS: Record<string, string> = {
     retainer:    'Client pays an upfront amount held on account, topped up as required.',
 };
 
-export default function CreateMatter({ users, contacts, prefill_contact_id, viewFinancial, canClearConflicts = false }: Props) {
+export default function CreateMatter({ users, contacts, prefill_contact_id, viewFinancial, canClearConflicts = false, starterPacks = {} }: Props) {
     const { auth } = usePage<PageProps>().props;
     // Only firm admins may staff others at creation (backend enforces the
     // same): everyone else opens the matter for themselves, and the admin
@@ -51,6 +52,7 @@ export default function CreateMatter({ users, contacts, prefill_contact_id, view
         || hasAnyPermission(auth.user?.permissions, ['manage_assignments']);
     const ownId = auth.user?.id ?? '';
     const [contactList, setContactList] = useState<Contact[]>(contacts);
+    const [clientMode, setClientMode] = useState<'existing' | 'new'>(prefill_contact_id ? 'existing' : 'existing');
     const [contactModalOpen, setContactModalOpen] = useState(false);
     const [contactSaving, setContactSaving] = useState(false);
     const [contactModalError, setContactModalError] = useState<string | null>(null);
@@ -71,7 +73,7 @@ export default function CreateMatter({ users, contacts, prefill_contact_id, view
         address: { line1: '', line2: '', city: '', county: '', postcode: '', country: '' },
     });
 
-    const { data, setData, post, processing, errors, isDirty } = useForm({
+    const { data, setData, post, processing, errors, isDirty, transform } = useForm({
         name: '',
         description: '',
         practice_area: '',
@@ -84,6 +86,19 @@ export default function CreateMatter({ users, contacts, prefill_contact_id, view
         court: '',
         court_reference: '',
         conflict_check_id: '',
+        starter_pack: '',
+        new_client: {
+            type: 'individual' as 'individual' | 'company',
+            prefix: '',
+            first_name: '',
+            middle_name: '',
+            last_name: '',
+            name: '',
+            email: '',
+            phone: '',
+            company_number: '',
+            address: { line1: '', line2: '', city: '', county: '', postcode: '', country: '' },
+        },
         other_parties: [] as OtherPartyInput[],
         custom_fields: {
             hourly_rate: '',
@@ -189,6 +204,19 @@ export default function CreateMatter({ users, contacts, prefill_contact_id, view
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
         allowNextNavigation();
+        transform((current) => {
+            if (clientMode !== 'new') {
+                return { ...current, new_client: undefined };
+            }
+            const composed = current.new_client.type === 'company'
+                ? current.new_client.name
+                : composeQuickName(current.new_client.prefix, current.new_client.first_name, current.new_client.middle_name, current.new_client.last_name, current.new_client.type);
+            return {
+                ...current,
+                contact_ids: [],
+                new_client: { ...current.new_client, name: composed },
+            };
+        });
         post('/matters');
     };
 
@@ -238,25 +266,57 @@ export default function CreateMatter({ users, contacts, prefill_contact_id, view
                             </div>
 
                             <div className="space-y-3">
-                                <div className="flex items-center justify-between gap-3">
-                                    <Label className="text-sm font-medium">Client *</Label>
-                                    <Button type="button" size="sm" variant="outline" onClick={openContactModal}>
-                                        <Plus className="h-4 w-4 mr-2" />
-                                        New contact
+                                <Label className="text-sm font-medium">Client *</Label>
+                                <div className="flex flex-wrap gap-2">
+                                    <Button type="button" size="sm" variant={clientMode === 'existing' ? 'default' : 'outline'} onClick={() => setClientMode('existing')}>
+                                        Existing client
+                                    </Button>
+                                    <Button type="button" size="sm" variant={clientMode === 'new' ? 'default' : 'outline'} onClick={() => { setClientMode('new'); setData('contact_ids', []); }}>
+                                        New client on this form
                                     </Button>
                                 </div>
-                                <Combobox
-                                    options={clientOptions}
-                                    value={selectedClientId}
-                                    onChange={(v) => setData('contact_ids', v ? [v] : [])}
-                                    placeholder="Search or select a client…"
-                                    searchPlaceholder="Search by name or email…"
-                                    emptyText="No clients match your search."
-                                    className="h-11"
-                                />
-                                {errors.contact_ids && <p className="text-xs text-destructive mt-1">{errors.contact_ids}</p>}
-                                {!errors.contact_ids && !selectedClient && (
-                                    <p className="text-xs text-muted-foreground">Select the client/customer for this matter.</p>
+                                {clientMode === 'existing' ? (
+                                    <>
+                                        <div className="flex items-center justify-between gap-3">
+                                            <p className="text-xs text-muted-foreground">Pick a client already on the system.</p>
+                                            <Button type="button" size="sm" variant="outline" onClick={openContactModal}>
+                                                <Plus className="h-4 w-4 mr-2" />
+                                                New contact
+                                            </Button>
+                                        </div>
+                                        <Combobox
+                                            options={clientOptions}
+                                            value={selectedClientId}
+                                            onChange={(v) => setData('contact_ids', v ? [v] : [])}
+                                            placeholder="Search or select a client…"
+                                            searchPlaceholder="Search by name or email…"
+                                            emptyText="No clients match your search."
+                                            className="h-11"
+                                        />
+                                        {errors.contact_ids && <p className="text-xs text-destructive mt-1">{errors.contact_ids}</p>}
+                                    </>
+                                ) : (
+                                    <div className="space-y-3 rounded-lg border border-border/60 p-4">
+                                        <p className="text-xs text-muted-foreground">Enter the client once. On save the system creates the client with the next CL- number, opens the matter, runs the conflict check, and prepares the letters for review.</p>
+                                        <Select value={data.new_client.type} onValueChange={(v) => setData('new_client', { ...data.new_client, type: v as 'individual' | 'company' })}>
+                                            <SelectTrigger className="h-11"><SelectValue /></SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value="individual">Individual</SelectItem>
+                                                <SelectItem value="company">Company</SelectItem>
+                                            </SelectContent>
+                                        </Select>
+                                        {data.new_client.type === 'company' ? (
+                                            <Input value={data.new_client.name} onChange={(e) => setData('new_client', { ...data.new_client, name: e.target.value })} placeholder="Company name" className="h-11" />
+                                        ) : (
+                                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                                <Input value={data.new_client.first_name} onChange={(e) => setData('new_client', { ...data.new_client, first_name: e.target.value })} placeholder="First name" className="h-11" />
+                                                <Input value={data.new_client.last_name} onChange={(e) => setData('new_client', { ...data.new_client, last_name: e.target.value })} placeholder="Last name" className="h-11" />
+                                            </div>
+                                        )}
+                                        <Input value={data.new_client.email} onChange={(e) => setData('new_client', { ...data.new_client, email: e.target.value })} placeholder="Email" className="h-11" />
+                                        <Input value={data.new_client.phone} onChange={(e) => setData('new_client', { ...data.new_client, phone: e.target.value })} placeholder="Phone" className="h-11" />
+                                        {(errors as Record<string, string>)['new_client.last_name'] && <p className="text-xs text-destructive">{(errors as Record<string, string>)['new_client.last_name']}</p>}
+                                    </div>
                                 )}
                             </div>
 
@@ -664,6 +724,21 @@ export default function CreateMatter({ users, contacts, prefill_contact_id, view
                                 </Button>
                             </div>
 
+                            <div className="space-y-3">
+                                <h3 className="text-sm font-semibold text-foreground">Starter pack <span className="font-normal text-muted-foreground">(optional)</span></h3>
+                                <p className="text-xs text-muted-foreground">Add a standard UK checklist of tasks and key dates, or skip this. You can also add a pack later on the matter.</p>
+                                <Select value={data.starter_pack || 'none'} onValueChange={(v) => setData('starter_pack', v === 'none' ? '' : v)}>
+                                    <SelectTrigger className="h-11"><SelectValue placeholder="Skip starter pack" /></SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="none">Skip — no starter pack</SelectItem>
+                                        {Object.entries(starterPacks).map(([key, label]) => (
+                                            <SelectItem key={key} value={key}>{label}</SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+
+                            <p className="text-xs text-muted-foreground">A conflict check runs automatically when you create the matter. You can still run one here first if you want to see the result before saving.</p>
                             <ConflictCheckPanel
                                 subjects={([
                                     selectedClient ? {
@@ -694,7 +769,7 @@ export default function CreateMatter({ users, contacts, prefill_contact_id, view
                                 <Button type="button" variant="outline" asChild>
                                     <Link href="/matters">Cancel</Link>
                                 </Button>
-                                <Button type="submit" disabled={processing || !data.conflict_check_id}>
+                                <Button type="submit" disabled={processing || (clientMode === 'existing' && !selectedClientId) || (clientMode === 'new' && data.new_client.type === 'individual' && !data.new_client.last_name) || (clientMode === 'new' && data.new_client.type === 'company' && !data.new_client.name)}>
                                     {processing ? 'Creating…' : 'Create matter'}
                                 </Button>
                             </div>

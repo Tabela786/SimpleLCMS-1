@@ -110,6 +110,7 @@ class Matter extends Model
         'practice_area', 'fee_arrangement', 'responsible_user_id',
         'originating_user_id', 'court', 'court_reference',
         'opened_at', 'closed_at', 'deadline', 'next_step', 'next_step_due', 'custom_fields',
+        'imported_via', 'imported_at', 'starter_pack',
     ];
 
     protected function casts(): array
@@ -121,6 +122,7 @@ class Matter extends Model
             'deadline' => 'date',
             'next_step_due' => 'date',
             'custom_fields' => 'array',
+            'imported_at' => 'datetime',
         ];
     }
 

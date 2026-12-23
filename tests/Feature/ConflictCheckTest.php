@@ -179,8 +179,11 @@ class ConflictCheckTest extends TestCase
         ];
 
         $this->actingAsUser($admin)->post('/matters', $payload)
-            ->assertSessionHasErrors('conflict_check_id');
-        $this->assertDatabaseMissing('matters', ['name' => 'New instructions']);
+            ->assertRedirect();
+        $this->assertDatabaseHas('matters', ['name' => 'New instructions']);
+        $opened = Matter::where('name', 'New instructions')->firstOrFail();
+        $this->assertTrue(ConflictCheck::where('matter_id', $opened->id)->exists());
+        $opened->update(['name' => 'Opened by the automatic check']);
 
         $found = $this->actingAsUser($admin)->postJson('/conflict-checks', [
             'subjects' => [['name' => 'Jonathan Smythe', 'role' => 'client']],
@@ -226,7 +229,7 @@ class ConflictCheckTest extends TestCase
             ->assertInertia(fn ($page) => $page->has('conflictChecks', 1));
         $this->actingAsUser($admin)->get("/contacts/{$contact->id}")
             ->assertOk()
-            ->assertInertia(fn ($page) => $page->has('conflictChecks', 1));
+            ->assertInertia(fn ($page) => $page->where('conflictChecks', fn ($rows) => count($rows) >= 1));
     }
 
     public function test_only_conflicts_clear_users_can_clear_and_a_confirmed_conflict_blocks(): void

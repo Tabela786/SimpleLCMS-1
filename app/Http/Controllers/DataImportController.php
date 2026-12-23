@@ -36,7 +36,8 @@ class DataImportController extends Controller
 
     public function guide(Request $request): Response
     {
-        $user = $this->authorise($request);
+        $user = $request->user();
+        abort_unless($user && ($user->canImportData() || $user->canManageFirmApiKeys()), 403);
 
         $tokens = $user->tokens()
             ->latest('id')
@@ -50,9 +51,26 @@ class DataImportController extends Controller
             ])
             ->values();
 
+        $apiKeys = \App\Models\FirmApiKey::where('firm_id', $user->firm_id)
+            ->latest('created_at')
+            ->get()
+            ->map(fn ($key) => [
+                'id' => $key->id,
+                'name' => $key->name,
+                'prefix' => $key->key_prefix,
+                'created_at_display' => $key->created_at?->timezone('Europe/London')->format('d.m.Y H:i'),
+                'last_used_at_display' => $key->last_used_at?->timezone('Europe/London')->format('d.m.Y H:i'),
+                'revoked' => $key->revoked_at !== null,
+                'revoked_at_display' => $key->revoked_at?->timezone('Europe/London')->format('d.m.Y H:i'),
+            ]);
+
         return Inertia::render('Settings/ImportGuide', [
             'tokens' => $tokens,
             'newToken' => session('import_token'),
+            'apiKeys' => $apiKeys,
+            'newApiKey' => session('firm_api_key'),
+            'canManageApiKeys' => $user->canManageFirmApiKeys(),
+            'canImportTokens' => $user->canImportData(),
             'baseUrl' => rtrim(config('app.url'), '/'),
             'canOpeningBalances' => $user->hasPermissionTo('manage_finances'),
         ]);
@@ -262,6 +280,33 @@ class DataImportController extends Controller
             ->with('success', 'The token has been revoked. It can no longer be used.');
     }
 
+    public function storeApiKey(Request $request, \App\Services\FirmApiKeyService $keys): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user && $user->canManageFirmApiKeys(), 403);
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:80'],
+        ]);
+
+        $issued = $keys->issue($user, $validated['name']);
+
+        return redirect()
+            ->route('settings.import.guide')
+            ->with('firm_api_key', $issued['plain']);
+    }
+
+    public function destroyApiKey(Request $request, \App\Models\FirmApiKey $firmApiKey, \App\Services\FirmApiKeyService $keys): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user && $user->canManageFirmApiKeys(), 403);
+        abort_unless($firmApiKey->firm_id === $user->firm_id, 404);
+        $keys->revoke($firmApiKey, $user);
+
+        return redirect()
+            ->route('settings.import.guide')
+            ->with('success', 'The API key has been revoked. It can no longer be used.');
+    }
+
     private function page(Request $request, ?ImportBatch $batch): Response
     {
         $user = $this->authorise($request);
@@ -291,6 +336,7 @@ class DataImportController extends Controller
             'batch' => $batch ? $this->present($batch, true) : null,
             'batches' => $batches,
             'canOpeningBalances' => $user->hasPermissionTo('manage_finances'),
+            'zipPreview' => session('zip_preview'),
         ]);
     }
 
@@ -301,13 +347,15 @@ class DataImportController extends Controller
     {
         $batch->loadMissing('user:id,full_name');
         $fields = [];
-        foreach (Schema::fields($batch->type) as $key => $field) {
-            $fields[] = [
-                'key' => $key,
-                'label' => $field['label'],
-                'hint' => $field['hint'],
-                'required' => $this->fieldIsRequired($batch->type, $key),
-            ];
+        if (Schema::isType($batch->type)) {
+            foreach (Schema::fields($batch->type) as $key => $field) {
+                $fields[] = [
+                    'key' => $key,
+                    'label' => $field['label'],
+                    'hint' => $field['hint'],
+                    'required' => $this->fieldIsRequired($batch->type, $key),
+                ];
+            }
         }
 
         $payload = [

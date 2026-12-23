@@ -21,7 +21,7 @@ class Document extends Model
 
     protected $fillable = [
         'firm_id', 'matter_id', 'uploaded_by_id', 'parent_id', 'name',
-        'original_name', 's3_key', 's3_bucket', 'folder', 'version',
+        'original_name', 's3_key', 's3_bucket', 'folder', 'imported_via', 'imported_at', 'version',
         'mime_type', 'size_bytes', 'is_client_visible', 'is_signed',
         'signed_at', 'signer_data', 'docuseal_submission_id',
     ];
@@ -34,6 +34,7 @@ class Document extends Model
             'is_client_visible' => 'boolean',
             'is_signed' => 'boolean',
             'signed_at' => 'datetime',
+            'imported_at' => 'datetime',
         ];
     }
 

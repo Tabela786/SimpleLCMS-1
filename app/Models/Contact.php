@@ -26,7 +26,8 @@ class Contact extends Model
         'name', 'email', 'email_secondary', 'phone', 'phone_secondary',
         'address', 'national_insurance_number', 'dob', 'company_number',
         'contact_person_name', 'contact_person_email', 'contact_person_phone',
-        'id_verification_status', 'source', 'source_detail', 'tags', 'gdpr_consent_at',
+        'id_verification_status', 'id_verification_checked_at', 'id_verification_notes',
+        'source', 'source_detail', 'imported_via', 'imported_at', 'tags', 'gdpr_consent_at',
         'gdpr_consent_version', 'marketing_consent', 'conflict_check_cleared_at',
         'lead_status',
     ];
@@ -40,6 +41,8 @@ class Contact extends Model
             'dob' => 'encrypted',
             'gdpr_consent_at' => 'datetime',
             'conflict_check_cleared_at' => 'datetime',
+            'id_verification_checked_at' => 'datetime',
+            'imported_at' => 'datetime',
             'marketing_consent' => 'boolean',
         ];
     }
