@@ -299,7 +299,7 @@ export default function CreateMatter({ users, contacts, prefill_contact_id, view
                                             <SelectItem value="in_review">In Review</SelectItem>
                                             <SelectItem value="pending_court_date">Pending</SelectItem>
                                             <SelectItem value="awaiting_client">Awaiting Client</SelectItem>
-                                            <SelectItem value="awaiting_opponent">Opponent</SelectItem>
+                                            <SelectItem value="awaiting_opponent">Awaiting Other Party</SelectItem>
                                             <SelectItem value="awaiting_response">Awaiting Response</SelectItem>
                                             <SelectItem value="awaiting_third_party">Awaiting Third Party</SelectItem>
                                             <SelectItem value="awaiting_respondent_solicitors">Awaiting Respondent Solicitors</SelectItem>
@@ -594,7 +594,7 @@ export default function CreateMatter({ users, contacts, prefill_contact_id, view
 
                             <div className="space-y-4">
                                 <h3 className="text-sm font-semibold text-foreground">Other parties <span className="font-normal text-muted-foreground">(optional)</span></h3>
-                                <p className="text-xs text-muted-foreground">Opponents, respondents, employers and the other side’s solicitor. They are included in the conflict check.</p>
+                                <p className="text-xs text-muted-foreground">Other parties, respondents, employers and the other side’s solicitor. They are included in the conflict check.</p>
                                 {data.other_parties.map((party, index) => (
                                     <div key={index} className="grid grid-cols-1 gap-3 sm:grid-cols-2 rounded-lg border border-border/60 p-3">
                                         <div className="space-y-2 sm:col-span-2">
@@ -628,7 +628,7 @@ export default function CreateMatter({ users, contacts, prefill_contact_id, view
                                             }}>
                                                 <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
                                                 <SelectContent>
-                                                    <SelectItem value="opponent">Opponent</SelectItem>
+                                                    <SelectItem value="opponent">Other Party</SelectItem>
                                                     <SelectItem value="respondent">Respondent</SelectItem>
                                                     <SelectItem value="employer">Employer</SelectItem>
                                                     <SelectItem value="other_side_solicitor">Other side’s solicitor</SelectItem>

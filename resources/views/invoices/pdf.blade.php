@@ -214,6 +214,9 @@
                 <td style="width: 50%;">
                     <div class="block-label">TO:</div>
                     <p>{{ $clientContact?->getFullNameAttribute() ?: $clientName }}</p>
+                    @if($clientContact?->reference)
+                        <p>Client ref: {{ $clientContact->reference }}</p>
+                    @endif
                     @foreach($clientLines as $line)<p>{{ $line }}</p>@endforeach
                     @if($invoice->sent_at || $invoice->last_emailed_at)
                         <p class="delivered">Delivered via email</p>

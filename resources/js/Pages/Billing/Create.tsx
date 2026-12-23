@@ -218,7 +218,7 @@ export default function CreateInvoice({ matters, unbilledTime, unbilledExpenses,
         expense: 'bg-amber-100 text-amber-700',
         fixed:   'bg-primary/10 text-primary dark:bg-primary/20 dark:text-primary',
     };
-    const TYPE_LABELS: Record<string, string> = { time: 'Time', expense: 'Expense', fixed: 'Fixed' };
+    const TYPE_LABELS: Record<string, string> = { time: 'Time', expense: 'Disbursement', fixed: 'Fixed' };
 
     return (
         <AppLayout title="New Invoice">
@@ -341,7 +341,7 @@ export default function CreateInvoice({ matters, unbilledTime, unbilledExpenses,
                                 {matterExpenses.length > 0 && (
                                     <div>
                                         <div className="flex items-center justify-between mb-2">
-                                            <p className="text-sm font-semibold">Expenses
+                                            <p className="text-sm font-semibold">Disbursements
                                                 <span className="ml-2 text-xs text-muted-foreground font-normal">
                                                     {matterExpenses.length} items · {formatCurrency(matterExpenses.reduce((s, e) => s + Number(e.amount), 0))}
                                                 </span>

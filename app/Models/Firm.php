@@ -29,7 +29,7 @@ class Firm extends Model
         'logo_path', 'signature_path', 'settings', 'subscription_status', 'trial_ends_at',
         'address_line1', 'address_line2', 'city', 'county', 'postcode',
         'phone', 'email', 'letter_from_email', 'website', 'timezone', 'default_hourly_rate',
-        'invoice_prefix', 'invoice_sequence', 'matter_prefix', 'matter_sequence', 'credit_note_sequence', 'vat_rate', 'vat_registered', 'payment_terms_days',
+        'invoice_prefix', 'invoice_sequence', 'matter_prefix', 'matter_sequence', 'matter_reference_format', 'client_sequence', 'client_code_sequence', 'credit_note_sequence', 'vat_rate', 'vat_registered', 'payment_terms_days',
         'file_retention_years', 'invoice_reminders_enabled', 'invoice_from_email',
         'bank_name', 'bank_sort_code', 'bank_account_number', 'bank_account_name',
         'bank_iban', 'bank_swift_code', 'payment_instructions',
@@ -55,6 +55,8 @@ class Firm extends Model
             'invoice_reminders_enabled' => 'boolean',
             'credit_note_sequence' => 'integer',
             'matter_sequence' => 'integer',
+            'client_sequence' => 'integer',
+            'client_code_sequence' => 'integer',
             'file_retention_years' => 'integer',
         ];
     }
@@ -120,6 +122,19 @@ class Firm extends Model
         }
 
         return $initials !== '' ? $initials : 'MAT';
+    }
+
+    /**
+     * Format used for newly opened matters. Firms that have not chosen keep
+     * the current PREFIX-YEAR-SEQUENCE form, for example GA-2026-0001.
+     */
+    public function matterReferenceFormat(): string
+    {
+        $format = (string) ($this->matter_reference_format ?: \App\Services\MatterReferenceGenerator::DEFAULT_FORMAT);
+
+        return in_array($format, \App\Services\MatterReferenceGenerator::FORMATS, true)
+            ? $format
+            : \App\Services\MatterReferenceGenerator::DEFAULT_FORMAT;
     }
 
     /** Years a closed file is kept. The closure checklist starts from this. */

@@ -109,7 +109,7 @@ class Matter extends Model
         'firm_id', 'matter_number', 'name', 'description', 'status', 'priority',
         'practice_area', 'fee_arrangement', 'responsible_user_id',
         'originating_user_id', 'court', 'court_reference',
-        'opened_at', 'closed_at', 'deadline', 'custom_fields',
+        'opened_at', 'closed_at', 'deadline', 'next_step', 'next_step_due', 'custom_fields',
     ];
 
     protected function casts(): array
@@ -119,11 +119,12 @@ class Matter extends Model
             'closed_at' => 'datetime',
             // A calendar date set by staff. Separate from task due dates.
             'deadline' => 'date',
+            'next_step_due' => 'date',
             'custom_fields' => 'array',
         ];
     }
 
-    protected $appends = ['next_step', 'next_deadline', 'client_names', 'hearing_date', 'hearing_end'];
+    protected $appends = ['next_deadline', 'client_names', 'hearing_date', 'hearing_end'];
 
     public function getActivitylogOptions(): LogOptions
     {
@@ -351,8 +352,16 @@ class Matter extends Model
         return (float) $this->timeEntries()->where('billable', true)->where('billed', false)->sum('amount');
     }
 
-    public function getNextStepAttribute(): ?string
+    /**
+     * Staff-set next step wins. Until someone sets one, the earliest open
+     * task title is shown so existing files still have a next step.
+     */
+    public function getNextStepAttribute(?string $value): ?string
     {
+        if (filled($value)) {
+            return $value;
+        }
+
         $task = $this->tasks()
             ->whereIn('status', ['todo', 'in_progress'])
             ->whereNull('completed_at')

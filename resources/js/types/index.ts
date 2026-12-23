@@ -22,6 +22,7 @@ export interface Firm {
     default_hourly_rate: number;
     invoice_prefix: string;
     matter_prefix?: string | null;
+    matter_reference_format?: string | null;
     invoice_sequence: number;
     vat_rate: number;
     vat_registered?: boolean;
@@ -63,6 +64,7 @@ export interface Contact {
     id: string;
     firm_id: string;
     type: 'individual' | 'company' | 'other_party';
+    reference?: string | null;
     prefix: string | null;
     first_name: string | null;
     middle_name: string | null;
@@ -125,6 +127,7 @@ export interface Matter {
         role?: string;
     };
     next_step?: string | null;
+    next_step_due?: string | null;
     deadline?: string | null;
     next_deadline?: string | null;
     client_names?: string | null;

@@ -176,6 +176,7 @@ class MatterLetterService
                 letterLabel: LetterCatalogue::KINDS[$letter->kind] ?? 'Letter',
                 matterReference: (string) $matter->matter_number,
                 clientName: $contact->full_name ?: ($contact->name ?: 'Client'),
+                clientReference: (string) ($contact->reference ?? ''),
                 attachmentPath: Storage::disk('local')->path($document->s3_key),
                 attachmentName: LetterDocx::safeDownloadName($document->original_name ?: 'letter.docx'),
             ));
@@ -318,6 +319,7 @@ class MatterLetterService
                 letterLabel: LetterCatalogue::KINDS[$letter->kind] ?? 'Letter',
                 matterReference: (string) $matter->matter_number,
                 clientName: $contact?->full_name ?: ($contact?->name ?: 'Client'),
+                clientReference: (string) ($contact?->reference ?? ''),
                 attachmentPath: Storage::disk('local')->path($document->s3_key),
                 attachmentName: LetterDocx::safeDownloadName($document->original_name ?: 'chaser.docx'),
                 chaser: true,
@@ -445,6 +447,7 @@ class MatterLetterService
             'Date: '.now()->timezone('Europe/London')->format('d.m.Y'),
             'Firm: '.LetterCatalogue::clean((string) $matter->firm?->name),
             'Client: '.LetterCatalogue::clean($client?->full_name ?: (string) $client?->name),
+            'Client reference: '.LetterCatalogue::clean((string) ($client?->reference ?? '')),
             'Matter: '.LetterCatalogue::clean((string) $matter->name),
             'Reference: '.LetterCatalogue::clean((string) $matter->matter_number),
             'This is a reminder about the '.$label.($sentOn ? ' sent on '.$sentOn : '').'.',

@@ -36,6 +36,7 @@ class ContactController extends Controller
             // Displayed name prefers the computed full name (prefix + first +
             // middle + last); fall back to name. Mirrors getFullNameAttribute.
             'contact' => ['expr' => "COALESCE(NULLIF(CONCAT_WS(' ', contacts.prefix, contacts.first_name, contacts.middle_name, contacts.last_name), ''), contacts.name)"],
+            'reference' => ['expr' => 'contacts.reference'],
             'email' => ['expr' => 'contacts.email'],
             'phone' => ['expr' => 'contacts.phone'],
             'phone_secondary' => ['expr' => 'contacts.phone_secondary'],
@@ -56,7 +57,8 @@ class ContactController extends Controller
                     ->orWhere('first_name', 'like', "%{$search}%")
                     ->orWhere('last_name', 'like', "%{$search}%")
                     ->orWhere('email', 'like', "%{$search}%")
-                    ->orWhere('phone', 'like', "%{$search}%");
+                    ->orWhere('phone', 'like', "%{$search}%")
+                    ->orWhere('reference', 'like', "%{$search}%");
             }))
             ->when($request->type, fn ($q) => $q->where('type', $request->type))
             ->when($request->lead_status, fn ($q) => $q->where('lead_status', $request->lead_status))

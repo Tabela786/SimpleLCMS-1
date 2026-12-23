@@ -7,12 +7,19 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import type { Firm } from '@/types';
 
+interface MatterReferenceFormatOption {
+    value: string;
+    label: string;
+    preview: string;
+}
+
 interface FirmSetupFormProps {
     firm: Firm;
     isSuperAdmin: boolean;
+    matterReferenceFormats?: MatterReferenceFormatOption[];
 }
 
-export default function FirmSetupForm({ firm, isSuperAdmin }: FirmSetupFormProps) {
+export default function FirmSetupForm({ firm, isSuperAdmin, matterReferenceFormats = [] }: FirmSetupFormProps) {
     const { data, setData, put, processing, errors, recentlySuccessful } = useForm({
         name: firm.name ?? '',
         vat_number: firm.vat_number ?? '',
@@ -31,6 +38,7 @@ export default function FirmSetupForm({ firm, isSuperAdmin }: FirmSetupFormProps
         vat_registered: firm.vat_registered ?? true,
         invoice_prefix: firm.invoice_prefix ?? 'INV',
         matter_prefix: firm.matter_prefix ?? '',
+        matter_reference_format: firm.matter_reference_format ?? 'prefix_year_sequence',
         payment_terms_days: firm.payment_terms_days ?? 30,
         file_retention_years: firm.file_retention_years ?? 6,
         invoice_reminders_enabled: firm.invoice_reminders_enabled ?? false,
@@ -216,8 +224,36 @@ export default function FirmSetupForm({ firm, isSuperAdmin }: FirmSetupFormProps
                                         maxLength={8}
                                         className="h-10"
                                     />
-                                    <p className="text-xs text-muted-foreground">New matters are numbered PREFIX-YEAR-SEQUENCE, for example GA-2026-0001. Leave this blank to use the initials of the firm name (Godwin Austen Solicitors becomes GA). It is never taken from the invoice prefix. Existing numbers stay as they are.</p>
+                                    <p className="text-xs text-muted-foreground">Used by formats that include the firm prefix. Leave this blank to use the initials of the firm name (Godwin Austen Solicitors becomes GA). It is never taken from the invoice prefix. Existing numbers stay as they are.</p>
                                     {errors.matter_prefix && <p className="text-xs text-destructive">{errors.matter_prefix}</p>}
+                                    <div className="space-y-2 pt-2">
+                                        <Label>Matter reference format</Label>
+                                        <p className="text-xs text-muted-foreground">Applies to newly opened matters only. Existing matter references are not changed.</p>
+                                        <div className="space-y-2">
+                                            {(matterReferenceFormats.length ? matterReferenceFormats : [
+                                                { value: 'client_initials_random', label: 'Client initials and a unique 4-digit number', preview: 'JS-4829' },
+                                                { value: 'client_code_subnumber', label: 'Client code and matter sub-number', preview: 'SMI001/001' },
+                                                { value: 'prefix_client_initials_sequence', label: 'Firm prefix, client initials and sequence', preview: 'GAS/JS/0001' },
+                                                { value: 'prefix_year_sequence', label: 'Firm prefix, year and sequence', preview: 'GAS-2026-0001' },
+                                                { value: 'fee_earner_client_initials_number', label: 'Fee earner initials, client initials and number', preview: 'TA/JS/4829' },
+                                            ]).map((option) => (
+                                                <label key={option.value} className="flex cursor-pointer items-start gap-2 rounded-lg border border-border/60 px-3 py-2">
+                                                    <input
+                                                        type="radio"
+                                                        name="matter_reference_format"
+                                                        className="mt-1"
+                                                        checked={data.matter_reference_format === option.value}
+                                                        onChange={() => setData('matter_reference_format', option.value)}
+                                                    />
+                                                    <span>
+                                                        <span className="block text-sm font-medium text-foreground">{option.label}</span>
+                                                        <span className="block font-mono text-xs text-muted-foreground">Preview: {option.preview}</span>
+                                                    </span>
+                                                </label>
+                                            ))}
+                                        </div>
+                                        {errors.matter_reference_format && <p className="text-xs text-destructive">{errors.matter_reference_format}</p>}
+                                    </div>
                                     <Label htmlFor="invoice_prefix">Invoice prefix</Label>
                                     <Input
                                         id="invoice_prefix"

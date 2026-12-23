@@ -167,6 +167,7 @@ Route::middleware(['auth', 'requires.two.factor', 'verified', 'set.tenant', 'red
     Route::post('/matters/{matter}/hearing-dates', [MatterController::class, 'storeHearingDate'])->name('matters.hearing-dates.store');
     Route::delete('/matters/{matter}/hearing-dates/{event}', [MatterController::class, 'destroyHearingDate'])->name('matters.hearing-dates.destroy');
     Route::put('/matters/{matter}/deadline', [MatterController::class, 'updateDeadline'])->name('matters.deadline');
+    Route::put('/matters/{matter}/next-step', [MatterController::class, 'updateNextStep'])->name('matters.next-step');
     Route::put('/matters/{matter}/responsible', [MatterController::class, 'updateResponsible'])->name('matters.responsible');
     Route::put('/matters/{matter}/status', [MatterController::class, 'updateStatus'])->name('matters.status');
     Route::get('/matters/{matter}/summary', [MatterSummaryController::class, 'show'])->name('matters.summary');

@@ -72,7 +72,7 @@ export default function ConflictChecksIndex({ awaiting, recent, canClearConflict
                                         <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
                                         <SelectContent>
                                             <SelectItem value="client">Prospective client</SelectItem>
-                                            <SelectItem value="opponent">Opponent</SelectItem>
+                                            <SelectItem value="opponent">Other Party</SelectItem>
                                             <SelectItem value="respondent">Respondent</SelectItem>
                                             <SelectItem value="employer">Employer</SelectItem>
                                             <SelectItem value="other_side_solicitor">Other side’s solicitor</SelectItem>

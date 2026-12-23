@@ -68,6 +68,7 @@ class LetterCatalogue
      */
     public const MERGE_FIELDS = [
         ['key' => 'client_name', 'token' => '${client_name}', 'label' => 'Client’s name'],
+        ['key' => 'client_reference', 'token' => '${client_reference}', 'label' => 'Client reference'],
         ['key' => 'client_address', 'token' => '${client_address}', 'label' => 'Client’s address'],
         ['key' => 'client_email', 'token' => '${client_email}', 'label' => 'Client’s email'],
         ['key' => 'client_phone', 'token' => '${client_phone}', 'label' => 'Client’s phone'],
@@ -119,6 +120,7 @@ class LetterCatalogue
         $firm = $matter->firm;
         $values = [
             'client_name' => self::clientName($client),
+            'client_reference' => trim((string) ($client?->reference ?? '')),
             'client_address' => self::addressLines(is_array($client?->address) ? $client->address : null),
             'client_email' => trim((string) ($client?->invoiceEmail() ?? '')),
             'client_phone' => trim((string) ($client?->phone ?? '')),

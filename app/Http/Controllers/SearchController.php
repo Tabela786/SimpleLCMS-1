@@ -65,15 +65,16 @@ class SearchController extends Controller
                 ->where(function ($q) use ($query) {
                     $q->where('name', 'like', "%{$query}%")
                         ->orWhere('email', 'like', "%{$query}%")
-                        ->orWhere('phone', 'like', "%{$query}%");
+                        ->orWhere('phone', 'like', "%{$query}%")
+                        ->orWhere('reference', 'like', "%{$query}%");
                 })
                 ->orderBy('name')
                 ->limit(self::PER_CATEGORY_LIMIT)
-                ->get(['id', 'name', 'email'])
+                ->get(['id', 'name', 'email', 'reference'])
                 ->map(fn (Contact $c) => [
                     'id' => $c->id,
                     'title' => $c->full_name ?: $c->name,
-                    'subtitle' => $c->email,
+                    'subtitle' => trim(($c->reference ? $c->reference.' · ' : '').($c->email ?? '')),
                     'url' => "/contacts/{$c->id}",
                 ]);
         }

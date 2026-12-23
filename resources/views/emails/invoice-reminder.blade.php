@@ -104,6 +104,7 @@
                                     <td width="50%" valign="top" style="padding: 10px 14px 12px 2px; font-size: 14px; line-height: 1.5;">
                                         <div style="font-weight: bold; color: #b02a30; margin-bottom: 3px;">TO:</div>
                                         {{ $clientContact?->getFullNameAttribute() ?: $clientName }}<br>
+                                        @if($clientContact?->reference)Client ref: {{ $clientContact->reference }}<br>@endif
                                         @foreach($clientLines as $line){{ $line }}<br>@endforeach
                                         <span style="font-style: italic; text-decoration: underline;">Delivered via email</span>
                                     </td>

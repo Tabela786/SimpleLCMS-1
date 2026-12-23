@@ -235,7 +235,11 @@ class MatterController extends Controller
             $matter = Matter::create([
                 ...$request->validated(),
                 'firm_id' => $request->user()->firm_id,
-                'matter_number' => $this->generateMatterNumber($request->user()->firm_id, $request->contact_ids[0] ?? null),
+                'matter_number' => app(\App\Services\MatterReferenceGenerator::class)->next(
+                    $request->user()->firm_id,
+                    $request->contact_ids[0] ?? null,
+                    $request->responsible_user_id
+                ),
                 'opened_at' => now(),
             ]);
 
@@ -755,6 +759,28 @@ class MatterController extends Controller
         return back()->with('success', 'Hearing date removed.');
     }
 
+    public function updateNextStep(Matter $matter, Request $request): RedirectResponse
+    {
+        $this->authorize('update', $matter);
+        $matter->ensureMutableBy($request->user());
+
+        $validated = $request->validate([
+            'next_step' => ['nullable', 'string', 'max:255'],
+            'next_step_due' => ['nullable', 'date'],
+        ]);
+
+        $step = trim((string) ($validated['next_step'] ?? ''));
+        $matter->next_step = $step !== '' ? $step : null;
+        $matter->next_step_due = filled($validated['next_step_due'] ?? null)
+            ? substr((string) $validated['next_step_due'], 0, 10)
+            : null;
+        $matter->save();
+
+        activity()->causedBy($request->user())->performedOn($matter)->log('updated');
+
+        return back()->with('success', 'Next step updated.');
+    }
+
     public function updateDeadline(Matter $matter, Request $request): RedirectResponse
     {
         $this->authorize('update', $matter);
@@ -978,35 +1004,4 @@ class MatterController extends Controller
         });
     }
 
-    /**
-     * New files are PREFIX-YEAR-SEQUENCE, for example GA-2026-0001.
-     * The prefix is the firm's matter prefix (Settings → Firm Setup), or
-     * letters from the invoice prefix, or the firm name. Numbers already
-     * on file, including the old year-random-initials-serial form, are
-     * not changed. The sequence only counts this new form.
-     */
-    private function generateMatterNumber(string $firmId, ?string $contactId = null): string
-    {
-        return DB::transaction(function () use ($firmId) {
-            $firm = Firm::whereKey($firmId)->lockForUpdate()->firstOrFail();
-            if (! filled($firm->matter_prefix)) {
-                $firm->matter_prefix = $firm->matterReferencePrefix();
-            }
-
-            $prefix = $firm->matterReferencePrefix();
-            $year = now()->format('Y');
-            $next = max(1, (int) $firm->matter_sequence + 1);
-            $candidate = sprintf('%s-%s-%04d', $prefix, $year, $next);
-
-            while (Matter::where('firm_id', $firmId)->withTrashed()->where('matter_number', $candidate)->exists()) {
-                $next++;
-                $candidate = sprintf('%s-%s-%04d', $prefix, $year, $next);
-            }
-
-            $firm->matter_sequence = $next;
-            $firm->save();
-
-            return $candidate;
-        });
-    }
 }

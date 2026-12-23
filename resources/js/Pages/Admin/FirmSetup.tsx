@@ -6,13 +6,14 @@ import type { Firm } from '@/types';
 interface Props {
     firm: Firm;
     isSuperAdmin: boolean;
+    matterReferenceFormats?: { value: string; label: string; preview: string }[];
 }
 
-export default function FirmSetup({ firm, isSuperAdmin }: Props) {
+export default function FirmSetup({ firm, isSuperAdmin, matterReferenceFormats }: Props) {
     return (
         <AppLayout title="Firm Setup">
             <Head title="Firm Setup" />
-            <FirmSetupForm firm={firm} isSuperAdmin={isSuperAdmin} />
+            <FirmSetupForm firm={firm} isSuperAdmin={isSuperAdmin} matterReferenceFormats={matterReferenceFormats} />
         </AppLayout>
     );
 }

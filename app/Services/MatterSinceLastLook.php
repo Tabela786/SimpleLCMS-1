@@ -310,13 +310,13 @@ class MatterSinceLastLook
             $expense = $context['expenses']->get($id);
             $detail = (string) ($attrs['description'] ?? $expense?->description ?? '');
             if ($action === 'created') {
-                return [$this->line('money', 'expense-'.$id.'-added', $this->labelled('Expense added', $detail))];
+                return [$this->line('money', 'expense-'.$id.'-added', $this->labelled('Disbursement added', $detail))];
             }
             if ($action === 'updated') {
-                return [$this->line('money', 'expense-'.$id.'-updated', $this->labelled('Expense updated', $detail !== '' ? $detail : (string) ($expense?->description ?? '')))];
+                return [$this->line('money', 'expense-'.$id.'-updated', $this->labelled('Disbursement updated', $detail !== '' ? $detail : (string) ($expense?->description ?? '')))];
             }
             if ($action === 'deleted') {
-                return [$this->line('money', 'expense-'.$id.'-removed', $this->labelled('Expense removed', $detail !== '' ? $detail : (string) ($expense?->description ?? '')))];
+                return [$this->line('money', 'expense-'.$id.'-removed', $this->labelled('Disbursement removed', $detail !== '' ? $detail : (string) ($expense?->description ?? '')))];
             }
 
             return [];
@@ -334,7 +334,7 @@ class MatterSinceLastLook
         }
 
         if ($this->is($activity, TrustEntry::class) && $action === 'created') {
-            return [$this->line('money', 'trust-'.$id, 'Trust entry added')];
+            return [$this->line('money', 'trust-'.$id, 'Client account entry added')];
         }
 
         if ($this->is($activity, FinancialTransaction::class) && $action === 'created') {

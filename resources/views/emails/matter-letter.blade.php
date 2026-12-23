@@ -19,6 +19,9 @@
                             @endif
                             <div style="border-top: 1px dotted #8a8a8a; margin: 12px 0;"></div>
                             <p style="margin: 0; font-size: 14px; line-height: 1.6;">Dear {{ $clientName }},</p>
+                            @if(!empty($clientReference))
+                                <p style="margin: 8px 0 0; font-size: 13px; line-height: 1.6; color: #555555;">Client ref: {{ $clientReference }}</p>
+                            @endif
                             @if($chaser)
                                 <p style="margin: 8px 0 0; font-size: 14px; line-height: 1.6;">
                                     Please find attached a reminder about your {{ strtolower($letterLabel) }} for matter {{ $matterReference }}.

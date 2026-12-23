@@ -84,7 +84,9 @@ export default function ContactsIndex({ contacts, filters, tablePreferences }: P
                             <p className="truncate text-sm font-semibold leading-snug text-foreground group-hover:text-primary" title={displayName}>
                                 {displayName}
                             </p>
-                            {contact.type === 'company' && contact.company_number ? (
+                            {contact.reference ? (
+                                <p className="truncate text-xs tabular-nums tracking-wide text-muted-foreground">{contact.reference}</p>
+                            ) : contact.type === 'company' && contact.company_number ? (
                                 <p className="truncate text-xs tabular-nums tracking-wide text-muted-foreground">#{contact.company_number}</p>
                             ) : contact.email ? (
                                 <p className="truncate text-xs text-muted-foreground" title={contact.email}>{contact.email}</p>
@@ -93,6 +95,18 @@ export default function ContactsIndex({ contacts, filters, tablePreferences }: P
                     </span>
                 );
             },
+        },
+        {
+            id: 'reference', sortable: true,
+            header: 'Client Ref',
+            defaultWidth: 120,
+            minWidth: 100,
+            maxWidth: 160,
+            cell: (contact) => contact.reference ? (
+                <span className="font-mono text-sm tabular-nums text-foreground">{contact.reference}</span>
+            ) : (
+                <span className="text-sm text-muted-foreground/40">—</span>
+            ),
         },
         {
             id: 'email', sortable: true,

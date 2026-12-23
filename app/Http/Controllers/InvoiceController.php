@@ -266,7 +266,7 @@ class InvoiceController extends Controller
         $targetMatter->ensureMutableBy($request->user());
 
         // Linked unbilled records must belong to this firm + matter and not already be billed.
-        foreach (['bill_time_entry_ids' => [TimeEntry::class, 'time entries'], 'bill_expense_ids' => [Expense::class, 'expenses']] as $field => [$model, $label]) {
+        foreach (['bill_time_entry_ids' => [TimeEntry::class, 'time entries'], 'bill_expense_ids' => [Expense::class, 'disbursements']] as $field => [$model, $label]) {
             $ids = array_values(array_filter((array) $request->input($field, [])));
             if (empty($ids)) {
                 continue;

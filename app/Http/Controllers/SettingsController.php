@@ -35,6 +35,7 @@ class SettingsController extends Controller
         $firmId = $user->firm_id;
 
         $canEditFirm = $firm ? $user->can('update', $firm) : false;
+        $matterReferenceFormats = $canEditFirm ? \App\Services\MatterReferenceGenerator::options($firm) : [];
         // Team tab: firm admins plus delegated user-managers (any user verb).
         // Roles tab stays firm_admin-only (canManageRoles): handing out
         // permissions stays an admin act even when user admin is delegated.
@@ -178,6 +179,7 @@ class SettingsController extends Controller
             'canManageRoles' => $canManageRoles,
             'canManageLetterTemplates' => $canManageLetterTemplates,
             'firm' => $canEditFirm ? $firm : null,
+            'matterReferenceFormats' => $matterReferenceFormats,
             'isSuperAdmin' => $user->hasRole('super_admin'),
             'letterTemplateRows' => $letterTemplateRows,
             'letterKinds' => collect(LetterCatalogue::KINDS)->map(fn ($label, $key) => [

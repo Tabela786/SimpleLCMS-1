@@ -346,7 +346,7 @@ export default function UsersManager({ users, availableRoles }: UsersManagerProp
                             <p className="text-xs font-semibold text-foreground">Financial access</p>
                             <label className="flex cursor-pointer items-center gap-2 text-sm">
                                 <input type="checkbox" className="h-4 w-4 rounded accent-primary" checked={createForm.data.can_view_finances} onChange={(e) => createForm.setData('can_view_finances', e.target.checked)} />
-                                View finances <span className="text-xs text-muted-foreground">(invoices, payments, trust on assigned matters)</span>
+                                View finances <span className="text-xs text-muted-foreground">(invoices, payments, client account on assigned matters)</span>
                             </label>
                             <label className="flex cursor-pointer items-center gap-2 text-sm">
                                 <input type="checkbox" className="h-4 w-4 rounded accent-primary" checked={createForm.data.can_manage_finances} onChange={(e) => createForm.setData('can_manage_finances', e.target.checked)} />
@@ -424,7 +424,7 @@ export default function UsersManager({ users, availableRoles }: UsersManagerProp
                             <p className="text-xs font-semibold text-foreground">Financial access</p>
                             <label className="flex cursor-pointer items-center gap-2 text-sm">
                                 <input type="checkbox" className="h-4 w-4 rounded accent-primary" checked={editForm.data.can_view_finances} onChange={(e) => editForm.setData('can_view_finances', e.target.checked)} />
-                                View finances <span className="text-xs text-muted-foreground">(invoices, payments, trust on assigned matters)</span>
+                                View finances <span className="text-xs text-muted-foreground">(invoices, payments, client account on assigned matters)</span>
                             </label>
                             <label className="flex cursor-pointer items-center gap-2 text-sm">
                                 <input type="checkbox" className="h-4 w-4 rounded accent-primary" checked={editForm.data.can_manage_finances} onChange={(e) => editForm.setData('can_manage_finances', e.target.checked)} />

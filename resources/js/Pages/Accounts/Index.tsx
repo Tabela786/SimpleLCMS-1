@@ -56,9 +56,9 @@ const TYPE_COLORS: Record<string, 'success' | 'destructive' | 'default'> = {
 };
 
 const TABS = [
-    { id: 'firm', label: 'Firm Account', icon: Landmark },
+    { id: 'firm', label: 'Office (Business) Account', icon: Landmark },
     { id: 'clients', label: 'Client Accounts', icon: Users },
-    { id: 'trust', label: 'Trust Ledger', icon: BookOpen },
+    { id: 'trust', label: 'Client Account Ledger', icon: BookOpen },
 ] as const;
 
 type TabId = (typeof TABS)[number]['id'];
@@ -100,7 +100,7 @@ export default function AccountsIndex({ entries, summary, firmAccount, clientAcc
                         <h1 className="text-2xl font-extrabold tracking-tight">Accounts</h1>
                         <AccountBadges accounts={['client', 'office']} />
                     </div>
-                    <p className="text-sm text-muted-foreground mt-0.5">Manage firm bank accounts, client accounts, and trust ledger</p>
+                    <p className="text-sm text-muted-foreground mt-0.5">Manage office (business) accounts, client accounts, and the client account ledger</p>
                 </div>
             </div>
 
@@ -374,8 +374,8 @@ export default function AccountsIndex({ entries, summary, firmAccount, clientAcc
                                     <div className="inline-flex items-center justify-center h-14 w-14 rounded-full bg-muted/60 mb-4">
                                         <BookOpen className="h-7 w-7 text-muted-foreground/40" />
                                     </div>
-                                    <p className="text-sm font-medium text-muted-foreground mb-1">No trust entries found</p>
-                                    <p className="text-xs text-muted-foreground/60">Trust entries will appear here when recorded</p>
+                                    <p className="text-sm font-medium text-muted-foreground mb-1">No client account entries found</p>
+                                    <p className="text-xs text-muted-foreground/60">Client account entries will appear here when recorded</p>
                                 </div>
                             ) : (
                                 <div className="overflow-x-auto">
