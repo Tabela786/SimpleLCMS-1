@@ -7,8 +7,7 @@ import { formatDate } from '@/lib/utils';
 import { ListTodo } from 'lucide-react';
 
 export const NEXT_STEP_PRESETS = [
-    'Send client care letter',
-    'Send Letter of Authority',
+    'Send Client Care & Authority',
     'Issue invoice',
     'Complete conflict check',
     'Complete ID / AML checks',
@@ -16,12 +15,18 @@ export const NEXT_STEP_PRESETS = [
     'Draft letter to other party',
 ] as const;
 
+const LEGACY_LETTER_STEPS = ['Send client care letter', 'Send Letter of Authority'];
+
+function presetSelected(preset: string, nextStep?: string | null): boolean {
+    if (nextStep === preset) return true;
+    return preset === 'Send Client Care & Authority' && !!nextStep && LEGACY_LETTER_STEPS.includes(nextStep);
+}
+
 interface Props {
     matterId: string;
     nextStep?: string | null;
     nextStepDue?: string | null;
     canEdit: boolean;
-    canRaiseInvoice?: boolean;
     compact?: boolean;
     onSaved?: () => void;
 }
@@ -31,11 +36,9 @@ export default function NextStepPicker({
     nextStep,
     nextStepDue,
     canEdit,
-    canRaiseInvoice = true,
     compact = false,
     onSaved,
 }: Props) {
-    const presets = NEXT_STEP_PRESETS.filter((preset) => preset !== 'Issue invoice' || canRaiseInvoice);
     const [custom, setCustom] = useState('');
     const [due, setDue] = useState(nextStepDue ? String(nextStepDue).slice(0, 10) : '');
     const [saving, setSaving] = useState(false);
@@ -86,12 +89,12 @@ export default function NextStepPicker({
             {canEdit ? (
                 <div className="space-y-3">
                     <div className="flex flex-wrap gap-2">
-                        {presets.map((preset) => (
+                        {NEXT_STEP_PRESETS.map((preset) => (
                             <Button
                                 key={preset}
                                 type="button"
                                 size="sm"
-                                variant={nextStep === preset ? 'default' : 'outline'}
+                                variant={presetSelected(preset, nextStep) ? 'default' : 'outline'}
                                 disabled={saving}
                                 onClick={() => save(preset)}
                             >

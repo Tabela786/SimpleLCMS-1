@@ -166,7 +166,7 @@ export default function LettersToSend({ matterId, letters, canRaiseDraftInvoice 
         <Card className="surface-card">
             <CardHeader className="flex flex-row items-center justify-between gap-3 pb-3">
                 <CardTitle className="text-base tracking-tight flex items-center gap-2">
-                    <FileText className="h-4 w-4" /> Client Care & Authority
+                    <FileText className="h-4 w-4" /> Letters to send
                 </CardTitle>
             </CardHeader>
             <CardContent className="p-0">

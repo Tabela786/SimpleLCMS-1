@@ -613,10 +613,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
 
     const getTabFromLocation = () => {
         if (typeof window === 'undefined') return 'dashboard';
-        const requested = new URL(window.location.href).searchParams.get('tab') ?? 'dashboard';
-        if (requested === 'invoices') return 'billing';
-        if (requested === 'client-care' || requested === 'authority') return 'letters';
-        return requested;
+        return new URL(window.location.href).searchParams.get('tab') ?? 'dashboard';
     };
 
     const [tab, setTabState] = useState<string>(getTabFromLocation);
@@ -1359,6 +1356,16 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                             Log Time
                         </Button>
                     )}
+                    {canRaiseDraft && (
+                        <Button size="sm" variant="outline" type="button" onClick={() => {
+                            if (confirm('Prepare a draft invoice from the unbilled time and disbursements on this matter? Nothing is numbered or emailed.')) {
+                                router.post(`/matters/${matter.id}/invoices/draft`);
+                            }
+                        }}>
+                            <Receipt className="h-4 w-4 mr-1" />
+                            Create invoice
+                        </Button>
+                    )}
                     {ledgerBalances && (
                         <Button asChild size="sm" variant="outline">
                             <Link href={`/ledger/matters/${matter.id}`}>
@@ -1409,7 +1416,6 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                     nextStep={matter.next_step}
                     nextStepDue={matter.next_step_due}
                     canEdit={canEditMatter}
-                    canRaiseInvoice={canRaiseDraftInvoice && !matterLocked}
                 />
             </div>
             <UnreadHandoverBanner handovers={handovers} userId={auth.user?.id} onOpen={() => openHandoverRef.current?.()} />
@@ -1796,13 +1802,10 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                 onChange={setTab}
                 tabs={[
                         { key: 'dashboard', label: 'Overview', icon: FileText, count: null },
-                        { key: 'letters', label: 'Client Care & Authority', icon: FileText, count: letters.length || null },
-                        ...(viewFinancial ? [
-                            { key: 'billing',   label: 'Invoices',  icon: PoundSterling, count: matter.invoices?.length || null },
-                        ] : []),
                         { key: 'time',      label: 'Time',      icon: Clock, count: timeEntries.length || null },
                         ...(viewFinancial ? [
                             { key: 'expenses',  label: 'Disbursements', icon: Receipt, count: expenses.length || null },
+                            { key: 'billing',   label: 'Billing',  icon: PoundSterling, count: matter.invoices?.length || null },
                             { key: 'account',   label: 'Account',  icon: Wallet, count: null },
                         ] : []),
                         { key: 'documents', label: 'Documents', icon: Paperclip, count: documents.length || null },
@@ -1814,42 +1817,11 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 items-start mt-6">
                 <div className="lg:col-span-2 space-y-6 min-w-0">
 
-            {tab === 'letters' && (
-                <div id="letters-to-send" className="space-y-6">
-                    {canRaiseDraftInvoice && !matterLocked && (
-                        <div className="flex justify-end">
-                            <Button
-                                size="sm"
-                                variant="outline"
-                                type="button"
-                                onClick={() => {
-                                    if (confirm('Prepare a draft invoice from the unbilled time and disbursements on this matter? Nothing is numbered or emailed.')) {
-                                        router.post(`/matters/${matter.id}/invoices/draft`);
-                                    }
-                                }}
-                            >
-                                Invoice
-                            </Button>
-                        </div>
-                    )}
-                    {letters.filter((letter) => letter.kind === 'client_care' || letter.kind === 'authority').length > 0 ? (
-                        <LettersToSend
-                            matterId={matter.id}
-                            letters={letters.filter((letter) => letter.kind === 'client_care' || letter.kind === 'authority')}
-                            canRaiseDraftInvoice={canRaiseDraftInvoice && !matterLocked}
-                        />
-                    ) : (
-                        <Card className="surface-card">
-                            <CardContent className="p-6 text-sm text-muted-foreground">
-                                No Client Care Letter or Letter of Authority is on this matter yet.
-                            </CardContent>
-                        </Card>
-                    )}
-                </div>
-            )}
-
             {tab === 'dashboard' && (
                 <div className="space-y-6">
+                    {letters.length > 0 && (
+                        <LettersToSend matterId={matter.id} letters={letters} canRaiseDraftInvoice={canRaiseDraftInvoice && !matterLocked} />
+                    )}
                     <div className="space-y-6">
                         <MatterConflicts
                             matterId={matter.id}
