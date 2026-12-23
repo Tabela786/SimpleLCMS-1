@@ -115,11 +115,17 @@ interface Props {
         import_source: string | null;
         aml_recorded: boolean;
     };
+    sraStageGuidance?: {
+        stage: string;
+        overall: 'green' | 'amber' | 'red';
+        honest_note: string;
+        items: { key: string; label: string; status: string; tip: string; citation: string; rule_url: string; extra_url: string | null }[];
+    } | null;
     starterPacks?: Record<string, string>;
     suggestedStarterPack?: string | null;
 }
 
-export default function ShowMatter({ matter, users, viewFinancial, activeTimer: serverTimer, ledgerBalances, deletedDocuments = [], letters = [], canRaiseDraftInvoice = false, conflictChecks = [], otherParties = [], canClearConflicts = false, handovers = [], fileReviews = [], closure = null, closureDefaults, canSupervise = false, sinceLastLook = null, closureReadiness, sraReadiness, starterPacks = {}, suggestedStarterPack = null }: Props) {
+export default function ShowMatter({ matter, users, viewFinancial, activeTimer: serverTimer, ledgerBalances, deletedDocuments = [], letters = [], canRaiseDraftInvoice = false, conflictChecks = [], otherParties = [], canClearConflicts = false, handovers = [], fileReviews = [], closure = null, closureDefaults, canSupervise = false, sinceLastLook = null, closureReadiness, sraReadiness, sraStageGuidance = null, starterPacks = {}, suggestedStarterPack = null }: Props) {
     const { auth } = usePage<PageProps>().props;
     // Page access enforces assignment, the can* flags below mirror the
     // backend gates exactly (module permission + closed-file freeze). Money
@@ -1713,6 +1719,31 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                 <div className="mb-5 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
                     <ShieldCheck className="h-4 w-4 shrink-0" />
                     <span>No conflict check recorded</span>
+                </div>
+            )}
+
+            {sraStageGuidance && (
+                <div className="mb-5 rounded-xl border border-border/60 bg-card px-4 py-3 text-sm">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <p className="font-medium">SRA Audit Ready stage guidance</p>
+                        <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold">{sraStageGuidance.stage}</span>
+                        <span className="text-xs uppercase text-muted-foreground">{sraStageGuidance.overall}</span>
+                    </div>
+                    <ul className="mt-2 space-y-2">
+                        {sraStageGuidance.items.map((item) => (
+                            <li key={item.key}>
+                                <span className="font-medium">{item.label}</span>
+                                {' · '}
+                                <span className="uppercase text-xs">{item.status}</span>
+                                <p className="text-muted-foreground">{item.tip}</p>
+                                <p className="text-xs text-muted-foreground">
+                                    {item.citation}{' '}
+                                    <a href={item.rule_url} target="_blank" rel="noreferrer" className="text-primary hover:underline">SRA rule</a>
+                                </p>
+                            </li>
+                        ))}
+                    </ul>
+                    <p className="mt-2 text-xs text-muted-foreground">{sraStageGuidance.honest_note}</p>
                 </div>
             )}
 

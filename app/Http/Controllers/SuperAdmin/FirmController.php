@@ -49,6 +49,7 @@ class FirmController extends Controller
                 'vat_rate' => $firm->vat_rate,
                 'users_count' => $firm->users_count,
                 'matters_count' => $firm->matters_count,
+                'sra_audit_ready_enabled' => (bool) $firm->sra_audit_ready_enabled,
                 'created_at' => $firm->created_at,
             ]),
         ]);
@@ -64,6 +65,31 @@ class FirmController extends Controller
         return Inertia::render('SuperAdmin/Firms/Show', [
             'firm' => $firm,
         ]);
+    }
+
+    public function updateSraAuditReady(Request $request, Firm $firm): RedirectResponse
+    {
+        abort_unless($request->user()->hasRole('super_admin'), 403);
+
+        $validated = $request->validate([
+            'enabled' => ['required', 'boolean'],
+        ]);
+
+        $enabled = (bool) $validated['enabled'];
+        $firm->forceFill(['sra_audit_ready_enabled' => $enabled])->save();
+
+        activity()
+            ->causedBy($request->user())
+            ->performedOn($firm)
+            ->withProperties([
+                'firm_id' => $firm->id,
+                'enabled' => $enabled,
+            ])
+            ->log($enabled ? 'sra_audit_ready_enabled' : 'sra_audit_ready_disabled');
+
+        return back()->with('success', $enabled
+            ? "SRA Audit Ready is now on for {$firm->name}."
+            : "SRA Audit Ready is now off for {$firm->name}.");
     }
 
     public function store(Request $request): RedirectResponse

@@ -30,6 +30,7 @@ interface FirmRow {
     vat_rate: string | number | null;
     users_count: number;
     matters_count: number;
+    sra_audit_ready_enabled?: boolean;
     created_at: string;
 }
 
@@ -172,6 +173,7 @@ export default function FirmsIndex({ firms }: Props) {
                                         <TableHead>Status</TableHead>
                                         <TableHead>Users</TableHead>
                                         <TableHead>Matters</TableHead>
+                                        <TableHead>SRA Audit Ready</TableHead>
                                         <TableHead>Created</TableHead>
                                         <TableHead className="text-right">Actions</TableHead>
                                     </TableHeaderRow>
@@ -198,6 +200,11 @@ export default function FirmsIndex({ firms }: Props) {
                                             </TableCell>
                                             <TableCell>{firm.users_count}</TableCell>
                                             <TableCell>{firm.matters_count}</TableCell>
+                                            <TableCell>
+                                                <Badge variant={firm.sra_audit_ready_enabled ? 'success' : 'secondary'}>
+                                                    {firm.sra_audit_ready_enabled ? 'On' : 'Off'}
+                                                </Badge>
+                                            </TableCell>
                                             <TableCell className="text-muted-foreground">{formatDate(firm.created_at)}</TableCell>
                                             <TableCell>
                                                 <div className="flex items-center justify-end gap-1">

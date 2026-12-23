@@ -36,6 +36,8 @@ interface NavItem {
     groupOnly?: boolean;
     /** Monthly report: firm admins and the people named as partners or the COFA. */
     requiresReport?: boolean;
+    /** Paid SRA Audit Ready add-on. Hidden unless Super Admin has switched it on. */
+    requiresSraAuditReady?: boolean;
     /**
      * Also shown to someone who holds this permission, even without
      * financial access. Used for the client-account approval list.
@@ -94,6 +96,10 @@ const navItems: NavItem[] = [
                 permission: ['view_matters', 'view_tasks', 'view_calendar', 'view_finances'] },
             { label: 'Monthly report', href: '/compliance/report', icon: BarChart2, routeName: 'compliance.report',
                 requiresReport: true },
+            { label: 'SRA Audit Ready', href: '/compliance/sra-audit-ready', icon: ShieldCheck, routeName: 'compliance.sra-audit-ready',
+                requiresSraAuditReady: true },
+            { label: 'Registers', href: '/compliance/registers', icon: ClipboardList, routeName: 'compliance.registers',
+                requiresSraAuditReady: true },
         ] },
 ];
 
@@ -125,7 +131,7 @@ interface AppLayoutProps {
 }
 
 export default function AppLayout({ children, title }: AppLayoutProps) {
-    const { auth, flash, theme } = usePage<PageProps>().props;
+    const { auth, flash, theme, sraAuditReadyAlert } = usePage<PageProps>().props;
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [openMenus, setOpenMenus] = useState<Record<string, boolean>>({});
     const [searchOpen, setSearchOpen] = useState(false);
@@ -170,6 +176,7 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
             if (!(item.altPermission && hasPermission(user.permissions, item.altPermission))) return false;
         }
         if (item.requiresReport && !user.can_view_health_report) return false;
+        if (item.requiresSraAuditReady && !user.can_view_sra_audit_ready) return false;
         return true;
     };
 
@@ -538,6 +545,19 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
                         </Popover>
                     </div>
                 </header>
+
+                {sraAuditReadyAlert?.show && (
+                    <div className="px-4 pt-4 lg:px-6">
+                        <Link
+                            href={sraAuditReadyAlert.href}
+                            className={sraAuditReadyAlert.status === 'red'
+                                ? 'block rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm text-destructive'
+                                : 'block rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900'}
+                        >
+                            {sraAuditReadyAlert.message}
+                        </Link>
+                    </div>
+                )}
 
                 {/* Flash messages */}
                 {(flash.success || flash.error || flash.warning) && (

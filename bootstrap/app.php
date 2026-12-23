@@ -50,6 +50,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => RoleMiddleware::class,
             'permission' => PermissionMiddleware::class,
             'firm.api' => \App\Http\Middleware\AuthenticateFirmApiKey::class,
+            'sra.audit.ready' => \App\Http\Middleware\EnsureSraAuditReady::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

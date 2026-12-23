@@ -45,6 +45,7 @@ interface FirmData {
     bank_account_number: string | null;
     users_count: number;
     matters_count: number;
+    sra_audit_ready_enabled?: boolean;
     created_at: string;
     users?: FirmUser[];
 }
@@ -198,6 +199,27 @@ export default function FirmShow({ firm }: Props) {
                                     <p className="font-medium">{formatDate(firm.trial_ends_at)}</p>
                                 </div>
                             )}
+                        </CardContent>
+                    </Card>
+
+                    <Card className="surface-card">
+                        <CardHeader className="pb-3">
+                            <CardTitle className="text-base tracking-tight">SRA Audit Ready add-on</CardTitle>
+                        </CardHeader>
+                        <CardContent className="space-y-3 text-sm">
+                            <p className="text-muted-foreground">
+                                Paid add-on. Off by default. When it is off, this firm cannot open the SRA Audit Ready dashboard, registers, stage guidance or Audit Pack.
+                            </p>
+                            <div className="flex items-center justify-between gap-3">
+                                <p className="font-medium">{firm.sra_audit_ready_enabled ? 'Switched on' : 'Switched off'}</p>
+                                <Button
+                                    type="button"
+                                    variant={firm.sra_audit_ready_enabled ? 'outline' : 'default'}
+                                    onClick={() => router.put(`/superadmin/firms/${firm.id}/sra-audit-ready`, { enabled: !firm.sra_audit_ready_enabled })}
+                                >
+                                    {firm.sra_audit_ready_enabled ? 'Switch off SRA Audit Ready' : 'Switch on SRA Audit Ready'}
+                                </Button>
+                            </div>
                         </CardContent>
                     </Card>
 

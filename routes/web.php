@@ -19,7 +19,9 @@ use App\Http\Controllers\DataImportController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\FileReviewController;
 use App\Http\Controllers\FirmSetupController;
+use App\Http\Controllers\ComplianceRegisterController;
 use App\Http\Controllers\HealthCheckController;
+use App\Http\Controllers\SraAuditReadyController;
 use App\Http\Controllers\HolidayCoverController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\LedgerController;
@@ -314,6 +316,16 @@ Route::middleware(['auth', 'requires.two.factor', 'verified', 'set.tenant', 'red
     Route::get('/compliance/report/{report}/pdf', [HealthCheckController::class, 'download'])->name('compliance.report.download');
     Route::post('/compliance/{alert}/review', [HealthCheckController::class, 'review'])->name('compliance.review');
 
+    // Paid SRA Audit Ready add-on. Off unless Super Admin enables it for the firm.
+    Route::middleware('sra.audit.ready')->group(function () {
+        Route::get('/compliance/sra-audit-ready', [SraAuditReadyController::class, 'index'])->name('compliance.sra-audit-ready');
+        Route::post('/compliance/sra-audit-ready/export', [SraAuditReadyController::class, 'export'])->name('compliance.sra-audit-ready.export');
+        Route::get('/compliance/registers', [ComplianceRegisterController::class, 'index'])->name('compliance.registers');
+        Route::post('/compliance/registers', [ComplianceRegisterController::class, 'store'])->name('compliance.registers.store');
+        Route::post('/compliance/registers/{entry}/resolve', [ComplianceRegisterController::class, 'resolve'])->name('compliance.registers.resolve');
+        Route::post('/compliance/registers/{entry}/sign-off', [ComplianceRegisterController::class, 'signOff'])->name('compliance.registers.sign-off');
+    });
+
     // Global search (the header's command palette)
     Route::get('/search', [SearchController::class, 'index'])->name('search');
 
@@ -432,6 +444,7 @@ Route::middleware(['auth', 'requires.two.factor', 'verified', 'role:super_admin'
     Route::post('/firms', [SuperAdminFirmController::class, 'store'])->name('firms.store');
     Route::get('/firms/{firm}', [SuperAdminFirmController::class, 'show'])->name('firms.show');
     Route::put('/firms/{firm}', [SuperAdminFirmController::class, 'update'])->name('firms.update');
+    Route::put('/firms/{firm}/sra-audit-ready', [SuperAdminFirmController::class, 'updateSraAuditReady'])->name('firms.sra-audit-ready');
     Route::delete('/firms/{firm}', [SuperAdminFirmController::class, 'destroy'])->name('firms.destroy');
 
     Route::get('/users', [SuperAdminUserController::class, 'index'])->name('users.index');

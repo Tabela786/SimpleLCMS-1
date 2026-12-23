@@ -58,6 +58,8 @@ export interface User {
     avatar_url: string | null;
     firm?: Pick<Firm, 'id' | 'name' | 'logo_path' | 'plan' | 'vat_rate' | 'invoice_prefix'>;
     can_view_health_report?: boolean;
+    can_view_sra_audit_ready?: boolean;
+    sra_audit_ready_enabled?: boolean;
 }
 
 export interface Contact {
@@ -428,6 +430,12 @@ export interface PageProps {
         routes: Record<string, unknown>;
     };
     unreadNotificationsCount: number;
+    sraAuditReadyAlert?: {
+        show: boolean;
+        status: string;
+        message: string;
+        href: string;
+    } | null;
     theme: string;
     /** True when every user must set up two-step login before using the app. */
     twoFactorRequired: boolean;

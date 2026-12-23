@@ -495,6 +495,9 @@ class MatterController extends Controller
             'sinceLastLook' => app(MatterSinceLastLook::class)->forVisit($matter, $request->user()),
             'closureReadiness' => app(\App\Services\FileCare\FileClosureReadiness::class)->forMatter($matter, $request->user()),
             'sraReadiness' => app(\App\Services\SraMatterReadiness::class)->forMatter($matter),
+            'sraStageGuidance' => app(\App\Services\SraAuditReady\SraAuditReadyAccess::class)->canSeeStageGuidance($request->user())
+                ? app(\App\Services\SraAuditReady\SraAuditReadyStageGuidance::class)->forMatter($matter)
+                : null,
             'starterPacks' => \App\Support\StarterPacks::PACKS,
             'suggestedStarterPack' => \App\Support\StarterPacks::forPracticeArea($matter->practice_area),
         ]);
