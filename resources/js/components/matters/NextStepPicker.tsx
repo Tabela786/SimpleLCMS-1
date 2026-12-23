@@ -9,11 +9,11 @@ import { ListTodo } from 'lucide-react';
 export const NEXT_STEP_PRESETS = [
     'Send client care letter',
     'Send Letter of Authority',
+    'Issue invoice',
     'Complete conflict check',
     'Complete ID / AML checks',
     'Await client documents',
     'Draft letter to other party',
-    'Issue invoice',
 ] as const;
 
 interface Props {
@@ -21,6 +21,7 @@ interface Props {
     nextStep?: string | null;
     nextStepDue?: string | null;
     canEdit: boolean;
+    canRaiseInvoice?: boolean;
     compact?: boolean;
     onSaved?: () => void;
 }
@@ -30,9 +31,11 @@ export default function NextStepPicker({
     nextStep,
     nextStepDue,
     canEdit,
+    canRaiseInvoice = true,
     compact = false,
     onSaved,
 }: Props) {
+    const presets = NEXT_STEP_PRESETS.filter((preset) => preset !== 'Issue invoice' || canRaiseInvoice);
     const [custom, setCustom] = useState('');
     const [due, setDue] = useState(nextStepDue ? String(nextStepDue).slice(0, 10) : '');
     const [saving, setSaving] = useState(false);
@@ -83,7 +86,7 @@ export default function NextStepPicker({
             {canEdit ? (
                 <div className="space-y-3">
                     <div className="flex flex-wrap gap-2">
-                        {NEXT_STEP_PRESETS.map((preset) => (
+                        {presets.map((preset) => (
                             <Button
                                 key={preset}
                                 type="button"
