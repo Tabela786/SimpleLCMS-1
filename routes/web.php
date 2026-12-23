@@ -61,6 +61,11 @@ Route::get('/', function () {
     return redirect()->route('dashboard');
 });
 
+// Public install guide. Guests and signed-in staff can both open it.
+Route::get('/install-app', function () {
+    return inertia('InstallApp');
+})->name('install-app');
+
 // --- Auth ---
 Route::middleware('guest')->group(function () {
     Route::get('/login', [LoginController::class, 'create'])->name('login');

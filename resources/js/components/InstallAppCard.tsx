@@ -1,36 +1,10 @@
-import { useEffect, useState } from 'react';
+import { Link } from '@inertiajs/react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-
-type InstallPromptEvent = Event & {
-    prompt: () => Promise<void>;
-    userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
-};
+import { useInstallPrompt } from '@/lib/installPrompt';
 
 export default function InstallAppCard() {
-    const [installEvent, setInstallEvent] = useState<InstallPromptEvent | null>(null);
-    const [installing, setInstalling] = useState(false);
-
-    useEffect(() => {
-        const onPrompt = (event: Event) => {
-            event.preventDefault();
-            setInstallEvent(event as InstallPromptEvent);
-        };
-        window.addEventListener('beforeinstallprompt', onPrompt);
-        return () => window.removeEventListener('beforeinstallprompt', onPrompt);
-    }, []);
-
-    const install = async () => {
-        if (!installEvent) return;
-        setInstalling(true);
-        try {
-            await installEvent.prompt();
-            await installEvent.userChoice;
-            setInstallEvent(null);
-        } finally {
-            setInstalling(false);
-        }
-    };
+    const { canInstall, installing, install } = useInstallPrompt();
 
     return (
         <Card className="mt-4 rounded-2xl border border-border/60 bg-card shadow-sm">
@@ -49,11 +23,16 @@ export default function InstallAppCard() {
                         On iPhone, open Simple Case Management in Safari, tap <strong className="font-semibold text-foreground">Share</strong>, then <strong className="font-semibold text-foreground">Add to Home Screen</strong>.
                     </li>
                 </ul>
-                {installEvent && (
-                    <Button type="button" variant="outline" size="sm" onClick={install} disabled={installing}>
-                        {installing ? 'Installing…' : 'Install app'}
-                    </Button>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                    {canInstall && (
+                        <Button type="button" onClick={install} disabled={installing}>
+                            {installing ? 'Installing…' : 'Install app'}
+                        </Button>
+                    )}
+                    <Link href="/install-app" className="text-sm font-medium text-[#007A78] underline underline-offset-2 hover:text-[#006361]">
+                        How to install & use the app
+                    </Link>
+                </div>
             </CardContent>
         </Card>
     );

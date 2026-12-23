@@ -12,9 +12,10 @@ interface AuthLayoutProps {
     split?: boolean;
     brandHeadline?: string;
     brandSubheadline?: string;
+    belowCard?: React.ReactNode;
 }
 
-export default function AuthLayout({ children, title, description }: AuthLayoutProps) {
+export default function AuthLayout({ children, title, description, belowCard }: AuthLayoutProps) {
     const { flash, theme } = usePage<PageProps>().props;
 
     useEffect(() => {
@@ -56,6 +57,8 @@ export default function AuthLayout({ children, title, description }: AuthLayoutP
                         {children}
                     </div>
                 </div>
+
+                {belowCard}
 
                 <p className="mt-5 text-center text-xs text-[#6B7780]">
                     Simple Case Management · Case management for UK law firms.

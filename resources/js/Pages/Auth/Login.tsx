@@ -1,5 +1,6 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import AuthLayout from '@/Layouts/AuthLayout';
+import LoginInstallCard from '@/components/LoginInstallCard';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
@@ -27,6 +28,7 @@ export default function Login({ canResetPassword, status }: Props) {
         <AuthLayout
             title="Sign in"
             description="Welcome back. Please sign in to continue."
+            belowCard={<LoginInstallCard />}
         >
             <Head title="Sign In" />
 
