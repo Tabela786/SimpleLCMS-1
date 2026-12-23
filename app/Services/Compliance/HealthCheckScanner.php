@@ -4,9 +4,12 @@ namespace App\Services\Compliance;
 
 use App\Models\Firm;
 use App\Models\HealthAlert;
+use App\Services\Compliance\Checks\ClientCareUnsentCheck;
 use App\Services\Compliance\Checks\ClientLedgerDebitCheck;
 use App\Services\Compliance\Checks\DormantClientMoneyCheck;
+use App\Services\Compliance\Checks\ImportedMatterSraCheck;
 use App\Services\Compliance\Checks\KeyDateCheck;
+use App\Services\Compliance\Checks\MissingAmlCheck;
 use App\Services\Compliance\Checks\OverdueTaskCheck;
 use App\Services\Compliance\Checks\ReconciliationOverdueCheck;
 use App\Services\Compliance\Checks\UnbilledTimeCheck;
@@ -48,6 +51,13 @@ class HealthCheckScanner
             $findings = array_merge($findings, app(UnbilledTimeCheck::class)->find($firm, $resolved));
         }
 
+        $findings = array_merge(
+            $findings,
+            app(MissingAmlCheck::class)->find($firm, $resolved),
+            app(ClientCareUnsentCheck::class)->find($firm, $resolved),
+            app(ImportedMatterSraCheck::class)->find($firm, $resolved),
+        );
+
         $seen = [];
         foreach ($findings as $finding) {
             $seen[$finding->fingerprint] = true;
@@ -57,7 +67,7 @@ class HealthCheckScanner
         $watched = [
             'client_ledger_debit', 'reconciliation_overdue', 'dormant_client_money',
             'key_date', 'unbilled_client_transfer', 'overdue_tasks', 'unbilled_time',
-            'missing_aml', 'client_care_unsent',
+            'missing_aml', 'client_care_unsent', 'imported_sra_conflict', 'imported_sra_authority',
         ];
 
         HealthAlert::query()

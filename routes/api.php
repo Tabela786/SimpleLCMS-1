@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\BulkUploadController;
 use App\Http\Controllers\Api\V1\ImportController;
 use Illuminate\Support\Facades\Route;
 
@@ -12,4 +13,10 @@ Route::middleware(['auth:sanctum', 'set.tenant', 'throttle:import-api'])
     ->group(function () {
         Route::post('{type}', [ImportController::class, 'store'])
             ->whereIn('type', ['contacts', 'matters', 'tasks', 'time-entries', 'opening-balances']);
+    });
+
+Route::middleware(['firm.api', 'throttle:import-api'])
+    ->prefix('v1')
+    ->group(function () {
+        Route::post('bulk-upload', [BulkUploadController::class, 'store']);
     });

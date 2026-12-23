@@ -170,6 +170,9 @@ Route::middleware(['auth', 'requires.two.factor', 'verified', 'set.tenant', 'red
     Route::put('/matters/{matter}/next-step', [MatterController::class, 'updateNextStep'])->name('matters.next-step');
     Route::put('/matters/{matter}/responsible', [MatterController::class, 'updateResponsible'])->name('matters.responsible');
     Route::put('/matters/{matter}/status', [MatterController::class, 'updateStatus'])->name('matters.status');
+    Route::post('/matters/{matter}/starter-pack', [MatterController::class, 'applyStarterPack'])->name('matters.starter-pack');
+    Route::post('/matters/{matter}/aml', [MatterController::class, 'recordAml'])->name('matters.aml');
+    Route::post('/matters/{matter}/closing-letter', [MatterController::class, 'prepareClosingLetter'])->name('matters.closing-letter');
     Route::get('/matters/{matter}/summary', [MatterSummaryController::class, 'show'])->name('matters.summary');
     Route::get('/matters/{matter}/summary/pdf', [MatterSummaryController::class, 'pdf'])->name('matters.summary.pdf');
     Route::put('/matters/{matter}/handovers/{handover}', [MatterHandoverController::class, 'update'])->name('matters.handovers.update');
@@ -330,6 +333,10 @@ Route::middleware(['auth', 'requires.two.factor', 'verified', 'set.tenant', 'red
         Route::post('/', [DataImportController::class, 'store'])->name('store');
         Route::post('/tokens', [DataImportController::class, 'storeToken'])->name('tokens.store');
         Route::delete('/tokens/{token}', [DataImportController::class, 'destroyToken'])->name('tokens.destroy')->whereNumber('token');
+        Route::post('/api-keys', [DataImportController::class, 'storeApiKey'])->name('api-keys.store');
+        Route::delete('/api-keys/{firmApiKey}', [DataImportController::class, 'destroyApiKey'])->name('api-keys.destroy');
+        Route::post('/zip', [\App\Http\Controllers\ZipImportController::class, 'preview'])->name('zip.preview');
+        Route::post('/zip/{batch}/confirm', [\App\Http\Controllers\ZipImportController::class, 'confirm'])->name('zip.confirm');
         Route::get('/batches/{batch}', [DataImportController::class, 'status'])->name('status');
         Route::get('/{batch}', [DataImportController::class, 'show'])->name('show');
         Route::put('/{batch}/map', [DataImportController::class, 'updateMap'])->name('map');

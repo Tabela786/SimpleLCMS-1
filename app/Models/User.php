@@ -153,6 +153,14 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     /**
+     * Firm API keys are managed by a firm admin or a partner.
+     */
+    public function canManageFirmApiKeys(): bool
+    {
+        return $this->is_active && ($this->isFirmAdmin() || $this->hasRole('partner'));
+    }
+
+    /**
      * May approve a payment out of the client account. Firm admins always
      * hold this; other people only when a role grants it.
      */

@@ -104,9 +104,22 @@ interface Props {
         looked_on: string;
         items: { label: string }[];
     } | null;
+    closureReadiness?: {
+        level: 'green' | 'amber' | 'red';
+        label: string;
+        items: { key: string; label: string; ok: boolean; level: string; detail: string }[];
+    };
+    sraReadiness?: {
+        missing: { key: string; label: string; fix: string; href: string }[];
+        imported: boolean;
+        import_source: string | null;
+        aml_recorded: boolean;
+    };
+    starterPacks?: Record<string, string>;
+    suggestedStarterPack?: string | null;
 }
 
-export default function ShowMatter({ matter, users, viewFinancial, activeTimer: serverTimer, ledgerBalances, deletedDocuments = [], letters = [], canRaiseDraftInvoice = false, conflictChecks = [], otherParties = [], canClearConflicts = false, handovers = [], fileReviews = [], closure = null, closureDefaults, canSupervise = false, sinceLastLook = null }: Props) {
+export default function ShowMatter({ matter, users, viewFinancial, activeTimer: serverTimer, ledgerBalances, deletedDocuments = [], letters = [], canRaiseDraftInvoice = false, conflictChecks = [], otherParties = [], canClearConflicts = false, handovers = [], fileReviews = [], closure = null, closureDefaults, canSupervise = false, sinceLastLook = null, closureReadiness, sraReadiness, starterPacks = {}, suggestedStarterPack = null }: Props) {
     const { auth } = usePage<PageProps>().props;
     // Page access enforces assignment, the can* flags below mirror the
     // backend gates exactly (module permission + closed-file freeze). Money
@@ -1700,6 +1713,54 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                 <div className="mb-5 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
                     <ShieldCheck className="h-4 w-4 shrink-0" />
                     <span>No conflict check recorded</span>
+                </div>
+            )}
+
+            {sraReadiness && sraReadiness.missing.length > 0 && (
+                <div className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                    <p className="font-medium">SRA file-opening items still needed{sraReadiness.imported ? ' on this imported matter' : ''}</p>
+                    <ul className="mt-1 list-disc pl-5">
+                        {sraReadiness.missing.map((item) => (
+                            <li key={item.key}>{item.label}: {item.fix}</li>
+                        ))}
+                    </ul>
+                    {canEditMatter && !sraReadiness.aml_recorded && (
+                        <Button size="sm" className="mt-2" type="button" onClick={() => router.post(`/matters/${matter.id}/aml`, { id_verification_status: 'verified' })}>
+                            Record ID / AML check
+                        </Button>
+                    )}
+                </div>
+            )}
+
+            {closureReadiness && !isClosed && (
+                <div className={`mb-5 rounded-xl border px-4 py-3 text-sm ${closureReadiness.level === 'red' ? 'border-destructive/40 bg-destructive/5' : closureReadiness.level === 'amber' ? 'border-amber-200 bg-amber-50' : 'border-emerald-200 bg-emerald-50'}`}>
+                    <p className="font-medium">File closure readiness: {closureReadiness.label}</p>
+                    <ul className="mt-2 space-y-1">
+                        {closureReadiness.items.map((item) => (
+                            <li key={item.key} className={item.level === 'red' ? 'text-destructive' : item.level === 'amber' ? 'text-amber-900' : 'text-emerald-800'}>
+                                {item.label}: {item.detail}
+                            </li>
+                        ))}
+                    </ul>
+                    {canEditMatter && (
+                        <Button size="sm" variant="outline" className="mt-3" type="button" onClick={() => router.post(`/matters/${matter.id}/closing-letter`)}>
+                            Prepare draft closing letter
+                        </Button>
+                    )}
+                </div>
+            )}
+
+            {!isClosed && canEditMatter && !matter.starter_pack && Object.keys(starterPacks).length > 0 && (
+                <div className="mb-5 rounded-xl border border-border/60 bg-card px-4 py-3">
+                    <p className="text-sm font-medium">Optional starter pack</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">Add standard UK tasks and key dates, or skip this.</p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                        {Object.entries(starterPacks).map(([key, label]) => (
+                            <Button key={key} size="sm" variant={suggestedStarterPack === key ? 'default' : 'outline'} type="button" onClick={() => router.post(`/matters/${matter.id}/starter-pack`, { starter_pack: key })}>
+                                {label}
+                            </Button>
+                        ))}
+                    </div>
                 </div>
             )}
 

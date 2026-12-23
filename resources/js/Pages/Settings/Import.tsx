@@ -81,20 +81,33 @@ interface HistoryRow {
     saved: boolean;
 }
 
+interface ZipPreview {
+    batch_id: string;
+    filename: string | null;
+    clients: { name: string; matters: { name: string; documents: { filename: string }[] }[] }[];
+    matters: { client: string; name: string; documents: number }[];
+    documents: { filename: string; client: string; matter: string }[];
+    skipped: string[];
+    counts: { clients: number; matters: number; documents: number };
+}
+
 interface Props {
     types: ImportType[];
     batch: ImportBatch | null;
     batches: HistoryRow[];
     canOpeningBalances: boolean;
+    zipPreview?: ZipPreview | null;
 }
 
 const selectClass = 'flex h-11 sm:h-10 w-full rounded-xl border border-input bg-card px-3 py-2 text-base sm:text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2';
 
-export default function ImportData({ types, batch, batches, canOpeningBalances }: Props) {
+export default function ImportData({ types, batch, batches, canOpeningBalances, zipPreview = null }: Props) {
     const [live, setLive] = useState<ImportBatch | null>(null);
     const [confirmOpen, setConfirmOpen] = useState(false);
     const [undoOpen, setUndoOpen] = useState(false);
     const [agreed, setAgreed] = useState(false);
+    const [zipAgreed, setZipAgreed] = useState(false);
+    const zipForm = useForm({ file: null as File | null });
     const shown = live && batch && live.id === batch.id ? { ...batch, ...live } : batch;
 
     const upload = useForm({
@@ -156,6 +169,63 @@ export default function ImportData({ types, batch, batches, canOpeningBalances }
                     <Link href="/settings/import/guide">API guide</Link>
                 </Button>
             </div>
+
+            {!shown && (
+                <Card className="mb-6 rounded-2xl border border-border/60 bg-card shadow-sm">
+                    <CardContent className="space-y-4 p-6">
+                        <div>
+                            <p className="text-sm font-semibold text-foreground">ZIP folder import</p>
+                            <p className="mt-0.5 text-sm text-muted-foreground">
+                                Upload a .zip laid out as Client name / Matter name / document.pdf, or as flat client folders. You will see a preview before anything is saved.
+                            </p>
+                        </div>
+                        <form
+                            className="flex flex-col gap-3 sm:flex-row sm:items-end"
+                            onSubmit={(event) => {
+                                event.preventDefault();
+                                zipForm.post('/settings/import/zip', { forceFormData: true });
+                            }}
+                        >
+                            <div className="flex-1 space-y-1.5">
+                                <Label htmlFor="zip-file">ZIP file</Label>
+                                <Input id="zip-file" type="file" accept=".zip,application/zip" onChange={(event) => zipForm.setData('file', event.target.files?.[0] ?? null)} />
+                            </div>
+                            <Button type="submit" disabled={zipForm.processing || !zipForm.data.file}>Preview ZIP</Button>
+                        </form>
+                        {zipPreview && (
+                            <div className="space-y-3 rounded-xl border border-border/60 p-4">
+                                <p className="text-sm font-semibold text-foreground">Preview of {zipPreview.filename}</p>
+                                <p className="text-sm text-muted-foreground">
+                                    {zipPreview.counts.clients} clients, {zipPreview.counts.matters} matters, {zipPreview.counts.documents} documents.
+                                </p>
+                                <ul className="space-y-1 text-sm">
+                                    {zipPreview.clients.map((client) => (
+                                        <li key={client.name}>
+                                            <span className="font-medium">{client.name}</span>
+                                            {' — '}
+                                            {client.matters.map((matter) => `${matter.name} (${matter.documents.length})`).join(', ')}
+                                        </li>
+                                    ))}
+                                </ul>
+                                {zipPreview.skipped.length > 0 && (
+                                    <p className="text-xs text-muted-foreground">{zipPreview.skipped.length} files will be skipped.</p>
+                                )}
+                                <label className="flex items-start gap-2 text-sm">
+                                    <input type="checkbox" className="mt-0.5 h-4 w-4" checked={zipAgreed} onChange={(event) => setZipAgreed(event.target.checked)} />
+                                    <span>I have checked this preview and want to import these clients, matters and documents.</span>
+                                </label>
+                                <Button
+                                    type="button"
+                                    disabled={!zipAgreed}
+                                    onClick={() => router.post(`/settings/import/zip/${zipPreview.batch_id}/confirm`, { confirm: true })}
+                                >
+                                    Confirm ZIP import
+                                </Button>
+                            </div>
+                        )}
+                    </CardContent>
+                </Card>
+            )}
 
             {!shown && (
                 <Card className="mb-6 rounded-2xl border border-border/60 bg-card shadow-sm">

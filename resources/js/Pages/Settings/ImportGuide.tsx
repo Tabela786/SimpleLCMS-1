@@ -13,18 +13,34 @@ interface TokenRow {
     last_used_at_display: string | null;
 }
 
+interface ApiKeyRow {
+    id: string;
+    name: string;
+    prefix: string;
+    created_at_display: string | null;
+    last_used_at_display: string | null;
+    revoked: boolean;
+    revoked_at_display: string | null;
+}
+
 interface Props {
     tokens: TokenRow[];
     newToken: string | null;
+    apiKeys?: ApiKeyRow[];
+    newApiKey?: string | null;
+    canManageApiKeys?: boolean;
+    canImportTokens?: boolean;
     baseUrl: string;
     canOpeningBalances: boolean;
 }
 
-export default function ImportGuide({ tokens, newToken, baseUrl, canOpeningBalances }: Props) {
+export default function ImportGuide({ tokens, newToken, apiKeys = [], newApiKey = null, canManageApiKeys = false, canImportTokens = true, baseUrl, canOpeningBalances }: Props) {
     const [name, setName] = useState('');
+    const [apiKeyName, setApiKeyName] = useState('');
     const [error, setError] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
     const root = `${baseUrl}/api/v1/import`;
+    const bulkRoot = `${baseUrl}/api/v1/bulk-upload`;
 
     function createToken(event: FormEvent) {
         event.preventDefault();
@@ -53,6 +69,62 @@ export default function ImportGuide({ tokens, newToken, baseUrl, canOpeningBalan
                 </Button>
             </div>
 
+            {newApiKey && (
+                <Card className="mb-6 rounded-2xl border border-border/60 bg-card shadow-sm">
+                    <CardContent className="space-y-2 p-6">
+                        <p className="text-sm font-semibold text-foreground">Copy this API key now. It will not be shown again.</p>
+                        <Input readOnly value={newApiKey} aria-label="New firm API key" />
+                        <p className="text-xs text-muted-foreground">The key is stored hashed. It only works for your firm. If it is lost, revoke it and create a new one.</p>
+                    </CardContent>
+                </Card>
+            )}
+
+            {canManageApiKeys && (
+                <Card className="mb-6 rounded-2xl border border-border/60 bg-card shadow-sm">
+                    <CardContent className="space-y-4 p-6">
+                        <div>
+                            <p className="text-sm font-semibold text-foreground">Firm API keys</p>
+                            <p className="mt-0.5 text-sm text-muted-foreground">A firm admin or partner can create a key for bulk upload. The key is shown once, stored hashed, and can be revoked.</p>
+                        </div>
+                        <form
+                            onSubmit={(event) => {
+                                event.preventDefault();
+                                router.post('/settings/import/api-keys', { name: apiKeyName }, { preserveScroll: true });
+                            }}
+                            className="flex flex-col gap-3 sm:flex-row sm:items-end"
+                        >
+                            <div className="flex-1 space-y-1.5">
+                                <Label htmlFor="api-key-name">Name</Label>
+                                <Input id="api-key-name" value={apiKeyName} onChange={(event) => setApiKeyName(event.target.value)} placeholder="Case migration bot" />
+                            </div>
+                            <Button type="submit" disabled={apiKeyName.trim() === ''}>Create API key</Button>
+                        </form>
+                        {apiKeys.length === 0 ? (
+                            <p className="text-sm text-muted-foreground">No firm API keys yet.</p>
+                        ) : (
+                            <ul className="divide-y divide-border/60">
+                                {apiKeys.map((key) => (
+                                    <li key={key.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
+                                        <div>
+                                            <p className="text-sm font-medium text-foreground">{key.name} · {key.prefix}…</p>
+                                            <p className="text-xs text-muted-foreground">
+                                                Created {key.created_at_display ?? '—'}
+                                                {key.revoked ? ` · Revoked ${key.revoked_at_display ?? ''}` : (key.last_used_at_display ? ` · Last used ${key.last_used_at_display}` : ' · Not used yet')}
+                                            </p>
+                                        </div>
+                                        {!key.revoked && (
+                                            <Button type="button" variant="destructiveGhost" onClick={() => router.delete(`/settings/import/api-keys/${key.id}`)}>
+                                                Revoke
+                                            </Button>
+                                        )}
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </CardContent>
+                </Card>
+            )}
+
             {newToken && (
                 <Card className="mb-6 rounded-2xl border border-border/60 bg-card shadow-sm">
                     <CardContent className="space-y-2 p-6">
@@ -63,6 +135,7 @@ export default function ImportGuide({ tokens, newToken, baseUrl, canOpeningBalan
                 </Card>
             )}
 
+            {canImportTokens && (
             <Card className="mb-6 rounded-2xl border border-border/60 bg-card shadow-sm">
                 <CardContent className="space-y-4 p-6">
                     <div>
@@ -101,6 +174,20 @@ export default function ImportGuide({ tokens, newToken, baseUrl, canOpeningBalan
                     )}
                 </CardContent>
             </Card>
+            )}
+
+            <Card className="mb-6 rounded-2xl border border-border/60 bg-card shadow-sm">
+                <CardContent className="space-y-4 p-6">
+                    <div>
+                        <p className="text-sm font-semibold text-foreground">Bulk upload API</p>
+                        <p className="mt-0.5 text-sm text-muted-foreground">
+                            Send clients, matters and documents in one call. Use <span className="font-medium text-foreground">dry_run: true</span> to preview what would be created or matched. Leave dry_run off, or set it to false, to save. Clients are matched by reference or email inside your firm. Missing CL- and matter references are filled in on commit. Documents can be base64 or a multipart file. Nothing is emailed.
+                        </p>
+                    </div>
+                    <Example title="Preview a bulk upload" text={bulkPreviewExample(bulkRoot)} />
+                    <Example title="Commit a bulk upload" text={bulkCommitExample(bulkRoot)} />
+                </CardContent>
+            </Card>
 
             <Card className="rounded-2xl border border-border/60 bg-card shadow-sm">
                 <CardContent className="space-y-4 p-6">
@@ -135,6 +222,61 @@ function Example({ title, text }: { title: string; text: string }) {
             <pre className="mt-2 overflow-x-auto rounded-xl bg-muted p-4 text-sm text-foreground">{text}</pre>
         </div>
     );
+}
+
+function bulkPreviewExample(root: string): string {
+    return `POST ${root}
+Authorization: Bearer your-firm-api-key
+Content-Type: application/json
+
+{
+  "dry_run": true,
+  "clients": [
+    {
+      "first_name": "Jane",
+      "last_name": "Smith",
+      "email": "jane.smith@example.com"
+    }
+  ],
+  "matters": [
+    {
+      "name": "Example employment advice",
+      "client_email": "jane.smith@example.com",
+      "practice_area": "employment"
+    }
+  ],
+  "documents": [
+    {
+      "matter_reference": "MAT-0045",
+      "filename": "example-letter.pdf",
+      "content_base64": "JVBERi0xLjQK"
+    }
+  ]
+}`;
+}
+
+function bulkCommitExample(root: string): string {
+    return `POST ${root}
+Authorization: Bearer your-firm-api-key
+Content-Type: application/json
+
+{
+  "dry_run": false,
+  "clients": [
+    {
+      "first_name": "Jane",
+      "last_name": "Smith",
+      "email": "jane.smith@example.com"
+    }
+  ],
+  "matters": [
+    {
+      "name": "Example employment advice",
+      "client_email": "jane.smith@example.com",
+      "practice_area": "employment"
+    }
+  ]
+}`;
 }
 
 function clientsExample(root: string): string {

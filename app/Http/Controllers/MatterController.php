@@ -184,6 +184,7 @@ class MatterController extends Controller
             'prefill_contact_id' => $prefillContactId,
             'viewFinancial' => $request->user()->canAccessFinancials(),
             'canClearConflicts' => $request->user()->hasPermissionTo('conflicts.clear'),
+            'starterPacks' => \App\Support\StarterPacks::PACKS,
         ]);
     }
 
@@ -217,14 +218,61 @@ class MatterController extends Controller
             'other_parties.*.notes' => ['nullable', 'string', 'max:2000'],
         ]);
 
+        $inlineClient = $this->inlineClientFromRequest($request);
+        if ($inlineClient) {
+            $this->authorize('create', Contact::class);
+            $contact = Contact::create([
+                ...$inlineClient,
+                'firm_id' => $request->user()->firm_id,
+            ]);
+            activity()->causedBy($request->user())->performedOn($contact)->log('created');
+            $request->merge(['contact_ids' => [$contact->id]]);
+        }
+
         $contactNames = Contact::where('firm_id', $request->user()->firm_id)
             ->whereIn('id', $request->input('contact_ids', []))
             ->pluck('name')
             ->all();
         $partyNames = collect($parties['other_parties'] ?? [])->pluck('name')->filter()->all();
+
+        $checkId = $request->input('conflict_check_id');
+        if (! filled($checkId)) {
+            $subjects = [];
+            foreach (Contact::where('firm_id', $request->user()->firm_id)->whereIn('id', $request->input('contact_ids', []))->get() as $contact) {
+                $subjects[] = [
+                    'name' => $contact->full_name ?: $contact->name,
+                    'role' => 'client',
+                    'type' => $contact->type === 'company' ? 'company' : 'individual',
+                    'email' => $contact->email,
+                    'phone' => $contact->phone,
+                    'company_number' => $contact->company_number,
+                    'contact_id' => $contact->id,
+                ];
+            }
+            foreach ($parties['other_parties'] ?? [] as $party) {
+                if (! filled($party['name'] ?? null)) {
+                    continue;
+                }
+                $subjects[] = [
+                    'name' => $party['name'],
+                    'role' => $party['role'] ?? 'opponent',
+                    'type' => $party['type'] ?? 'individual',
+                    'company_number' => $party['company_number'] ?? null,
+                ];
+            }
+            $auto = app(ConflictCheckController::class)->record(
+                $request->user(),
+                $subjects !== [] ? $subjects : [['name' => 'Client', 'role' => 'client']],
+                $request->input('contact_ids.0'),
+                null,
+            );
+            $checkId = $auto->id;
+            $request->merge(['conflict_check_id' => $checkId]);
+        }
+
         $check = app(ConflictCheckController::class)->assertOpeningCheck(
             $request->user(),
-            $request->input('conflict_check_id'),
+            $checkId,
             [...$contactNames, ...$partyNames],
         );
 
@@ -232,8 +280,9 @@ class MatterController extends Controller
         $number = $firm->nextInvoiceNumber();
 
         $matter = DB::transaction(function () use ($request, $parties, $check) {
+            $matterFields = $request->safe()->except(['contact_ids', 'new_client', 'starter_pack', 'other_parties', 'conflict_check_id']);
             $matter = Matter::create([
-                ...$request->validated(),
+                ...$matterFields,
                 'firm_id' => $request->user()->firm_id,
                 'matter_number' => app(\App\Services\MatterReferenceGenerator::class)->next(
                     $request->user()->firm_id,
@@ -288,10 +337,19 @@ class MatterController extends Controller
 
             app(MatterLetterService::class)->prepareForNewMatter($matter, $request->user());
 
+            if (filled($request->input('starter_pack'))) {
+                app(\App\Services\StarterPackService::class)->apply($matter, $request->user(), (string) $request->input('starter_pack'));
+            }
+
             return $matter;
         });
 
-        return redirect()->route('matters.show', $matter)->with('success', 'Matter created successfully.');
+        $message = 'Matter created successfully. The conflict check has been recorded, and the client care letter and letter of authority are ready to review. Nothing has been emailed.';
+        if ($check->result === \App\Models\ConflictCheck::RESULT_FOUND) {
+            $message = 'Matter created. A possible conflict was found and is flagged on the file for a partner to review.';
+        }
+
+        return redirect()->route('matters.show', $matter)->with('success', $message);
     }
 
     public function show(Matter $matter, Request $request): Response
@@ -435,6 +493,10 @@ class MatterController extends Controller
             ],
             'canSupervise' => $request->user()->isFirmAdmin() || $request->user()->hasPermissionTo('manage_supervision'),
             'sinceLastLook' => app(MatterSinceLastLook::class)->forVisit($matter, $request->user()),
+            'closureReadiness' => app(\App\Services\FileCare\FileClosureReadiness::class)->forMatter($matter, $request->user()),
+            'sraReadiness' => app(\App\Services\SraMatterReadiness::class)->forMatter($matter),
+            'starterPacks' => \App\Support\StarterPacks::PACKS,
+            'suggestedStarterPack' => \App\Support\StarterPacks::forPracticeArea($matter->practice_area),
         ]);
     }
 
@@ -1003,6 +1065,92 @@ class MatterController extends Controller
             $matter->save();
             app(MatterClosureService::class)->record($matter, $actor, $checklist ?? []);
         });
+    }
+
+    public function applyStarterPack(Request $request, Matter $matter): RedirectResponse
+    {
+        $this->authorize('update', $matter);
+        $matter->ensureMutableBy($request->user());
+        $validated = $request->validate([
+            'starter_pack' => ['required', 'in:immigration,employment,family,civil_litigation'],
+        ]);
+        app(\App\Services\StarterPackService::class)->apply($matter, $request->user(), $validated['starter_pack']);
+
+        return back()->with('success', 'Starter pack added. The tasks and key dates are on the file for you to review.');
+    }
+
+    public function recordAml(Request $request, Matter $matter): RedirectResponse
+    {
+        $this->authorize('update', $matter);
+        $matter->ensureMutableBy($request->user());
+        $validated = $request->validate([
+            'id_verification_status' => ['required', 'in:verified,checked,clear'],
+            'id_verification_notes' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $client = $matter->primaryClientContact();
+        abort_unless($client, 422, 'This matter has no client to record an ID / AML check against.');
+
+        $client->forceFill([
+            'id_verification_status' => $validated['id_verification_status'],
+            'id_verification_checked_at' => now(),
+            'id_verification_notes' => $validated['id_verification_notes'] ?? null,
+        ])->save();
+
+        activity()
+            ->causedBy($request->user())
+            ->performedOn($matter)
+            ->withProperties([
+                'contact_id' => $client->id,
+                'status' => $validated['id_verification_status'],
+            ])
+            ->log('aml_check_recorded');
+
+        return back()->with('success', 'ID / AML check recorded. Nothing was emailed.');
+    }
+
+    public function prepareClosingLetter(Request $request, Matter $matter): RedirectResponse
+    {
+        $this->authorize('view', $matter);
+        abort_unless(app(MatterLetterService::class)->userCanAct($request->user(), $matter) || $request->user()->isFirmAdmin(), 403);
+        app(MatterLetterService::class)->prepareClosingLetter($matter, $request->user());
+
+        return back()->with('success', 'Draft closing letter prepared. Review it before anything is sent. Nothing has been emailed.');
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function inlineClientFromRequest(Request $request): ?array
+    {
+        if ($request->filled('contact_ids')) {
+            return null;
+        }
+
+        $client = $request->input('new_client');
+        if (! is_array($client) || ! filled($client['name'] ?? null)) {
+            return null;
+        }
+
+        $type = ($client['type'] ?? 'individual') === 'company' ? 'company' : 'individual';
+        if ($type === 'individual' && ! filled($client['last_name'] ?? null)) {
+            throw ValidationException::withMessages([
+                'new_client.last_name' => 'Please enter the last name.',
+            ]);
+        }
+
+        return [
+            'type' => $type,
+            'prefix' => $client['prefix'] ?? null,
+            'first_name' => $client['first_name'] ?? null,
+            'middle_name' => $client['middle_name'] ?? null,
+            'last_name' => $client['last_name'] ?? null,
+            'name' => $client['name'],
+            'email' => $client['email'] ?? null,
+            'phone' => $client['phone'] ?? null,
+            'company_number' => $client['company_number'] ?? null,
+            'address' => $client['address'] ?? null,
+        ];
     }
 
 }
