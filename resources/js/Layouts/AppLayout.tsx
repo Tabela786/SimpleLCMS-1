@@ -10,6 +10,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Separator } from '@/components/ui/separator';
+import BrandLogo from '@/components/BrandLogo';
 import { GlobalSearch } from '@/components/GlobalSearch';
 import { NotificationBell } from '@/components/NotificationBell';
 import { TimerPill } from '@/components/TimerPill';
@@ -206,12 +207,8 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
         <div className="flex h-full flex-col">
             {/* Logo */}
             <div className="flex h-20 items-center px-6">
-                <Link href={isSuperAdmin ? '/superadmin/dashboard' : '/dashboard'} className="flex min-w-0 flex-1 items-center gap-3" onClick={() => setSidebarOpen(false)}>
-                    <img src="/images/brand/new-logo-2.png" alt="SIMPLE Case Management" className="h-12 w-12 shrink-0 object-contain" />
-                    <div className="leading-none min-w-0 flex-1 font-system">
-                        <p className="text-[26px] font-semibold text-white tracking-[0.1em] whitespace-nowrap">SIMPLE</p>
-                        <p className="mt-0.5 truncate text-[11px] uppercase tracking-[0.18em] text-white/60 font-medium">Case Management</p>
-                    </div>
+                <Link href={isSuperAdmin ? '/superadmin/dashboard' : '/dashboard'} className="flex min-w-0 flex-1 items-center" onClick={() => setSidebarOpen(false)}>
+                    <BrandLogo variant="dark" compact />
                 </Link>
                 {/* Close button — mobile drawer only */}
                 <button

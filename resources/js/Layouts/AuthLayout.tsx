@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { usePage } from '@inertiajs/react';
 import type { PageProps } from '@/types';
 import { applyTheme } from '@/lib/theme';
+import BrandLogo from '@/components/BrandLogo';
 
 interface AuthLayoutProps {
     children: React.ReactNode;
@@ -31,7 +32,7 @@ export default function AuthLayout({ children, title, description, split = false
 
     const logo = (
         <div className="flex items-center justify-center">
-            <img src="/images/brand/logo-12.png" alt="SIMPLE Case Management" className="h-auto w-40 object-contain drop-shadow-lg sm:w-52" />
+            <BrandLogo />
         </div>
     );
 
@@ -82,8 +83,8 @@ export default function AuthLayout({ children, title, description, split = false
 
                     {/* Logo top-left of the photo panel — dark glass layer for contrast */}
                     <div className="relative z-10 w-full px-8 pt-8">
-                        <div className="inline-flex items-center rounded-xl bg-white/95 px-1.5 py-0 shadow-lg backdrop-blur ring-1 ring-black/5">
-                            <img src="/images/brand/logo-12.png" alt="SIMPLE Case Management" className="h-24 w-auto max-w-[320px] object-contain" />
+                        <div className="inline-flex items-center rounded-xl bg-white/95 px-3 py-2 shadow-lg backdrop-blur ring-1 ring-black/5">
+                            <BrandLogo />
                         </div>
                     </div>
                     {/* Spacer so the welcome card stays pinned to the bottom */}
@@ -134,7 +135,7 @@ export default function AuthLayout({ children, title, description, split = false
                     <div className="relative z-10 w-full max-w-md">
                         {/* Brand mark on mobile (the photo panel is desktop-only) */}
                         <div className="mb-5 flex justify-center lg:hidden">
-                            <img src="/images/brand/logo-12.png" alt="SIMPLE Case Management" className="h-auto w-44 max-w-[240px] object-contain sm:w-52" />
+                            <BrandLogo />
                         </div>
                         {formCard}
                         <p className="mt-6 text-center text-xs text-muted-foreground">
