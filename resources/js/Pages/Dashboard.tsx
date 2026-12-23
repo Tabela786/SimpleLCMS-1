@@ -1,6 +1,5 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import AppLayout from '@/Layouts/AppLayout';
-import { CollapsiblePanel } from '@/components/CollapsiblePanel';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { TaskDueBadge } from '@/components/ui/task-due-badge';
@@ -242,8 +241,7 @@ export default function Dashboard({ stats, viewFinancial, awaitingClientPayments
                 {workKpis.map((kpi) => <KpiCard key={kpi.label} kpi={kpi} />)}
             </div>
 
-            {/* Lists stay on the page, closed until asked for. Matters and Tasks in the menu open the full lists. */}
-            <CollapsiblePanel showLabel="Show more" hideLabel="Show less" className="mb-0">
+            {/* Recent matters and upcoming tasks stay visible on the dashboard. */}
             <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[1.45fr_1fr]">
                 {/* Recent matters */}
                 <div className="overflow-hidden rounded-2xl border border-border/40 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
@@ -316,7 +314,6 @@ export default function Dashboard({ stats, viewFinancial, awaitingClientPayments
                     </div>
                 </div>
             </div>
-            </CollapsiblePanel>
         </AppLayout>
     );
 }
