@@ -80,7 +80,7 @@ export default function Reconciliations({ reconciliations, filters, attention, o
         <AppLayout title="SRA Reconciliation">
             <Head title="SRA Reconciliation" />
 
-            <div className="mb-6 flex items-center justify-between">
+            <div className="mb-4 flex items-center justify-between">
                 <div className="flex items-center gap-3">
                     <Button asChild variant="ghost" size="sm" className="-ml-2 text-muted-foreground hover:text-foreground">
                         <Link href="/ledger/cash-sheet" className="inline-flex items-center gap-1.5">

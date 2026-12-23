@@ -126,7 +126,7 @@ export default function UsersIndex({ users, firms, filters }: Props) {
         <AppLayout title="Manage Users">
             <Head title="Manage Users" />
 
-            <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="mb-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                     <h2 className="text-lg font-semibold">Firm Admins</h2>
                     <p className="text-sm text-muted-foreground">{users.total} admin{users.total !== 1 ? 's' : ''} across all firms · firm users are managed by their own firm</p>

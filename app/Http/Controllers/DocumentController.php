@@ -41,10 +41,16 @@ class DocumentController extends Controller
         }
 
         if ($request->filled('search')) {
-            $search = $request->search;
-            $query->where(function ($q) use ($search) {
-                $q->where('name', 'like', "%{$search}%")
-                    ->orWhere('original_name', 'like', "%{$search}%");
+            $search = trim((string) $request->search);
+            $like = '%'.addcslashes($search, '%_\\').'%';
+            $query->where(function ($q) use ($search, $like) {
+                $q->where('name', 'like', $like)
+                    ->orWhere('original_name', 'like', $like)
+                    ->orWhere('folder', 'like', $like);
+
+                if (preg_match('/^v?(\d+)$/i', $search, $version)) {
+                    $q->orWhere('version', (int) $version[1]);
+                }
             });
         }
 

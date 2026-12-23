@@ -43,7 +43,7 @@ export default function ComplianceIndex({ period, alerts, counts, canManageSetti
         <AppLayout title="Health check">
             <Head title="Health check" />
 
-            <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                 <div>
                     <h1 className="text-2xl font-extrabold tracking-tight">Health check</h1>
                     <p className="mt-0.5 text-sm text-muted-foreground">

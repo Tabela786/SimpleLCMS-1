@@ -193,7 +193,7 @@ export default function TransactionsIndex({ transactions, stats, matters, openIn
         <AppLayout title="Transactions">
             <Head title="Transactions" />
 
-            <div className="flex items-center justify-between mb-6">
+            <div className="flex items-center justify-between mb-4">
                 <div className="flex flex-wrap items-center gap-2">
                     <h1 className="text-2xl font-extrabold tracking-tight">Transactions</h1>
                     <AccountBadge account="office" />
@@ -241,7 +241,7 @@ export default function TransactionsIndex({ transactions, stats, matters, openIn
                     placeholder="All matters"
                     searchPlaceholder="Type matter name or ref…"
                     emptyText="No matters found."
-                    className="w-52 h-9"
+                    className="w-52"
                 />
 
                 <Select value={filters.method || '_all'} onValueChange={(v) => setFilter('method', v)}>
@@ -254,14 +254,22 @@ export default function TransactionsIndex({ transactions, stats, matters, openIn
                     </SelectContent>
                 </Select>
 
-                <Input
-                    type="date" className="w-36 h-9" value={filters.date_from ?? ''}
-                    onChange={(e) => setFilter('date_from', e.target.value)}
-                />
-                <Input
-                    type="date" className="w-36 h-9" value={filters.date_to ?? ''}
-                    onChange={(e) => setFilter('date_to', e.target.value)}
-                />
+                <div className="flex h-9 items-center gap-1.5">
+                    <Label htmlFor="transaction-date-from" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">From</Label>
+                    <Input
+                        id="transaction-date-from"
+                        type="date" className="w-36 h-9" value={filters.date_from ?? ''}
+                        onChange={(e) => setFilter('date_from', e.target.value)}
+                    />
+                </div>
+                <div className="flex h-9 items-center gap-1.5">
+                    <Label htmlFor="transaction-date-to" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">To</Label>
+                    <Input
+                        id="transaction-date-to"
+                        type="date" className="w-36 h-9" value={filters.date_to ?? ''}
+                        onChange={(e) => setFilter('date_to', e.target.value)}
+                    />
+                </div>
             </div>
 
             {/* Table */}

@@ -112,7 +112,7 @@ export default function MatterLedger({ matter, postings, balances, awaiting = []
         <AppLayout title={`Ledger — ${matter.name}`}>
             <Head title={`Ledger — ${matter.name}`} />
 
-            <div className="mb-6 flex min-w-0 max-w-full flex-col gap-3">
+            <div className="mb-4 flex min-w-0 max-w-full flex-col gap-3">
                 <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
                     <div className="flex min-w-0 flex-wrap items-center gap-3">
                         <Button asChild variant="ghost" size="sm" className="-ml-2 text-muted-foreground hover:text-foreground">

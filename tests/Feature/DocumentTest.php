@@ -165,6 +165,117 @@ class DocumentTest extends TestCase
                 ->where('filters.search', 'engagement'));
     }
 
+    public function test_documents_index_can_search_by_original_filename(): void
+    {
+        [$firm, $user] = $this->createFirmAndAdmin();
+        $matter = Matter::factory()->forFirm($firm, $user)->create();
+
+        $match = Document::create([
+            'firm_id' => $firm->id,
+            'matter_id' => $matter->id,
+            'uploaded_by_id' => $user->id,
+            'name' => 'Signed retainer',
+            'original_name' => 'retainer-scan.pdf',
+            'folder' => 'general',
+            'is_client_visible' => false,
+            'is_signed' => false,
+            'version' => 1,
+        ]);
+        Document::create([
+            'firm_id' => $firm->id,
+            'matter_id' => $matter->id,
+            'uploaded_by_id' => $user->id,
+            'name' => 'Attendance note',
+            'original_name' => 'attendance-note.pdf',
+            'folder' => 'general',
+            'is_client_visible' => false,
+            'is_signed' => false,
+            'version' => 1,
+        ]);
+
+        $this->actingAsUser($user)->get('/documents?search=retainer-scan')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('documents.total', 1)
+                ->where('documents.data.0.id', $match->id));
+    }
+
+    public function test_documents_index_can_search_by_folder_name(): void
+    {
+        [$firm, $user] = $this->createFirmAndAdmin();
+        $matter = Matter::factory()->forFirm($firm, $user)->create(['name' => 'Smith v Jones']);
+
+        $inFolder = Document::create([
+            'firm_id' => $firm->id,
+            'matter_id' => $matter->id,
+            'uploaded_by_id' => $user->id,
+            'name' => 'Client care letter',
+            'original_name' => 'care.docx',
+            'folder' => 'Smith v Jones/Letters',
+            'is_client_visible' => false,
+            'is_signed' => false,
+            'version' => 2,
+        ]);
+        Document::create([
+            'firm_id' => $firm->id,
+            'matter_id' => $matter->id,
+            'uploaded_by_id' => $user->id,
+            'name' => 'Court bundle',
+            'original_name' => 'bundle.pdf',
+            'folder' => 'Smith v Jones/Court',
+            'is_client_visible' => false,
+            'is_signed' => false,
+            'version' => 1,
+        ]);
+
+        $this->actingAsUser($user)->get('/documents?search=Letters')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('documents.total', 1)
+                ->where('documents.data.0.id', $inFolder->id));
+
+        $this->actingAsUser($user)->get('/documents?search=v2')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('documents.total', 1)
+                ->where('documents.data.0.id', $inFolder->id));
+    }
+
+    public function test_document_search_never_returns_another_firms_files(): void
+    {
+        [$firm, $user] = $this->createFirmAndAdmin();
+        $matter = Matter::factory()->forFirm($firm, $user)->create();
+        Document::create([
+            'firm_id' => $firm->id,
+            'matter_id' => $matter->id,
+            'uploaded_by_id' => $user->id,
+            'name' => 'Own letter',
+            'original_name' => 'own.pdf',
+            'folder' => 'Letters',
+            'is_client_visible' => false,
+            'is_signed' => false,
+        ]);
+
+        [$otherFirm, $otherUser] = $this->createFirmAndAdmin();
+        $otherMatter = Matter::factory()->forFirm($otherFirm, $otherUser)->create();
+        Document::create([
+            'firm_id' => $otherFirm->id,
+            'matter_id' => $otherMatter->id,
+            'uploaded_by_id' => $otherUser->id,
+            'name' => 'Other firm letter',
+            'original_name' => 'other.pdf',
+            'folder' => 'Letters',
+            'is_client_visible' => false,
+            'is_signed' => false,
+        ]);
+
+        $this->actingAsUser($user)->get('/documents?search=Letters')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('documents.total', 1)
+                ->where('documents.data.0.name', 'Own letter'));
+    }
+
     public function test_cannot_upload_to_other_firms_matter(): void
     {
         Storage::fake('local');

@@ -133,7 +133,7 @@ export default function SettingsIndex({
         <AppLayout title="Settings">
             <Head title="Settings" />
 
-            <div className="mb-6">
+            <div className="mb-4">
                 <h1 className="text-2xl font-extrabold tracking-tight">Settings</h1>
                 <p className="mt-0.5 text-sm text-muted-foreground">Your preferences apply to you on every device. Firm settings apply to the whole practice.</p>
             </div>

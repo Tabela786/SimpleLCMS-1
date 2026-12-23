@@ -84,7 +84,7 @@ export default function SraAuditReady({ dashboard, default_from, default_to, def
         <AppLayout title="SRA Audit Ready">
             <Head title="SRA Audit Ready" />
 
-            <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                 <div>
                     <h1 className="text-2xl font-extrabold tracking-tight">SRA Audit Ready</h1>
                     <p className="mt-0.5 text-sm text-muted-foreground">
@@ -123,19 +123,20 @@ export default function SraAuditReady({ dashboard, default_from, default_to, def
                     <p className="mt-1 text-sm text-muted-foreground">
                         Default period is the last 12 months ({default_from} to {default_to}).
                     </p>
-                    <form onSubmit={exportPack} className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
-                        <div>
-                            <Label htmlFor="from">From</Label>
-                            <Input id="from" type="date" value={from} onChange={(event) => setFrom(event.target.value)} />
-                            <p className="mt-1 text-xs text-muted-foreground">{from.split('-').reverse().join('.')}</p>
+                    <form onSubmit={exportPack} className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center">
+                        <div className="flex h-9 items-center gap-1.5">
+                            <Label htmlFor="from" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">From</Label>
+                            <Input id="from" type="date" className="h-9 w-[148px]" value={from} onChange={(event) => setFrom(event.target.value)} />
                         </div>
-                        <div>
-                            <Label htmlFor="to">To</Label>
-                            <Input id="to" type="date" value={to} onChange={(event) => setTo(event.target.value)} />
-                            <p className="mt-1 text-xs text-muted-foreground">{to.split('-').reverse().join('.')}</p>
+                        <div className="flex h-9 items-center gap-1.5">
+                            <Label htmlFor="to" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">To</Label>
+                            <Input id="to" type="date" className="h-9 w-[148px]" value={to} onChange={(event) => setTo(event.target.value)} />
                         </div>
-                        <Button type="submit" disabled={exporting}>{exporting ? 'Preparing…' : 'Export SRA Audit Pack (ZIP)'}</Button>
+                        <Button type="submit" className="h-9" disabled={exporting}>{exporting ? 'Preparing…' : 'Export SRA Audit Pack (ZIP)'}</Button>
                     </form>
+                    <p className="mt-2 text-xs text-muted-foreground">
+                        {from.split('-').reverse().join('.')} to {to.split('-').reverse().join('.')}
+                    </p>
                 </CardContent>
             </Card>
 

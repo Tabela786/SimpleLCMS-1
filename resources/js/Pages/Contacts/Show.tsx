@@ -422,7 +422,7 @@ export default function ShowContact({ contact, invoices = [], documents = [], ca
             </div>
             </CollapsiblePanel>
 
-            <Card className="rounded-2xl border border-border/60 bg-card shadow-sm overflow-hidden mb-6">
+            <Card className="rounded-2xl border border-border/60 bg-card shadow-sm overflow-hidden mb-4">
                 <CardHeader className="py-4 px-6 border-b border-border/60 bg-muted/[0.12]">
                     <CardTitle className="text-sm font-bold tracking-tight flex items-center gap-2">
                         <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-foreground text-background"><ShieldCheck className="h-3.5 w-3.5" /></span>
@@ -471,7 +471,7 @@ export default function ShowContact({ contact, invoices = [], documents = [], ca
                                             <Link
                                                 key={matter.id}
                                                 href={`/matters/${matter.id}`}
-                                                className="group flex items-center justify-between px-6 py-4 hover:bg-muted/10 transition-colors"
+                                                className="group flex items-center justify-between px-6 py-3 hover:bg-muted/10 transition-colors"
                                             >
                                                 <div className="min-w-0">
                                                     <p className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors truncate">{matter.name}</p>
@@ -504,7 +504,7 @@ export default function ShowContact({ contact, invoices = [], documents = [], ca
                                             <Link
                                                 key={matter.id}
                                                 href={`/matters/${matter.id}`}
-                                                className="group flex items-center justify-between px-6 py-4 hover:bg-muted/10 transition-colors"
+                                                className="group flex items-center justify-between px-6 py-3 hover:bg-muted/10 transition-colors"
                                             >
                                                 <div className="min-w-0">
                                                     <p className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors truncate">{matter.name}</p>
@@ -579,7 +579,7 @@ export default function ShowContact({ contact, invoices = [], documents = [], ca
                                 ) : (
                                     <div className="divide-y divide-border/40">
                                         {notes.slice(0, 3).map((note) => (
-                                            <div key={note.id} className="px-6 py-4">
+                                            <div key={note.id} className="px-6 py-3">
                                                 <div className="flex items-center gap-2.5 mb-2">
                                                     <span className="h-7 w-7 rounded-full bg-primary text-primary-foreground text-xs font-bold flex items-center justify-center shrink-0">
                                                         {(note.user?.full_name || 'S')[0].toUpperCase()}
@@ -619,7 +619,7 @@ export default function ShowContact({ contact, invoices = [], documents = [], ca
                         ) : (
                             <div className="divide-y divide-border/40">
                                 {documents.map((doc) => (
-                                    <div key={doc.id} className="group flex items-center justify-between px-6 py-4 hover:bg-muted/10 transition-colors">
+                                    <div key={doc.id} className="group flex items-center justify-between px-6 py-3 hover:bg-muted/10 transition-colors">
                                         <div className="flex items-center gap-3 min-w-0">
                                             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted">
                                                 <FileText className="h-4 w-4 text-muted-foreground" />
@@ -672,7 +672,7 @@ export default function ShowContact({ contact, invoices = [], documents = [], ca
                                         <Link
                                             key={invoice.id}
                                             href={`/billing/${invoice.id}`}
-                                            className="group flex items-center justify-between px-6 py-4 hover:bg-muted/10 transition-colors"
+                                            className="group flex items-center justify-between px-6 py-3 hover:bg-muted/10 transition-colors"
                                         >
                                             <div className="min-w-0">
                                                 <p className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors font-mono tabular-nums">
@@ -723,7 +723,7 @@ export default function ShowContact({ contact, invoices = [], documents = [], ca
                         ) : (
                             <div className="divide-y divide-border/40">
                                 {payments.map((payment: any) => (
-                                    <div key={payment.id} className="flex items-center justify-between px-6 py-4">
+                                    <div key={payment.id} className="flex items-center justify-between px-6 py-3">
                                         <div className="min-w-0">
                                             <p className="text-sm font-semibold text-foreground capitalize">
                                                 {formatDate(payment.paid_at)} · {payment.method.replace(/_/g, ' ')}
@@ -771,7 +771,7 @@ export default function ShowContact({ contact, invoices = [], documents = [], ca
                                     const Icon = noteMeta(note.type).icon;
 
                                     return (
-                                        <div key={note.id} className="group px-6 py-4 hover:bg-muted/10 transition-colors">
+                                        <div key={note.id} className="group px-6 py-3 hover:bg-muted/10 transition-colors">
                                             <div className="flex items-center gap-2.5 mb-2">
                                                 <span className="h-7 w-7 rounded-full bg-primary text-primary-foreground text-xs font-bold flex items-center justify-center shrink-0">
                                                     {(note.user?.full_name || 'S')[0].toUpperCase()}

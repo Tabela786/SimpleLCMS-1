@@ -1731,13 +1731,6 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                 />
             )}
 
-            {!sraStageGuidance && conflictChecks.length === 0 && (
-                <div className="mb-5 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
-                    <ShieldCheck className="h-4 w-4 shrink-0" />
-                    <span>No conflict check recorded</span>
-                </div>
-            )}
-
             {sraStageGuidance && (
                 <SraAuditReadyMatterPanel
                     guidance={sraStageGuidance}
@@ -1749,38 +1742,14 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                 />
             )}
 
-            {!sraStageGuidance && sraReadiness && sraReadiness.missing.length > 0 && (
-                <div className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-                    <p className="font-medium">SRA file-opening items still needed{sraReadiness.imported ? ' on this imported matter' : ''}</p>
-                    <ul className="mt-1 list-disc pl-5">
-                        {sraReadiness.missing.map((item) => (
-                            <li key={item.key}>{item.label}: {item.fix}</li>
-                        ))}
-                    </ul>
-                    {canEditMatter && !sraReadiness.aml_recorded && (
-                        <Button size="sm" className="mt-2" type="button" onClick={() => router.post(`/matters/${matter.id}/aml`, { id_verification_status: 'verified' })}>
-                            Record ID / AML check
-                        </Button>
-                    )}
-                </div>
-            )}
-
-            {!sraStageGuidance && closureReadiness && !isClosed && (
-                <div className={`mb-5 rounded-xl border px-4 py-3 text-sm ${closureReadiness.level === 'red' ? 'border-destructive/40 bg-destructive/5' : closureReadiness.level === 'amber' ? 'border-amber-200 bg-amber-50' : 'border-emerald-200 bg-emerald-50'}`}>
-                    <p className="font-medium">File closure readiness: {closureReadiness.label}</p>
-                    <ul className="mt-2 space-y-1">
-                        {closureReadiness.items.map((item) => (
-                            <li key={item.key} className={item.level === 'red' ? 'text-destructive' : item.level === 'amber' ? 'text-amber-900' : 'text-emerald-800'}>
-                                {item.label}: {item.detail}
-                            </li>
-                        ))}
-                    </ul>
-                    {canEditMatter && (
-                        <Button size="sm" variant="outline" className="mt-3" type="button" onClick={() => router.post(`/matters/${matter.id}/closing-letter`)}>
-                            Prepare draft closing letter
-                        </Button>
-                    )}
-                </div>
+            {!sraStageGuidance && (
+                <ComplianceChecksPanel
+                    matterId={matter.id}
+                    showConflict={conflictChecks.length === 0}
+                    readiness={sraReadiness}
+                    closureReadiness={!isClosed ? closureReadiness : undefined}
+                    canEditMatter={canEditMatter}
+                />
             )}
 
             {!isClosed && canEditMatter && !matter.starter_pack && Object.keys(starterPacks).length > 0 && (
@@ -2487,7 +2456,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                             <Input
                                 className="pl-9 h-9 rounded-xl"
-                                placeholder="Search documents…"
+                                placeholder="Search documents or folders…"
                                 value={docSearch}
                                 onChange={(e) => setDocSearch(e.target.value)}
                             />
@@ -2505,11 +2474,17 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                 // ── Folder tree (Windows-style explorer) ──
                                 // Forgiving matching (legacy numbers/names/General/whitespace);
                                 // orphans surface under "Other files" instead of vanishing.
-                                // docSearch narrows the tree to matching file names.
+                                // Search matches the display name, original filename, folder path, and version.
                                 const docQuery = docSearch.trim().toLowerCase();
-                                const allDocs = (documents as any[]).filter((d) =>
-                                    !docQuery || (d.name ?? '').toLowerCase().includes(docQuery),
-                                );
+                                const allDocs = (documents as any[]).filter((d) => {
+                                    if (!docQuery) return true;
+                                    const version = d.version != null ? `v${d.version}` : '';
+                                    const haystack = [d.name, d.original_name, d.folder, version, d.version]
+                                        .filter((value) => value !== null && value !== undefined && value !== '')
+                                        .join(' ')
+                                        .toLowerCase();
+                                    return haystack.includes(docQuery);
+                                });
                                 const normBase = _baseFolder.trim().toLowerCase();
                                 const normName = (matter.name || '').trim().toLowerCase();
                                 const normFolder = (folder: string | null | undefined): string => {
@@ -2559,7 +2534,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                     .map(({ doc }) => doc);
 
                                 const docRow = (doc: any, showFolderTag = false) => (
-                                    <div key={doc.id} className="px-5 py-3.5 flex items-center gap-3 hover:bg-muted/20 transition-colors">
+                                    <div key={doc.id} className="px-5 py-2.5 flex items-center gap-3 hover:bg-muted/20 transition-colors">
                                         <Paperclip className="h-4 w-4 text-muted-foreground shrink-0" />
                                         <div className="flex-1 min-w-0">
                                             <p className="text-sm font-medium truncate">{doc.name}</p>
@@ -2590,7 +2565,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                 );
 
                                 const renderFolderNode = (node: DocFolderNode) => {
-                                    const collapsed = collapsedFolders.includes(node.fullPath);
+                                    const collapsed = !docQuery && collapsedFolders.includes(node.fullPath);
                                     return (
                                         <div key={node.fullPath}>
                                             <div className="group flex items-center gap-1.5 px-5 py-2 hover:bg-muted/20 transition-colors">
@@ -2685,7 +2660,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                         </p>
                         <div className="divide-y divide-border/40">
                             {removedDocuments.map((doc: any) => (
-                                <div key={doc.id} className="px-5 py-3.5 flex items-center gap-3">
+                                <div key={doc.id} className="px-5 py-2.5 flex items-center gap-3">
                                     <Paperclip className="h-4 w-4 text-muted-foreground shrink-0" />
                                     <div className="flex-1 min-w-0">
                                         <p className="text-sm font-medium truncate">{doc.name}</p>
@@ -3314,7 +3289,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                 <div className="divide-y divide-border/40">
                                     {matter.invoices.slice(0, 5).map((inv: any) => (
                                         <Link key={inv.id} href={`/billing/${inv.id}`}
-                                            className="px-5 py-3.5 flex items-center justify-between hover:bg-muted/20 transition-colors group">
+                                            className="px-5 py-2.5 flex items-center justify-between hover:bg-muted/20 transition-colors group">
                                             <div className="min-w-0">
                                                 <p className="text-sm font-semibold group-hover:text-[#007A78] transition-colors truncate">{inv.invoice_number}</p>
                                                 <p className="text-xs text-muted-foreground mt-0.5">{formatDate(inv.created_at)}</p>
@@ -4023,6 +3998,85 @@ function ClientUpdateLine({
                     />
                     <Button type="submit" size="sm" disabled={saving}>{saving ? 'Saving…' : 'Save update'}</Button>
                 </form>
+            )}
+        </div>
+    );
+}
+
+function ComplianceChecksPanel({
+    matterId,
+    showConflict,
+    readiness,
+    closureReadiness,
+    canEditMatter,
+}: {
+    matterId: string;
+    showConflict: boolean;
+    readiness?: Props['sraReadiness'];
+    closureReadiness?: Props['closureReadiness'];
+    canEditMatter: boolean;
+}) {
+    const [open, setOpen] = useState(false);
+    const showOpening = Boolean(readiness && readiness.missing.length > 0);
+    const showClosure = Boolean(closureReadiness);
+    const itemCount = (showConflict ? 1 : 0) + (showOpening ? 1 : 0) + (showClosure ? 1 : 0);
+
+    if (itemCount === 0) {
+        return null;
+    }
+
+    return (
+        <div className="mb-5 rounded-xl border border-border/60 bg-card px-4 py-2.5 text-sm">
+            <div className="flex flex-wrap items-center gap-2">
+                <p className="font-medium">Compliance checks</p>
+                <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-foreground">
+                    {itemCount} {itemCount === 1 ? 'item' : 'items'}
+                </span>
+                <Button type="button" size="sm" variant="outline" className="ml-auto" onClick={() => setOpen((value) => !value)}>
+                    {open ? 'Hide' : 'Show more'}
+                </Button>
+            </div>
+            {open && (
+                <div className="mt-3 space-y-3 border-t border-border/60 pt-3">
+                    {showConflict && (
+                        <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
+                            <ShieldCheck className="h-4 w-4 shrink-0" />
+                            <span>No conflict check recorded</span>
+                        </div>
+                    )}
+                    {showOpening && readiness && (
+                        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                            <p className="font-medium">SRA file-opening items still needed{readiness.imported ? ' on this imported matter' : ''}</p>
+                            <ul className="mt-1 list-disc pl-5">
+                                {readiness.missing.map((item) => (
+                                    <li key={item.key}>{item.label}: {item.fix}</li>
+                                ))}
+                            </ul>
+                            {canEditMatter && !readiness.aml_recorded && (
+                                <Button size="sm" className="mt-2" type="button" onClick={() => router.post(`/matters/${matterId}/aml`, { id_verification_status: 'verified' })}>
+                                    Record ID / AML check
+                                </Button>
+                            )}
+                        </div>
+                    )}
+                    {showClosure && closureReadiness && (
+                        <div className={`rounded-xl border px-4 py-3 text-sm ${closureReadiness.level === 'red' ? 'border-destructive/40 bg-destructive/5' : closureReadiness.level === 'amber' ? 'border-amber-200 bg-amber-50' : 'border-emerald-200 bg-emerald-50'}`}>
+                            <p className="font-medium">File closure readiness: {closureReadiness.label}</p>
+                            <ul className="mt-2 space-y-1">
+                                {closureReadiness.items.map((item) => (
+                                    <li key={item.key} className={item.level === 'red' ? 'text-destructive' : item.level === 'amber' ? 'text-amber-900' : 'text-emerald-800'}>
+                                        {item.label}: {item.detail}
+                                    </li>
+                                ))}
+                            </ul>
+                            {canEditMatter && (
+                                <Button size="sm" variant="outline" className="mt-3" type="button" onClick={() => router.post(`/matters/${matterId}/closing-letter`)}>
+                                    Prepare draft closing letter
+                                </Button>
+                            )}
+                        </div>
+                    )}
+                </div>
             )}
         </div>
     );

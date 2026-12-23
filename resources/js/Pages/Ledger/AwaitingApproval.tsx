@@ -85,7 +85,7 @@ export default function AwaitingApproval({ awaiting, decided, selfApprovalEnable
         <AppLayout title="Awaiting approval">
             <Head title="Awaiting approval" />
 
-            <div className="mb-6">
+            <div className="mb-4">
                 <div className="flex flex-wrap items-center gap-2">
                     <h1 className="text-2xl font-extrabold tracking-tight">Awaiting approval</h1>
                     <AccountBadge account="client" />
@@ -114,7 +114,7 @@ export default function AwaitingApproval({ awaiting, decided, selfApprovalEnable
                 )}
             </div>
 
-            <Card className="mb-8 overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm">
+            <Card className="mb-5 overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm">
                 <CardContent className="p-0">
                     {awaiting.length === 0 ? (
                         <div className="py-16 text-center">

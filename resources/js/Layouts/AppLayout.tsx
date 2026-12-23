@@ -131,6 +131,49 @@ interface AppLayoutProps {
     title?: string;
 }
 
+function londonParts(date: Date, weekday: 'long' | 'short') {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Europe/London',
+        weekday,
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hourCycle: 'h23',
+    }).formatToParts(date);
+    const value = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? '';
+    return {
+        weekday: value('weekday'),
+        date: `${value('day')}.${value('month')}.${value('year')}`,
+        time: `${value('hour')}:${value('minute')}:${value('second')}`,
+    };
+}
+
+function UkHeaderClock() {
+    const [now, setNow] = useState(() => new Date());
+
+    useEffect(() => {
+        const id = window.setInterval(() => setNow(new Date()), 1000);
+        return () => window.clearInterval(id);
+    }, []);
+
+    const full = londonParts(now, 'long');
+    const compact = londonParts(now, 'short');
+
+    return (
+        <time
+            dateTime={now.toISOString()}
+            className="hidden text-xs font-medium tabular-nums text-muted-foreground md:block"
+            title="UK time"
+        >
+            <span className="lg:hidden">{compact.weekday} {compact.date} · {compact.time}</span>
+            <span className="hidden lg:inline">{full.weekday}, {full.date} · {full.time}</span>
+        </time>
+    );
+}
+
 export default function AppLayout({ children, title }: AppLayoutProps) {
     const { auth, flash, theme } = usePage<PageProps>().props;
     const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -441,7 +484,7 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
             {/* Main content */}
             <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
                 {/* Topbar */}
-                <header className="flex h-[64px] lg:h-[72px] items-center justify-between border-b border-border/70 bg-card px-3 sm:px-5 lg:px-8 shrink-0">
+                <header className="flex h-[64px] lg:h-[72px] items-center justify-between border-b border-border/70 bg-card px-3 sm:px-5 lg:px-10 shrink-0">
                     <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
                         <Button variant="ghost" size="icon" className="lg:hidden h-10 w-10 shrink-0" onClick={() => setSidebarOpen(true)}
                         >
@@ -453,6 +496,7 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
                     </div>
 
                     <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+                        <UkHeaderClock />
                         <TimerPill />
                         {/* Search icon for small screens (full button needs the room) */}
                         <Button
@@ -565,8 +609,8 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
                 )}
 
                 {/* Page content */}
-                <main className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain bg-background p-3 sm:p-5 lg:p-10">
-                    <div className="mx-auto w-full min-w-0 max-w-7xl">
+                <main className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain bg-background px-3 py-3 sm:px-5 sm:py-4 lg:px-10 lg:py-6 [scrollbar-gutter:stable]">
+                    <div className="w-full min-w-0">
                         {children}
                     </div>
                 </main>

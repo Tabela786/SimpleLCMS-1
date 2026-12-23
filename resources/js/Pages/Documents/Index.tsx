@@ -176,7 +176,7 @@ export default function DocumentsIndex({ documents, matters, filters }: Props) {
         <AppLayout title="Documents">
             <Head title="Documents" />
 
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                 <div>
                     <h1 className="text-2xl font-extrabold tracking-tight">Documents</h1>
                     <p className="text-sm text-muted-foreground mt-1">All matters share a dedicated folder — uploads from a matter go to its own folder automatically.</p>
@@ -190,13 +190,13 @@ export default function DocumentsIndex({ documents, matters, filters }: Props) {
             </div>
 
             {/* Filters */}
-            <Card className="rounded-2xl border border-border/60 bg-card shadow-sm mb-5">
+            <Card className="rounded-2xl border border-border/60 bg-card shadow-sm mb-4">
                 <CardContent className="p-4 flex flex-wrap items-center gap-3">
                     <div className="relative w-full sm:w-64">
                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                         <Input
                             className="pl-9 h-9 rounded-xl"
-                            placeholder="Search documents…"
+                            placeholder="Search documents or folders…"
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
                         />
@@ -211,7 +211,7 @@ export default function DocumentsIndex({ documents, matters, filters }: Props) {
                         placeholder="All matters"
                         searchPlaceholder="Type matter name or ref…"
                         emptyText="No matters found."
-                        className="w-64 h-9"
+                        className="w-64"
                     />
                 </CardContent>
             </Card>
@@ -222,7 +222,7 @@ export default function DocumentsIndex({ documents, matters, filters }: Props) {
                         <div className="px-6 py-14 text-center">
                             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-muted mb-3"><Paperclip className="h-6 w-6 text-muted-foreground/50" /></div>
                             <p className="text-sm font-semibold text-foreground">{search.trim() ? 'No documents match your search' : 'No documents found'}</p>
-                            <p className="text-xs text-muted-foreground mt-1">{search.trim() ? 'Try a different file name.' : 'Upload the first file — it will be saved to the matter\u2019s own folder.'}</p>
+                            <p className="text-xs text-muted-foreground mt-1">{search.trim() ? 'Try a different file name or folder.' : 'Upload the first file — it will be saved to the matter\u2019s own folder.'}</p>
                         </div>
                     ) : (
                         (() => {
@@ -316,7 +316,7 @@ export default function DocumentsIndex({ documents, matters, filters }: Props) {
                                         ) : (
                                             <div className="divide-y divide-border/40">
                                                 {matchingDocs.map((doc: any) => (
-                                                    <div key={doc.id} className="px-5 py-3.5 flex items-center gap-3 hover:bg-muted/20 transition-colors">
+                                                    <div key={doc.id} className="px-5 py-2.5 flex items-center gap-3 hover:bg-muted/20 transition-colors">
                                                         <Paperclip className="h-4 w-4 text-muted-foreground shrink-0" />
                                                         <div className="flex-1 min-w-0">
                                                             <p className="text-sm font-medium truncate">{doc.name}</p>
@@ -328,6 +328,7 @@ export default function DocumentsIndex({ documents, matters, filters }: Props) {
                                                                 ) : (
                                                                     '—'
                                                                 )}
+                                                                {doc.folder ? ` · ${doc.folder}` : ''}
                                                                 {' · '}
                                                                 {doc.uploadedBy?.full_name ? shortName(doc.uploadedBy.full_name) : '—'} · {formatDateTime(doc.created_at)} · {formatBytes(doc.size_bytes ?? doc.size)}
                                                             </p>
@@ -408,7 +409,7 @@ export default function DocumentsIndex({ documents, matters, filters }: Props) {
                                         ) : (
                                             <div className="divide-y divide-border/40">
                                                 {docsInFolder.map((doc: any) => (
-                                                    <div key={doc.id} className="px-5 py-3.5 flex items-center gap-3 hover:bg-muted/20 transition-colors">
+                                                    <div key={doc.id} className="px-5 py-2.5 flex items-center gap-3 hover:bg-muted/20 transition-colors">
                                                         <Paperclip className="h-4 w-4 text-muted-foreground shrink-0" />
                                                         <div className="flex-1 min-w-0">
                                                             <p className="text-sm font-medium truncate">{doc.name}</p>

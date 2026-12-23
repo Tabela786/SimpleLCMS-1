@@ -86,7 +86,7 @@ function SortableHeader<T>({
             colSpan={header.colSpan}
             style={{ width: header.getSize() }}
             className={cn(
-                'relative h-11 select-none bg-muted/40 px-4 text-left align-middle text-[11px] font-semibold uppercase tracking-wider text-muted-foreground',
+                'relative h-9 select-none bg-muted/40 px-4 text-left align-middle text-[11px] font-semibold uppercase tracking-wider text-muted-foreground',
                 isDragging && 'opacity-60',
             )}
         >
@@ -150,7 +150,7 @@ function SortableHeader<T>({
  * Reusable dynamic table: hide / resize / reorder columns, persisted per user.
  *
  * Built on TanStack Table (state) + dnd-kit (header drag). Styling matches the
- * shared `ui/table` primitives (11px uppercase headers, px-4 py-3.5 cells) so
+ * shared `ui/table` primitives (11px uppercase headers, px-4 py-2.5 cells) so
  * it reads as the same app, not a third-party grid.
  */
 export function DynamicTable<T>({
@@ -373,7 +373,7 @@ export function DynamicTable<T>({
                                             <td
                                                 key={cell.id}
                                                 style={{ width: cell.column.getSize() }}
-                                                className="overflow-hidden px-4 py-3.5 align-middle"
+                                                className="overflow-hidden px-4 py-2.5 align-middle"
                                             >
                                                 {flexRender(cell.column.columnDef.cell, cell.getContext())}
                                             </td>

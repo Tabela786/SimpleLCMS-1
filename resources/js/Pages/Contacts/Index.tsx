@@ -256,7 +256,7 @@ export default function ContactsIndex({ contacts, filters, tablePreferences }: P
         <AppLayout title="Contacts">
             <Head title="Contacts" />
 
-            <div className="flex flex-col gap-3 mb-6">
+            <div className="flex flex-col gap-3 mb-4">
                 <div className="flex items-center justify-between">
                     <h1 className="text-2xl font-extrabold tracking-tight">Contacts</h1>
                     <div className="flex items-center gap-2">

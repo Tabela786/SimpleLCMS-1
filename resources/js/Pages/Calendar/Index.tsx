@@ -202,7 +202,7 @@ export default function CalendarIndex({ events, matters, year, month }: Props) {
         <AppLayout title="Calendar">
             <Head title="Calendar" />
 
-            <div className="flex items-center justify-between mb-6">
+            <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-3">
                     <Button variant="outline" size="icon" onClick={() => navigate(-1)}>
                         <ChevronLeft className="h-4 w-4" />

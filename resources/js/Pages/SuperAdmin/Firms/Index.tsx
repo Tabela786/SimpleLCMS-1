@@ -146,7 +146,7 @@ export default function FirmsIndex({ firms }: Props) {
         <AppLayout title="Manage Firms">
             <Head title="Manage Firms" />
 
-            <div className="mb-6 flex items-center justify-between">
+            <div className="mb-4 flex items-center justify-between">
                 <div>
                     <h2 className="text-lg font-semibold">All Firms</h2>
                     <p className="text-sm text-muted-foreground">{firms.length} firm{firms.length !== 1 ? 's' : ''} registered</p>

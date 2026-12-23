@@ -57,7 +57,7 @@ export default function NotificationsIndex({ notifications }: Props) {
         <AppLayout title="Notifications">
             <Head title="Notifications" />
 
-            <div className="mb-6 flex items-center justify-between">
+            <div className="mb-4 flex items-center justify-between">
                 <h1 className="text-2xl font-extrabold tracking-tight">Notifications</h1>
                 {hasUnread && (
                     <Button variant="outline" size="sm" className="gap-1.5" onClick={markAllRead}>

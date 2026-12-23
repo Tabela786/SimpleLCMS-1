@@ -592,7 +592,7 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
         <AppLayout title="Matters">
             <Head title="Matters" />
 
-            <div className="flex flex-col gap-3 mb-6">
+            <div className="flex flex-col gap-3 mb-4">
                 <div className="flex items-center justify-between">
                     <h1 className="text-2xl font-extrabold tracking-tight">Matters</h1>
                     {canCreateMatter && (
@@ -680,13 +680,13 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
                             {Object.entries(MATTER_PRIORITY_LABELS).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
                         </SelectContent>
                     </Select>
-                    <div className="space-y-1 min-w-[140px]">
-                        <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">From</Label>
-                        <Input type="date" className="h-8 w-full text-sm" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+                    <div className="flex h-9 items-center gap-1.5">
+                        <Label htmlFor="matter-date-from" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">From</Label>
+                        <Input id="matter-date-from" type="date" className="h-9 w-[148px] text-sm" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
                     </div>
-                    <div className="space-y-1 min-w-[140px]">
-                        <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">To</Label>
-                        <Input type="date" className="h-8 w-full text-sm" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+                    <div className="flex h-9 items-center gap-1.5">
+                        <Label htmlFor="matter-date-to" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">To</Label>
+                        <Input id="matter-date-to" type="date" className="h-9 w-[148px] text-sm" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
                     </div>
                     {hasFilters && (
                         <button onClick={clearAll} className="flex items-center gap-1 text-xs text-muted-foreground hover:text-destructive transition-colors">

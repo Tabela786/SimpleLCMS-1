@@ -48,7 +48,7 @@ export default function ActivitiesIndex({ activities }: Props) {
         <AppLayout title="Activity Log">
             <Head title="Activity Log" />
 
-            <div className="flex items-center justify-between mb-6">
+            <div className="flex items-center justify-between mb-4">
                 <h1 className="text-2xl font-extrabold tracking-tight">Activity Log</h1>
             </div>
 

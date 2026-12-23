@@ -78,7 +78,7 @@ export default function Registers({ type, entries, matters, counts }: Props) {
         <AppLayout title="Compliance registers">
             <Head title="Compliance registers" />
 
-            <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                 <div>
                     <h1 className="text-2xl font-extrabold tracking-tight">Compliance registers</h1>
                     <p className="mt-0.5 text-sm text-muted-foreground">
