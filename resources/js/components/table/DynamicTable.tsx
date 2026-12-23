@@ -57,6 +57,8 @@ interface DynamicTableProps<T> {
     sortDir?: 'asc' | 'desc';
     /** Called with the column id; the parent cycles none -> asc -> desc. */
     onSort?: (key: string) => void;
+    /** Tighter row padding for dense lists such as Matters. */
+    compact?: boolean;
 }
 
 function mergeOrder(saved: string[] | undefined, allIds: string[]): string[] {
@@ -72,12 +74,14 @@ function SortableHeader<T>({
     sortable,
     sorted,
     onSort,
+    compact = false,
 }: {
     header: Header<T, unknown>;
     children: ReactNode;
     sortable: boolean;
     sorted: 'asc' | 'desc' | null;
     onSort?: (key: string) => void;
+    compact?: boolean;
 }) {
     const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: header.column.id });
     return (
@@ -86,7 +90,8 @@ function SortableHeader<T>({
             colSpan={header.colSpan}
             style={{ width: header.getSize() }}
             className={cn(
-                'relative h-9 select-none bg-muted/40 px-4 text-left align-middle text-[11px] font-semibold uppercase tracking-wider text-muted-foreground',
+                'relative select-none bg-muted/40 px-4 text-left align-middle text-[11px] font-semibold uppercase tracking-wider text-muted-foreground',
+                compact ? 'h-auto py-2' : 'h-9',
                 isDragging && 'opacity-60',
             )}
         >
@@ -165,6 +170,7 @@ export function DynamicTable<T>({
     sortKey,
     sortDir,
     onSort,
+    compact = false,
 }: DynamicTableProps<T>) {
     const allIds = useMemo(() => columns.map((c) => c.id), [columns]);
     const columnById = useMemo(() => new Map(columns.map((c) => [c.id, c] as const)), [columns]);
@@ -340,6 +346,7 @@ export function DynamicTable<T>({
                                                 sortable={columnById.get(header.column.id)?.sortable ?? false}
                                                 sorted={sortKey === header.column.id ? (sortDir ?? null) : null}
                                                 onSort={onSort}
+                                                compact={compact}
                                             >
                                                 {header.isPlaceholder
                                                     ? null
@@ -373,7 +380,7 @@ export function DynamicTable<T>({
                                             <td
                                                 key={cell.id}
                                                 style={{ width: cell.column.getSize() }}
-                                                className="overflow-hidden px-4 py-2.5 align-middle"
+                                                className={cn('overflow-hidden px-4 align-middle', compact ? 'py-1.5 leading-snug' : 'py-2.5')}
                                             >
                                                 {flexRender(cell.column.columnDef.cell, cell.getContext())}
                                             </td>

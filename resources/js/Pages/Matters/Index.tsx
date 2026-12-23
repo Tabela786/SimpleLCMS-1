@@ -258,7 +258,7 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
             cell: (matter) => (
                 <>
                     <p className="text-sm font-semibold leading-snug text-foreground transition-colors [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] overflow-hidden break-words group-hover:text-primary" title={matter.name}>{matter.name}</p>
-                    <p className="mt-1 text-xs tabular-nums tracking-wide text-muted-foreground">{matter.matter_number}</p>
+                    <p className="mt-0.5 text-xs leading-snug tabular-nums tracking-wide text-muted-foreground">{matter.matter_number}</p>
                 </>
             ),
         },
@@ -362,7 +362,7 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
                     )}
                     {matter.tasks && matter.tasks.length > 0 && (
                         <button
-                            className="mt-1.5 inline-flex items-center gap-1 rounded border border-border bg-muted/40 px-2 py-0.5 text-xs font-medium leading-none text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                            className="mt-0.5 inline-flex items-center gap-1 rounded border border-border bg-muted/40 px-2 py-0.5 text-xs font-medium leading-none text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                             title={`View all ${matter.tasks.length} tasks`}
                             onClick={(e) => {
                                 e.stopPropagation();
@@ -441,7 +441,7 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
                                 {deadlineTime && <span className="ml-1.5 font-normal text-muted-foreground">{deadlineTime}</span>}
                             </span>
                             {meta && (
-                                <span className={`mt-1 inline-flex w-fit whitespace-nowrap rounded border px-1.5 py-0.5 text-xs font-medium leading-none ${badgeStyles}`}>
+                                <span className={`mt-0.5 inline-flex w-fit whitespace-nowrap rounded border px-1.5 py-0.5 text-xs font-medium leading-none ${badgeStyles}`}>
                                     <span className={`mr-1 inline-block h-1.5 w-1.5 self-center rounded-full ${isDanger ? 'bg-red-500' : isSoon ? 'bg-amber-500' : 'bg-zinc-400'}`} aria-hidden />
                                     {meta}
                                 </span>
@@ -720,6 +720,7 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
                             data={matters.data}
                             initialPreferences={tablePreferences}
                             getRowId={(matter) => matter.id}
+                            compact
                             onRowClick={(matter) => router.visit(`/matters/${matter.id}`)}
                             sortKey={sortBy}
                             sortDir={sortDir}

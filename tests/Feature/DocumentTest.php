@@ -231,14 +231,55 @@ class DocumentTest extends TestCase
         $this->actingAsUser($user)->get('/documents?search=Letters')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('documents.total', 1)
-                ->where('documents.data.0.id', $inFolder->id));
+                ->where('documents.total', 0)
+                ->has('matching_folders', 1)
+                ->where('matching_folders.0.path', 'Smith v Jones/Letters')
+                ->where('matching_folders.0.name', 'Letters')
+                ->where('matching_folders.0.document_count', 1)
+                ->where('matching_folders.0.matter_name', 'Smith v Jones'));
 
         $this->actingAsUser($user)->get('/documents?search=v2')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->where('documents.total', 1)
                 ->where('documents.data.0.id', $inFolder->id));
+    }
+
+    public function test_folder_search_still_lists_a_file_whose_own_name_matches(): void
+    {
+        [$firm, $user] = $this->createFirmAndAdmin();
+        $matter = Matter::factory()->forFirm($firm, $user)->create(['name' => 'Smith v Jones']);
+
+        Document::create([
+            'firm_id' => $firm->id,
+            'matter_id' => $matter->id,
+            'uploaded_by_id' => $user->id,
+            'name' => 'Client care letter',
+            'original_name' => 'care.docx',
+            'folder' => 'Smith v Jones/Letters',
+            'is_client_visible' => false,
+            'is_signed' => false,
+            'version' => 1,
+        ]);
+        $named = Document::create([
+            'firm_id' => $firm->id,
+            'matter_id' => $matter->id,
+            'uploaded_by_id' => $user->id,
+            'name' => 'Letters schedule',
+            'original_name' => 'schedule.pdf',
+            'folder' => 'Smith v Jones/Court',
+            'is_client_visible' => false,
+            'is_signed' => false,
+            'version' => 1,
+        ]);
+
+        $this->actingAsUser($user)->get('/documents?search=Letters')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('documents.total', 1)
+                ->where('documents.data.0.id', $named->id)
+                ->has('matching_folders', 1)
+                ->where('matching_folders.0.path', 'Smith v Jones/Letters'));
     }
 
     public function test_document_search_never_returns_another_firms_files(): void
@@ -272,8 +313,10 @@ class DocumentTest extends TestCase
         $this->actingAsUser($user)->get('/documents?search=Letters')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('documents.total', 1)
-                ->where('documents.data.0.name', 'Own letter'));
+                ->where('documents.total', 0)
+                ->has('matching_folders', 1)
+                ->where('matching_folders.0.path', 'Letters')
+                ->where('matching_folders.0.matter_name', $matter->name));
     }
 
     public function test_cannot_upload_to_other_firms_matter(): void

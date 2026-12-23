@@ -20,8 +20,18 @@ import { UploadQueueList } from '@/components/documents/UploadQueueList';
 import { SuggestedDocumentNames } from '@/components/documents/SuggestedDocumentNames';
 import { namedUploadsFromFiles, refreshSuggestedNames, type NamedUpload } from '@/lib/documentName';
 
+interface MatchingFolder {
+    path: string;
+    name: string;
+    document_count: number;
+    matter_id: string;
+    matter_name?: string | null;
+    matter_number?: string | null;
+}
+
 interface Props {
     documents: PaginatedData<Document & { matter?: { id: string; name: string }; uploadedBy?: { full_name: string } }>;
+    matching_folders?: MatchingFolder[];
     matters: { id: string; name: string; matter_number: string }[];
     filters: { matter_id?: string; search?: string };
 }
@@ -38,7 +48,7 @@ const visibilityBadgeStyles: Record<string, string> = {
     secondary: 'bg-muted text-muted-foreground border-border',
 };
 
-export default function DocumentsIndex({ documents, matters, filters }: Props) {
+export default function DocumentsIndex({ documents, matching_folders = [], matters, filters }: Props) {
     const { auth } = usePage<PageProps>().props;
     // Backend DocumentController mirrors these (module permission plus
     // matter assignment and the closed-file freeze, checked server-side).
@@ -49,6 +59,7 @@ export default function DocumentsIndex({ documents, matters, filters }: Props) {
     const fileRef = useRef<HTMLInputElement>(null);
     const [viewerDoc, setViewerDoc] = useState<{ id: string; name: string; mime_type?: string } | null>(null);
     const [activeFolder, setActiveFolder] = useState<string | null>(null);
+    const [pendingFolder, setPendingFolder] = useState<string | null>(null);
 
     const [uploadMatterId, setUploadMatterId] = useState('');
     const [pendingDocs, setPendingDocs] = useState<NamedUpload[]>([]);
@@ -172,6 +183,12 @@ export default function DocumentsIndex({ documents, matters, filters }: Props) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [search]);
 
+    useEffect(() => {
+        if (!pendingFolder || (filters.search ?? '').trim() !== '') return;
+        setActiveFolder(pendingFolder);
+        setPendingFolder(null);
+    }, [filters.search, pendingFolder]);
+
     return (
         <AppLayout title="Documents">
             <Head title="Documents" />
@@ -218,7 +235,7 @@ export default function DocumentsIndex({ documents, matters, filters }: Props) {
 
             <Card className="rounded-2xl border border-border/60 bg-card shadow-sm overflow-hidden">
                 <CardContent className="p-0">
-                    {documents.data.length === 0 ? (
+                    {documents.data.length === 0 && matching_folders.length === 0 ? (
                         <div className="px-6 py-14 text-center">
                             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-muted mb-3"><Paperclip className="h-6 w-6 text-muted-foreground/50" /></div>
                             <p className="text-sm font-semibold text-foreground">{search.trim() ? 'No documents match your search' : 'No documents found'}</p>
@@ -231,9 +248,15 @@ export default function DocumentsIndex({ documents, matters, filters }: Props) {
                             // We need: top-level = matter folders, then subfolders nested inside.
                             const allDocs = documents.data as any[];
 
-                            // A search spans every folder (the server already
-                            // narrowed the page to matches), so it renders as
-                            // a flat result list instead of the folder tree.
+                            if (pendingFolder) {
+                                return (
+                                    <div className="p-6 text-center text-sm text-muted-foreground">Opening folder…</div>
+                                );
+                            }
+
+                            // A search spans every folder. Matching folders are
+                            // listed first; files appear only when their own
+                            // name, original filename or version matches.
                             const docQuery = search.trim().toLowerCase();
                             const matchingDocs = allDocs;
 
@@ -296,12 +319,17 @@ export default function DocumentsIndex({ documents, matters, filters }: Props) {
                             }));
 
                             if (docQuery) {
+                                const resultCount = matching_folders.length + matchingDocs.length;
+                                const openMatchingFolder = (path: string) => {
+                                    setPendingFolder(path);
+                                    setSearch('');
+                                };
                                 return (
                                     <div>
                                         <div className="flex items-center justify-between gap-2 px-5 py-3 border-b border-border/60 bg-muted/20">
                                             <p className="text-xs text-muted-foreground">
-                                                <span className="font-semibold text-foreground tabular-nums">{matchingDocs.length}</span>
-                                                {' '}result{matchingDocs.length !== 1 ? 's' : ''} for &ldquo;{search.trim()}&rdquo;
+                                                <span className="font-semibold text-foreground tabular-nums">{resultCount}</span>
+                                                {' '}result{resultCount !== 1 ? 's' : ''} for &ldquo;{search.trim()}&rdquo;
                                             </p>
                                             <button
                                                 type="button"
@@ -311,10 +339,29 @@ export default function DocumentsIndex({ documents, matters, filters }: Props) {
                                                 Clear
                                             </button>
                                         </div>
-                                        {matchingDocs.length === 0 ? (
+                                        {resultCount === 0 ? (
                                             <div className="p-6 text-center text-sm text-muted-foreground">No documents match your search.</div>
                                         ) : (
                                             <div className="divide-y divide-border/40">
+                                                {matching_folders.map((folder) => (
+                                                    <button
+                                                        key={`${folder.matter_id}-${folder.path}`}
+                                                        type="button"
+                                                        onClick={() => openMatchingFolder(folder.path)}
+                                                        className="flex w-full items-center gap-3 px-5 py-2.5 text-left hover:bg-muted/20 transition-colors"
+                                                    >
+                                                        <Folder className="h-4 w-4 shrink-0 text-[#f59e0b]" />
+                                                        <div className="min-w-0 flex-1">
+                                                            <p className="truncate text-sm font-medium">{folder.name}</p>
+                                                            <p className="truncate text-xs text-muted-foreground">
+                                                                {folder.matter_name ?? '—'}
+                                                                {folder.path !== folder.name ? ` · ${folder.path}` : ''}
+                                                                {' · '}
+                                                                {folder.document_count} document{folder.document_count !== 1 ? 's' : ''}
+                                                            </p>
+                                                        </div>
+                                                    </button>
+                                                ))}
                                                 {matchingDocs.map((doc: any) => (
                                                     <div key={doc.id} className="px-5 py-2.5 flex items-center gap-3 hover:bg-muted/20 transition-colors">
                                                         <Paperclip className="h-4 w-4 text-muted-foreground shrink-0" />

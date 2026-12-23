@@ -184,6 +184,12 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
     const toggleFolder = (path: string) => setCollapsedFolders((prev) => (
         prev.includes(path) ? prev.filter((p) => p !== path) : [...prev, path]
     ));
+    const openFolderFromSearch = (path: string) => {
+        const parts = path.split('/').filter(Boolean);
+        const ancestors = parts.map((_, index) => parts.slice(0, index + 1).join('/'));
+        setCollapsedFolders((prev) => prev.filter((folder) => !ancestors.includes(folder)));
+        setDocSearch('');
+    };
     const [hearingDialogOpen, setHearingDialogOpen] = useState(false);
     const [hearingDate, setHearingDate] = useState('');
     const [hearingTime, setHearingTime] = useState('');
@@ -2474,17 +2480,29 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                 // ── Folder tree (Windows-style explorer) ──
                                 // Forgiving matching (legacy numbers/names/General/whitespace);
                                 // orphans surface under "Other files" instead of vanishing.
-                                // Search matches the display name, original filename, folder path, and version.
+                                // Search matches the display name, original filename, and version.
+                                // A folder-name hit is shown as a folder, not as every file inside it.
                                 const docQuery = docSearch.trim().toLowerCase();
-                                const allDocs = (documents as any[]).filter((d) => {
-                                    if (!docQuery) return true;
+                                const matterDocs = documents as any[];
+                                const fileMatchesQuery = (d: any) => {
                                     const version = d.version != null ? `v${d.version}` : '';
-                                    const haystack = [d.name, d.original_name, d.folder, version, d.version]
+                                    const haystack = [d.name, d.original_name, version, d.version]
                                         .filter((value) => value !== null && value !== undefined && value !== '')
                                         .join(' ')
                                         .toLowerCase();
                                     return haystack.includes(docQuery);
-                                });
+                                };
+                                const allDocs = docQuery ? matterDocs.filter(fileMatchesQuery) : matterDocs;
+                                const matchingFolders = docQuery
+                                    ? Array.from(new Set(matterDocs.map((d) => (d.folder || '').trim()).filter(Boolean)))
+                                        .filter((folder) => folder.toLowerCase().includes(docQuery))
+                                        .map((folder) => ({
+                                            path: folder,
+                                            name: folder.split('/').filter(Boolean).pop() || folder,
+                                            count: matterDocs.filter((d) => (d.folder || '').trim() === folder).length,
+                                        }))
+                                        .sort((a, b) => a.path.localeCompare(b.path))
+                                    : [];
                                 const normBase = _baseFolder.trim().toLowerCase();
                                 const normName = (matter.name || '').trim().toLowerCase();
                                 const normFolder = (folder: string | null | undefined): string => {
@@ -2613,6 +2631,42 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                     );
                                 };
 
+                                if (docQuery) {
+                                    return (
+                                        <div>
+                                            {matchingFolders.length > 0 && (
+                                                <div className="divide-y divide-border/40">
+                                                    {matchingFolders.map((folder) => (
+                                                        <button
+                                                            key={folder.path}
+                                                            type="button"
+                                                            onClick={() => openFolderFromSearch(folder.path)}
+                                                            className="flex w-full items-center gap-3 px-5 py-2.5 text-left hover:bg-muted/20 transition-colors"
+                                                        >
+                                                            <Folder className="h-4 w-4 shrink-0 text-[#f59e0b]" />
+                                                            <div className="min-w-0 flex-1">
+                                                                <p className="truncate text-sm font-medium">{folder.name}</p>
+                                                                <p className="truncate text-xs text-muted-foreground">
+                                                                    {folder.path !== folder.name ? `${folder.path} · ` : ''}
+                                                                    {folder.count} document{folder.count !== 1 ? 's' : ''}
+                                                                </p>
+                                                            </div>
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            )}
+                                            {allDocs.length > 0 && (
+                                                <div className="divide-y divide-border/40">
+                                                    {allDocs.map((doc: any) => docRow(doc, true))}
+                                                </div>
+                                            )}
+                                            {matchingFolders.length === 0 && allDocs.length === 0 ? (
+                                                <div className="p-6 text-center text-sm text-muted-foreground">No documents match your search.</div>
+                                            ) : null}
+                                        </div>
+                                    );
+                                }
+
                                 return (
                                     <div>
                                         {rootNodes.map((n) => renderFolderNode(n))}
@@ -2622,7 +2676,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                             </div>
                                         )}
                                         {rootNodes.length === 0 && rootFiles.length === 0 && orphans.length === 0 ? (
-                                            <div className="p-6 text-center text-sm text-muted-foreground">{docQuery ? 'No documents match your search.' : 'No documents yet.'}</div>
+                                            <div className="p-6 text-center text-sm text-muted-foreground">No documents yet.</div>
                                         ) : null}
                                         {orphans.length > 0 && (
                                             <div className="border-t border-border/40">

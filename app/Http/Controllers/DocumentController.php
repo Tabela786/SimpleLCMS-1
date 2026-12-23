@@ -40,24 +40,59 @@ class DocumentController extends Controller
             $query->where('matter_id', $request->matter_id);
         }
 
+        $matchingFolders = [];
+
         if ($request->filled('search')) {
             $search = trim((string) $request->search);
             $like = '%'.addcslashes($search, '%_\\').'%';
+            // Filename, original name and version match the file itself.
+            // A folder-name hit is returned separately as a folder, so the
+            // files inside it are not listed again unless their own name matches.
             $query->where(function ($q) use ($search, $like) {
                 $q->where('name', 'like', $like)
-                    ->orWhere('original_name', 'like', $like)
-                    ->orWhere('folder', 'like', $like);
+                    ->orWhere('original_name', 'like', $like);
 
                 if (preg_match('/^v?(\d+)$/i', $search, $version)) {
                     $q->orWhere('version', (int) $version[1]);
                 }
             });
+
+            $folderQuery = Document::where('firm_id', $firmId)
+                ->whereHas('matter', fn ($q) => $q->visibleTo($request->user()))
+                ->whereNotNull('folder')
+                ->where('folder', '!=', '')
+                ->where('folder', 'like', $like)
+                ->with('matter:id,name,matter_number');
+
+            if ($request->filled('matter_id')) {
+                $folderQuery->where('matter_id', $request->matter_id);
+            }
+
+            $matchingFolders = $folderQuery
+                ->get(['id', 'folder', 'matter_id'])
+                ->groupBy(fn (Document $document) => $document->matter_id.'|'.$document->folder)
+                ->map(function ($documents) {
+                    $first = $documents->first();
+
+                    return [
+                        'path' => $first->folder,
+                        'name' => basename(str_replace('\\', '/', (string) $first->folder)),
+                        'document_count' => $documents->count(),
+                        'matter_id' => $first->matter_id,
+                        'matter_name' => $first->matter?->name,
+                        'matter_number' => $first->matter?->matter_number,
+                    ];
+                })
+                ->sortBy('path')
+                ->values()
+                ->all();
         }
 
         $documents = $query->paginate(25)->withQueryString();
 
         return Inertia::render('Documents/Index', [
             'documents' => $documents,
+            'matching_folders' => $matchingFolders,
             'matters' => Matter::where('firm_id', $firmId)->visibleTo($request->user())->orderBy('name')->get(['id', 'name', 'matter_number']),
             'filters' => $request->only('matter_id', 'search'),
         ]);
