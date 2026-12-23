@@ -7,7 +7,8 @@
     <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
     <link rel="icon" href="{{ asset('favicon.ico') }}" sizes="any">
     <link rel="apple-touch-icon" href="{{ asset('apple-touch-icon.png') }}">
-    <meta name="theme-color" content="#142D3A">
+    <link rel="manifest" href="{{ asset('manifest.webmanifest') }}">
+    <meta name="theme-color" content="#007A78">
     <title inertia>{{ config('app.name', 'Simple Lawyer') }}</title>
     {{-- Same nonce the SecurityHeaders middleware put in the CSP. --}}
     @routes(null, Vite::cspNonce())

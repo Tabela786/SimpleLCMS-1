@@ -21,7 +21,7 @@ export function BrandMark({
     return (
         <svg
             xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 160 160"
+            viewBox="8 28 144 104"
             aria-hidden="true"
             className={cn('shrink-0', className)}
         >
@@ -42,7 +42,10 @@ export default function BrandLogo({ variant = 'light', compact = false, classNam
             role="img"
             aria-label="SIMPLE Case Management"
         >
-            <BrandMark variant={variant} className={compact ? 'h-10 w-10' : 'h-14 w-14 sm:h-16 sm:w-16'} />
+            <BrandMark
+                variant={variant}
+                className={compact ? 'h-9 w-auto aspect-[144/104]' : 'h-12 w-auto aspect-[144/104] sm:h-[3.25rem]'}
+            />
             <span className="min-w-0 leading-none">
                 <span
                     className={cn(

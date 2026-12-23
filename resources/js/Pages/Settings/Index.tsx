@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { applyTheme, type ThemeChoice } from '@/lib/theme';
+import InstallAppCard from '@/components/InstallAppCard';
 import FirmSetupForm from '@/components/settings/FirmSetupForm';
 import UsersManager, { type UserItem, type RoleOption } from '@/components/settings/UsersManager';
 import RolesManager, { type RoleData } from '@/components/settings/RolesManager';
@@ -202,6 +203,8 @@ export default function SettingsIndex({
                             </CardContent>
                         </Card>
                     )}
+
+                    {section === 'profile' && <InstallAppCard />}
 
                     {section === 'appearance' && (
                         <Card className="rounded-2xl border border-border/60 bg-card shadow-sm">
