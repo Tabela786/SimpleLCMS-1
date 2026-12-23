@@ -138,7 +138,7 @@ class SinceLastLookTest extends TestCase
                         && str_contains($labels, 'Hearing date added')
                         && str_contains($labels, 'Time entry added')
                         && str_contains($labels, 'Opened date changed')
-                        && ! str_contains($labels, 'Expense')
+                        && ! str_contains($labels, 'Disbursement')
                         && ! str_contains($labels, 'SECRET')
                         && ! str_contains($labels, 'Before anyone looked');
                 }));
@@ -151,7 +151,7 @@ class SinceLastLookTest extends TestCase
                 ->where('sinceLastLook.items', function ($items) {
                     $labels = collect($items)->pluck('label')->implode("\n");
 
-                    return str_contains($labels, 'Expense added: Court fee')
+                    return str_contains($labels, 'Disbursement added: Court fee')
                         && ! str_contains($labels, 'SECRET')
                         && ! str_contains($labels, 'Before anyone looked');
                 }));

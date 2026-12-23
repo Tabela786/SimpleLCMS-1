@@ -9,6 +9,7 @@ use App\Models\Firm;
 use App\Models\Invoice;
 use App\Models\InvoiceEmail;
 use App\Models\Matter;
+use App\Models\MatterLetter;
 use App\Models\Payment;
 use App\Models\TimeEntry;
 use App\Models\User;
@@ -17,6 +18,7 @@ use App\Services\Billing\InvoiceWorkflow;
 use App\Services\InvoiceEmailService;
 use App\Support\InvoiceNumberGenerator;
 use App\Support\InvoicePdf;
+use App\Support\Letters\LetterCatalogue;
 use App\Support\Timeframe;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -220,6 +222,11 @@ class InvoiceController extends Controller
         $firmVatRate = $user->firm->effectiveVatRate();
         $paymentTermsDays = (int) ($user->firm->payment_terms_days ?? 30);
 
+        $selectedMatterId = (string) $request->query('matter_id', '');
+        if ($selectedMatterId !== '' && ! $matters->contains('id', $selectedMatterId)) {
+            $selectedMatterId = '';
+        }
+
         return Inertia::render('Billing/Create', [
             'matters' => $matters,
             'unbilledTime' => $unbilledTime,
@@ -227,6 +234,7 @@ class InvoiceController extends Controller
             'nextInvoiceNumber' => InvoiceNumberGenerator::peek($firmId),
             'firmVatRate' => $firmVatRate,
             'paymentTermsDays' => $paymentTermsDays,
+            'selectedMatterId' => $selectedMatterId !== '' ? $selectedMatterId : null,
         ]);
     }
 
@@ -266,7 +274,7 @@ class InvoiceController extends Controller
         $targetMatter->ensureMutableBy($request->user());
 
         // Linked unbilled records must belong to this firm + matter and not already be billed.
-        foreach (['bill_time_entry_ids' => [TimeEntry::class, 'time entries'], 'bill_expense_ids' => [Expense::class, 'expenses']] as $field => [$model, $label]) {
+        foreach (['bill_time_entry_ids' => [TimeEntry::class, 'time entries'], 'bill_expense_ids' => [Expense::class, 'disbursements']] as $field => [$model, $label]) {
             $ids = array_values(array_filter((array) $request->input($field, [])));
             if (empty($ids)) {
                 continue;
@@ -397,6 +405,9 @@ class InvoiceController extends Controller
                 'payments' => $invoice->payments->values()->toArray(),
                 'emails' => $invoice->emails->values()->toArray(),
             ]),
+            'partyDetails' => $invoice->matter
+                ? \App\Support\DocumentPartyDetails::forMatter($invoice->matter)
+                : null,
         ]);
     }
 
@@ -937,6 +948,35 @@ class InvoiceController extends Controller
 
         return redirect()->route('billing.show', $invoice)
             ->with('success', 'Draft invoice prepared from unbilled time and disbursements. It is not numbered or sent until it is approved and you click Send.');
+    }
+
+    /**
+     * Optional follow-up after a client care letter or letter of authority
+     * has been sent or posted. This only opens a draft for staff review.
+     * It never numbers, approves, or emails an invoice.
+     */
+    public function prepareDraftAfterLetter(Request $request, Matter $matter, MatterLetter $letter, InvoiceWorkflow $workflow)
+    {
+        abort_unless($matter->firm_id === $request->user()->firm_id, 404);
+        abort_unless($letter->matter_id === $matter->id && $letter->firm_id === $matter->firm_id, 404);
+        abort_unless(in_array($letter->kind, [LetterCatalogue::KIND_CLIENT_CARE, LetterCatalogue::KIND_AUTHORITY], true), 404);
+        abort_unless(in_array($letter->status, [
+            MatterLetter::STATUS_SENT,
+            MatterLetter::STATUS_POSTED,
+            MatterLetter::STATUS_SIGNED,
+        ], true), 422);
+        abort_unless($request->user()->canRaiseDraftInvoice($matter), 403);
+        $matter->ensureMutableBy($request->user());
+
+        $invoice = $workflow->prepareDraft($matter, $request->user());
+
+        if (! $invoice) {
+            return redirect()->route('billing.create', ['matter_id' => $matter->id])
+                ->with('success', 'No unbilled time or disbursements are on this matter yet. The draft invoice form is open with this matter selected. Nothing is numbered or sent until you save a draft and it is approved.');
+        }
+
+        return redirect()->route('billing.show', $invoice)
+            ->with('success', 'Draft invoice prepared for review. It is not numbered or sent until it is approved and you click Send.');
     }
 
     public function monthEnd(Request $request)

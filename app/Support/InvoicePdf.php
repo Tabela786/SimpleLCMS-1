@@ -33,7 +33,7 @@ class InvoicePdf
      */
     public static function viewData(Invoice $invoice, Firm $firm, ?string $customMessage = null): array
     {
-        $invoice->loadMissing(['matter.contacts', 'lineItems']);
+        $invoice->loadMissing(['matter.contacts', 'matter.responsibleUser', 'lineItems']);
 
         $clientContact = $invoice->clientContact();
 

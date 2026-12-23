@@ -13,7 +13,7 @@ import { formatUkDate } from '@/lib/utils';
 import type { ConflictCheckView, OtherPartyView } from '@/types';
 
 const ROLES = [
-    { value: 'opponent', label: 'Opponent' },
+    { value: 'opponent', label: 'Other Party' },
     { value: 'respondent', label: 'Respondent' },
     { value: 'employer', label: 'Employer' },
     { value: 'other_side_solicitor', label: "Other side's solicitor" },
@@ -82,7 +82,7 @@ export default function MatterConflicts({
                 <div className="border-t border-border/60 px-6 py-4 space-y-3">
                     <p className="text-sm font-semibold text-foreground">Other parties</p>
                     {parties.length === 0 && (
-                        <p className="text-xs text-muted-foreground">No opponents or other parties recorded on this matter.</p>
+                        <p className="text-xs text-muted-foreground">No other parties recorded on this matter.</p>
                     )}
                     {parties.map((row) => (
                         <div key={row.id} className="rounded-lg border border-border/60 px-3 py-2">

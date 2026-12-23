@@ -50,8 +50,22 @@ interface InvoiceProps extends Omit<Invoice, 'matter' | 'lineItems' | 'payments'
     emails?: InvoiceEmail[];
 }
 
+interface PartyDetails {
+    client_name: string;
+    client_reference: string;
+    client_address: string;
+    client_email: string;
+    client_phone: string;
+    matter_name: string;
+    matter_reference: string;
+    practice_area: string;
+    fee_earner_name: string;
+    date: string;
+}
+
 interface Props {
     invoice: InvoiceProps;
+    partyDetails?: PartyDetails | null;
 }
 
 const statusVariant: Record<string, 'default' | 'success' | 'warning' | 'destructive' | 'secondary' | 'info'> = {
@@ -125,7 +139,7 @@ function contactLabel(contact: InvoiceContact): string {
     return contact.contact_person_name || contact.full_name || contact.name;
 }
 
-export default function ShowInvoice({ invoice }: Props) {
+export default function ShowInvoice({ invoice, partyDetails = null }: Props) {
     const { auth } = usePage<PageProps>().props;
     // Backend invoice endpoints mirror this (manage_finances plus matter
     // assignment and the closed-file freeze, checked server-side).
@@ -419,6 +433,20 @@ export default function ShowInvoice({ invoice }: Props) {
                                 {invoice.matter?.responsible_user && (
                                     <p className="text-xs text-muted-foreground mt-1">Handled by: {shortName(invoice.matter.responsible_user.full_name)}</p>
                                 )}
+                                {partyDetails && (
+                                    <div className="mt-2 space-y-0.5 text-xs text-muted-foreground">
+                                        {partyDetails.client_reference && <p>Client ref: {partyDetails.client_reference}</p>}
+                                        {partyDetails.client_address && <p>{partyDetails.client_address}</p>}
+                                        {partyDetails.client_email && <p>{partyDetails.client_email}</p>}
+                                        {partyDetails.client_phone && <p>{partyDetails.client_phone}</p>}
+                                        {partyDetails.practice_area && <p>Practice area: {partyDetails.practice_area}</p>}
+                                        {partyDetails.fee_earner_name && <p>Fee earner: {partyDetails.fee_earner_name}</p>}
+                                        {partyDetails.date && <p>Date: {partyDetails.date}</p>}
+                                    </div>
+                                )}
+                                {!partyDetails?.client_email && (
+                                    <p className="mt-2 text-xs text-amber-800">No email address is saved for this client. Add one before sending the invoice.</p>
+                                )}
                             </div>
                             <div className="text-right">
                                 <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">Due Date</p>
@@ -694,7 +722,21 @@ export default function ShowInvoice({ invoice }: Props) {
                                     </div>
                                 )}
                                 {emailForm.errors.recipient_email && <p className="text-xs text-destructive">{emailForm.errors.recipient_email}</p>}
+                                {defaultRecipient?.email && (
+                                    <p className="text-xs text-muted-foreground">To: {emailForm.data.recipient_email || defaultRecipient.email}</p>
+                                )}
                             </div>
+                            {partyDetails && (
+                                <div className="rounded-lg border border-border/60 bg-muted/20 px-3 py-2 text-xs text-muted-foreground space-y-0.5">
+                                    <p>Client: {partyDetails.client_name || '—'}{partyDetails.client_reference ? ` · ${partyDetails.client_reference}` : ''}</p>
+                                    <p>Address: {partyDetails.client_address || '—'}</p>
+                                    <p>Phone: {partyDetails.client_phone || '—'}</p>
+                                    <p>Matter: {partyDetails.matter_name || '—'} · {partyDetails.matter_reference || '—'}</p>
+                                    <p>Practice area: {partyDetails.practice_area || '—'}</p>
+                                    <p>Fee earner: {partyDetails.fee_earner_name || '—'}</p>
+                                    <p>Date: {partyDetails.date || '—'}</p>
+                                </div>
+                            )}
                             <div className="space-y-2">
                                 <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-widest">Recipient Name</Label>
                                 <Input

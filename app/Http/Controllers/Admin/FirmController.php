@@ -19,6 +19,7 @@ class FirmController extends Controller
         return Inertia::render('Admin/FirmSetup', [
             'firm' => $request->user()->firm,
             'isSuperAdmin' => $request->user()->hasRole('super_admin'),
+            'matterReferenceFormats' => \App\Services\MatterReferenceGenerator::options($request->user()->firm),
         ]);
     }
 

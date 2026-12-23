@@ -365,7 +365,7 @@ class ConflictSearch
     {
         $label = match ($role) {
             'client', 'claimant', 'applicant', 'petitioner' => 'client',
-            'opposing_party', 'opponent' => 'opponent',
+            'opposing_party', 'opponent' => 'other party',
             'respondent' => 'respondent',
             'employer' => 'employer',
             'other_side_solicitor' => "other side's solicitor",

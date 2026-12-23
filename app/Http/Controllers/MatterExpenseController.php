@@ -61,7 +61,7 @@ class MatterExpenseController extends Controller
             return response()->json(['expense' => $expense->load('user')]);
         }
 
-        return back()->with('success', 'Expense added.');
+        return back()->with('success', 'Disbursement added.');
     }
 
     public function update(Matter $matter, Expense $expense, Request $request): SymfonyResponse
@@ -90,7 +90,7 @@ class MatterExpenseController extends Controller
             return response()->json(['expense' => $expense->fresh()->load('user')]);
         }
 
-        return back()->with('success', 'Expense updated.');
+        return back()->with('success', 'Disbursement updated.');
     }
 
     public function destroy(Matter $matter, Expense $expense, Request $request): SymfonyResponse
@@ -113,10 +113,10 @@ class MatterExpenseController extends Controller
         activity()->causedBy($request->user())->performedOn($matter)->log('expense_deleted');
 
         if ($request->expectsJson()) {
-            return response()->json(['message' => 'Expense deleted.']);
+            return response()->json(['message' => 'Disbursement deleted.']);
         }
 
-        return back()->with('success', 'Expense deleted.');
+        return back()->with('success', 'Disbursement deleted.');
     }
 
     /**
@@ -148,7 +148,7 @@ class MatterExpenseController extends Controller
             return null;
         }
 
-        $message = "This expense has been billed and cannot be {$verb}. Cancel the invoice first.";
+        $message = "This disbursement has been billed and cannot be {$verb}. Cancel the invoice first.";
 
         if ($request->expectsJson()) {
             return response()->json(['message' => $message], 422);

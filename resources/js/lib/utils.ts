@@ -237,7 +237,7 @@ export const MATTER_STATUS_LABELS: Record<string, string> = {
     being_worked: 'Working',
     pending_court_date: 'Pending',
     awaiting_client: 'Awaiting Client',
-    awaiting_opponent: 'Opponent',
+    awaiting_opponent: 'Awaiting Other Party',
     awaiting_response: 'Awaiting Response',
     awaiting_third_party: 'Awaiting Third Party',
     awaiting_respondent_solicitors: 'Awaiting Respondent Solicitors',

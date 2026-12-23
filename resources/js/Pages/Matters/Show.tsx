@@ -32,6 +32,7 @@ import MatterConflicts from '@/components/conflicts/MatterConflicts';
 import type { ConflictCheckView, OtherPartyView } from '@/types';
 import { UploadQueueList } from '@/components/documents/UploadQueueList';
 import MatterFileMenu, { ClosureChecklistFields, UnreadHandoverBanner, type ClosureDefaults, type ClosureRecord, type FileReviewRow, type HandoverNote } from '@/components/matters/MatterFileMenu';
+import NextStepPicker from '@/components/matters/NextStepPicker';
 import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import { namedUploadsFromFiles, type NamedUpload } from '@/lib/documentName';
 import { SuggestedDocumentNames } from '@/components/documents/SuggestedDocumentNames';
@@ -77,6 +78,7 @@ interface Props {
     viewFinancial: boolean;
     ledgerBalances?: { client: string; office: string } | null;
     letters?: MatterLetterRow[];
+    canRaiseDraftInvoice?: boolean;
     activeTimer: {
         matter_id: string;
         matter_name: string;
@@ -104,7 +106,7 @@ interface Props {
     } | null;
 }
 
-export default function ShowMatter({ matter, users, viewFinancial, activeTimer: serverTimer, ledgerBalances, deletedDocuments = [], letters = [], conflictChecks = [], otherParties = [], canClearConflicts = false, handovers = [], fileReviews = [], closure = null, closureDefaults, canSupervise = false, sinceLastLook = null }: Props) {
+export default function ShowMatter({ matter, users, viewFinancial, activeTimer: serverTimer, ledgerBalances, deletedDocuments = [], letters = [], canRaiseDraftInvoice = false, conflictChecks = [], otherParties = [], canClearConflicts = false, handovers = [], fileReviews = [], closure = null, closureDefaults, canSupervise = false, sinceLastLook = null }: Props) {
     const { auth } = usePage<PageProps>().props;
     // Page access enforces assignment, the can* flags below mirror the
     // backend gates exactly (module permission + closed-file freeze). Money
@@ -927,7 +929,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                 : await postJson(`/matters/${matter.id}/expenses`, body);
 
             if (!ok) {
-                setExpenseError(firstError(payload) || payload?.message || 'Unable to save expense.');
+                setExpenseError(firstError(payload) || payload?.message || 'Unable to save disbursement.');
                 return;
             }
 
@@ -939,18 +941,18 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
             setExpenseModalOpen(false);
             setEditingExpense(null);
         } catch {
-            setExpenseError('Unable to save expense.');
+            setExpenseError('Unable to save disbursement.');
         } finally {
             setExpenseSaving(false);
         }
     };
 
     const deleteExpense = async (expense: any) => {
-        if (!window.confirm('Delete this expense? This cannot be undone.')) return;
+        if (!window.confirm('Delete this disbursement? This cannot be undone.')) return;
 
         const { ok, payload } = await deleteJson(`/matters/${matter.id}/expenses/${expense.id}`);
         if (!ok) {
-            window.alert(payload?.message || 'Unable to delete expense.');
+            window.alert(payload?.message || 'Unable to delete disbursement.');
             return;
         }
         setExpenses((prev) => prev.filter((e: any) => e.id !== expense.id));
@@ -1373,19 +1375,28 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                         bindOpenHandover={(open) => { openHandoverRef.current = open; }}
                     />
                 </div>
-                {matterLocked && (
-                    <div className="mb-5 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800">
-                        <Lock className="h-4 w-4 shrink-0" />
-                        <span>This matter is <strong>closed — read-only</strong>. Only a firm admin can make changes.</span>
-                    </div>
-                )}
-                <UnreadHandoverBanner handovers={handovers} userId={auth.user?.id} onOpen={() => openHandoverRef.current?.()} />
-                {closure && (
-                    <p className="mb-4 text-sm text-muted-foreground">
-                        Closed by {closure.closed_by?.full_name ?? 'a colleague'} on {formatDmy(closure.closed_at)}. Keep until {formatDmy(closure.retention_until)}.
-                    </p>
-                )}
             </div>
+
+            {matterLocked && (
+                <div className="mb-5 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800">
+                    <Lock className="h-4 w-4 shrink-0" />
+                    <span>This matter is <strong>closed — read-only</strong>. Only a firm admin can make changes.</span>
+                </div>
+            )}
+            <div className="mb-5">
+                <NextStepPicker
+                    matterId={matter.id}
+                    nextStep={matter.next_step}
+                    nextStepDue={matter.next_step_due}
+                    canEdit={canEditMatter}
+                />
+            </div>
+            <UnreadHandoverBanner handovers={handovers} userId={auth.user?.id} onOpen={() => openHandoverRef.current?.()} />
+            {closure && (
+                <p className="mb-4 text-sm text-muted-foreground">
+                    Closed by {closure.closed_by?.full_name ?? 'a colleague'} on {formatDmy(closure.closed_at)}. Keep until {formatDmy(closure.retention_until)}.
+                </p>
+            )}
 
             {/* Close / Reopen confirmation */}
             <Dialog open={statusDialog !== null} onOpenChange={(open) => { if (!open) setStatusDialog(null); }}>
@@ -1699,7 +1710,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                         { key: 'dashboard', label: 'Overview', icon: FileText, count: null },
                         { key: 'time',      label: 'Time',      icon: Clock, count: timeEntries.length || null },
                         ...(viewFinancial ? [
-                            { key: 'expenses',  label: 'Expenses', icon: Receipt, count: expenses.length || null },
+                            { key: 'expenses',  label: 'Disbursements', icon: Receipt, count: expenses.length || null },
                             { key: 'billing',   label: 'Billing',  icon: PoundSterling, count: matter.invoices?.length || null },
                             { key: 'account',   label: 'Account',  icon: Wallet, count: null },
                         ] : []),
@@ -1715,7 +1726,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
             {tab === 'dashboard' && (
                 <div className="space-y-6">
                     {letters.length > 0 && (
-                        <LettersToSend matterId={matter.id} letters={letters} />
+                        <LettersToSend matterId={matter.id} letters={letters} canRaiseDraftInvoice={canRaiseDraftInvoice && !matterLocked} />
                     )}
                     <div className="space-y-6">
                         <MatterConflicts
@@ -2276,7 +2287,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                 <Card className="surface-card">
                     <CardHeader className="flex flex-row items-center justify-between pb-3">
                         <div>
-                            <CardTitle className="text-base tracking-tight">Expenses</CardTitle>
+                            <CardTitle className="text-base tracking-tight">Disbursements</CardTitle>
                             {expenses.length > 0 && (
                                 <p className="text-xs text-muted-foreground mt-0.5">
                                     {expenses.length} items · {formatCurrency(expenses.reduce((s: number, e: any) => s + Number(e.amount || 0), 0))}
@@ -2286,7 +2297,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                         {canAddExpense && (
                         <Button size="sm" variant="outline" type="button" onClick={() => openExpenseModal()}>
                             <Plus className="h-3.5 w-3.5 mr-1" />
-                            Add Expense
+                            Add Disbursement
                         </Button>
                         )}
                     </CardHeader>
@@ -2298,7 +2309,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                         <TableHeaderRow>
                                             <TableHead>Date</TableHead>
                                             <TableHead>Description</TableHead>
-                                            <TableHead className="hidden md:table-cell">Vendor</TableHead>
+                                            <TableHead className="hidden md:table-cell">Supplier</TableHead>
                                             <TableHead className="hidden lg:table-cell">Category</TableHead>
                                             <TableHead className="text-center">Billable</TableHead>
                                             <TableHead className="text-right hidden sm:table-cell">VAT</TableHead>
@@ -2330,13 +2341,13 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                                     ) : (canEditExpense || canDeleteExpense) ? (
                                                         <div className="flex items-center justify-end gap-1">
                                                             {canEditExpense && (
-                                                            <Button size="icon" variant="ghost" className="h-7 w-7" type="button" aria-label="Edit expense" onClick={() => openExpenseModal(exp)}
+                                                            <Button size="icon" variant="ghost" className="h-7 w-7" type="button" aria-label="Edit disbursement" onClick={() => openExpenseModal(exp)}
                                                             >
                                                                 <Edit className="h-3.5 w-3.5" />
                                                             </Button>
                                                             )}
                                                             {canDeleteExpense && (
-                                                            <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive hover:text-destructive" type="button" aria-label="Delete expense" onClick={() => deleteExpense(exp)}
+                                                            <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive hover:text-destructive" type="button" aria-label="Delete disbursement" onClick={() => deleteExpense(exp)}
                                                             >
                                                                 <Trash2 className="h-3.5 w-3.5" />
                                                             </Button>
@@ -2365,7 +2376,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                         ) : (
                             <div className="px-6 py-10 text-center text-sm text-muted-foreground">
                                 <PoundSterling className="h-8 w-8 mx-auto mb-2 text-muted-foreground/30" />
-                                No expenses yet.
+                                No disbursements yet.
                             </div>
                         )}
                     </CardContent>
@@ -3165,7 +3176,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                                     <div className="min-w-0 flex-1">
                                                         <p className="text-sm font-semibold group-hover:text-[#007A78] transition-colors truncate">{contact.full_name || contact.name}</p>
                                                         <p className="text-xs text-muted-foreground capitalize">
-                                                            {(contact.pivot?.role || 'client').replace(/_/g, ' ')}
+                                                            {contact.reference ? `${contact.reference} · ` : ''}{(contact.pivot?.role || 'client').replace(/_/g, ' ')}
                                                         </p>
                                                     </div>
                                                     <ExternalLink className="h-3.5 w-3.5 text-muted-foreground/30 group-hover:text-[#007A78] transition-colors shrink-0" />
@@ -3306,9 +3317,9 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
             <Dialog open={expenseModalOpen} onOpenChange={setExpenseModalOpen}>
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>{editingExpense ? 'Edit expense' : 'Add expense'}</DialogTitle>
+                        <DialogTitle>{editingExpense ? 'Edit disbursement' : 'Add disbursement'}</DialogTitle>
                         <DialogDescription>
-                            {editingExpense ? 'Update this expense.' : 'Add an expense to this matter.'}
+                            {editingExpense ? 'Update this disbursement.' : 'Add a disbursement to this matter.'}
                         </DialogDescription>
                     </DialogHeader>
                     <div className="space-y-4">
@@ -3350,7 +3361,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                         </label>
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <div className="space-y-2">
-                                <Label className="text-sm font-medium">Vendor</Label>
+                                <Label className="text-sm font-medium">Supplier</Label>
                                 <Input className="h-11" value={expenseForm.vendor} onChange={(e) => setExpenseForm((p) => ({ ...p, vendor: e.target.value }))} />
                             </div>
                             <div className="space-y-2">

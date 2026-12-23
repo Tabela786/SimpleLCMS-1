@@ -17,6 +17,7 @@ import { hasPermission, hasAnyPermission } from '@/lib/utils';
 import { UserAvatar } from '@/components/ui/user-avatar';
 import { Plus, Search, X, Calendar, Clock, ListTodo, Briefcase, Flag, Trash2, Check } from 'lucide-react';
 import type { Matter, PaginatedData, PageProps } from '@/types';
+import NextStepPicker from '@/components/matters/NextStepPicker';
 
 interface Props {
     matters: PaginatedData<Matter>;
@@ -155,6 +156,7 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
     const [responsibleSaving, setResponsibleSaving] = useState(false);
     const [responsibleError, setResponsibleError] = useState<string | null>(null);
     const [editingStatus, setEditingStatus] = useState<Matter | null>(null);
+    const [editingNextStep, setEditingNextStep] = useState<Matter | null>(null);
     const [statusValue, setStatusValue] = useState('');
     const [statusSaving, setStatusSaving] = useState(false);
     const [statusError, setStatusError] = useState<string | null>(null);
@@ -327,7 +329,28 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
             id: 'next_step', header: 'Next Step', defaultWidth: 240, minWidth: 180, maxWidth: 360,
             cell: (matter) => (
                 <div className="min-w-0">
-                    {matter.next_step ? (
+                    {canStatusRow(matter) ? (
+                        <button
+                            type="button"
+                            title={matter.next_step ? 'Click to change the next step' : 'Set next step'}
+                            onClick={(e) => { e.stopPropagation(); setEditingNextStep(matter); }}
+                            className="cursor-pointer rounded-md px-1 py-0.5 text-left transition-all hover:bg-primary/5 hover:ring-1 hover:ring-primary/20"
+                        >
+                            {matter.next_step ? (
+                                <p
+                                    className="text-sm leading-snug text-foreground [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] overflow-hidden break-words"
+                                    title={matter.next_step}
+                                >
+                                    {matter.next_step}
+                                </p>
+                            ) : (
+                                <span className="text-sm tabular-nums text-muted-foreground/40">—</span>
+                            )}
+                            {matter.next_step_due && (
+                                <p className="mt-0.5 text-xs tabular-nums text-muted-foreground">Due {formatDate(matter.next_step_due)}</p>
+                            )}
+                        </button>
+                    ) : matter.next_step ? (
                         <p
                             className="text-sm leading-snug text-foreground [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] overflow-hidden break-words"
                             title={matter.next_step}
@@ -737,6 +760,27 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
                     )}
                 </CardContent>
             </Card>
+            <Dialog open={!!editingNextStep} onOpenChange={(open) => { if (!open) setEditingNextStep(null); }}>
+                <DialogContent className="max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle>Next Step</DialogTitle>
+                        <DialogDescription>
+                            {editingNextStep?.matter_number} — {editingNextStep?.name}
+                        </DialogDescription>
+                    </DialogHeader>
+                    {editingNextStep && (
+                        <NextStepPicker
+                            matterId={editingNextStep.id}
+                            nextStep={editingNextStep.next_step}
+                            nextStepDue={editingNextStep.next_step_due}
+                            canEdit={canStatusRow(editingNextStep)}
+                            compact
+                            onSaved={() => { setEditingNextStep(null); router.reload({ only: ['matters'] }); }}
+                        />
+                    )}
+                </DialogContent>
+            </Dialog>
+
             {/* Deadline Dialog */}
             <Dialog open={!!editingDeadline} onOpenChange={(open) => { if (!open) setEditingDeadline(null); }}>
                 <DialogContent className="max-w-sm">

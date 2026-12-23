@@ -289,6 +289,11 @@ export default function ShowContact({ contact, invoices = [], documents = [], ca
                                     <h1 className="text-lg font-bold tracking-tight leading-tight text-foreground truncate">
                                         {contact.full_name || contact.name}
                                     </h1>
+                                    {contact.reference && (
+                                        <p className="mt-0.5 font-mono text-xs font-semibold tabular-nums tracking-wide text-muted-foreground">
+                                            Client ref: {contact.reference}
+                                        </p>
+                                    )}
                                     {contact.email ? (
                                         <a href={`mailto:${contact.email}`} className="mt-0.5 block text-sm text-muted-foreground hover:text-primary transition-colors truncate">
                                             {contact.email}
@@ -313,6 +318,15 @@ export default function ShowContact({ contact, invoices = [], documents = [], ca
                         </div>
 
                         <div className="mt-4 grid grid-cols-2 lg:grid-cols-4 gap-3">
+                            {contact.reference && (
+                                <div className="rounded-xl border border-border/60 bg-muted/[0.18] px-3.5 py-2.5 flex items-center gap-2.5">
+                                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-100 shrink-0"><FileText className="h-3.5 w-3.5 text-slate-600" /></span>
+                                    <div className="min-w-0">
+                                        <p className="text-xs font-medium text-muted-foreground leading-none">Client reference</p>
+                                        <p className="font-mono text-base font-bold text-foreground tabular-nums truncate">{contact.reference}</p>
+                                    </div>
+                                </div>
+                            )}
                             {contact.phone && (
                                 <div className="rounded-xl border border-border/60 bg-muted/[0.18] px-3.5 py-2.5 flex items-center gap-2.5">
                                     <span className="flex h-7 w-7 items-center justify-center rounded-full bg-sky-50 shrink-0"><Phone className="h-3.5 w-3.5 text-sky-600" /></span>

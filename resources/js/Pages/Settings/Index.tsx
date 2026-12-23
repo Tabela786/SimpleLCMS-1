@@ -27,6 +27,7 @@ interface Props {
     canManageTeam: boolean;
     firm: Firm | null;
     isSuperAdmin: boolean;
+    matterReferenceFormats?: { value: string; label: string; preview: string }[];
     users?: UserItem[];
     availableRoles?: RoleOption[];
     roles?: RoleData[];
@@ -67,7 +68,7 @@ function sectionCategory(section: SectionKey): Category {
 }
 
 export default function SettingsIndex({
-    preferences, canEditFirm, canManageTeam, canManageRoles, canManageLetterTemplates, firm, isSuperAdmin,
+    preferences, canEditFirm, canManageTeam, canManageRoles, canManageLetterTemplates, firm, isSuperAdmin, matterReferenceFormats,
     users, availableRoles, roles, groupedPermissions,
     letterTemplateRows, letterKinds, letterMergeFields, letterFromEmail, letterFromFallback, healthCheck,
 }: Props) {
@@ -304,7 +305,7 @@ export default function SettingsIndex({
                     )}
 
                     {section === 'company' && canEditFirm && firm && (
-                        <FirmSetupForm firm={firm} isSuperAdmin={isSuperAdmin} />
+                        <FirmSetupForm firm={firm} isSuperAdmin={isSuperAdmin} matterReferenceFormats={matterReferenceFormats} />
                     )}
 
                     {section === 'letters' && canManageLetterTemplates && letterTemplateRows && letterKinds && letterMergeFields && (

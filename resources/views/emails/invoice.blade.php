@@ -124,13 +124,18 @@
                                     <td width="50%" valign="top" style="padding: 10px 14px 12px 2px; font-size: 14px; line-height: 1.5;">
                                         <div style="font-weight: bold; color: #b02a30; margin-bottom: 3px;">TO:</div>
                                         {{ $clientContact?->getFullNameAttribute() ?: $clientName }}<br>
+                                        @if($clientContact?->reference)Client ref: {{ $clientContact->reference }}<br>@endif
                                         @foreach($clientLines as $line){{ $line }}<br>@endforeach
+                                        @if($clientContact?->invoiceEmail()){{ $clientContact->invoiceEmail() }}<br>@endif
+                                        @if($clientContact?->phone){{ $clientContact->phone }}<br>@endif
                                         <span style="font-style: italic; text-decoration: underline;">Delivered via email</span>
                                     </td>
                                     <td width="50%" valign="top" style="padding: 10px 2px 12px 14px; border-left: 1px dotted #8a8a8a; font-size: 14px; line-height: 1.5;">
                                         <div style="font-weight: bold; color: #b02a30; margin-bottom: 3px;">FOR:</div>
                                         Advice re {{ $invoice->matter->name ?? 'legal services' }}<br>
                                         @if($invoice->matter?->matter_number)Our ref: {{ $invoice->matter->matter_number }}<br>@endif
+                                        @if($invoice->matter?->practice_area){{ \App\Support\Letters\LetterCatalogue::matterTypeLabel($invoice->matter) }}<br>@endif
+                                        @if($invoice->matter?->responsibleUser?->full_name)Fee earner: {{ $invoice->matter->responsibleUser->full_name }}<br>@endif
                                     </td>
                                 </tr>
                             </table>

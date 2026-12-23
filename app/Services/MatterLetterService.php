@@ -103,9 +103,10 @@ class MatterLetterService
 
         $values = LetterCatalogue::mergeValues($matter);
         $canAct = $this->userCanAct($user, $matter);
-        $client = $matter->emailableClientContact();
+        $client = $matter->primaryClientContact();
+        $details = \App\Support\DocumentPartyDetails::forMatter($matter);
 
-        return $letters->map(function (MatterLetter $letter) use ($matter, $values, $canAct, $client) {
+        return $letters->map(function (MatterLetter $letter) use ($matter, $values, $canAct, $client, $details) {
             $chaser = null;
             if ($letter->chaser_pending || $letter->chasers_sent > 0) {
                 $chaser = [
@@ -133,6 +134,7 @@ class MatterLetterService
                 'missing_fields' => LetterCatalogue::missingLabels($values),
                 'client_email' => $client?->invoiceEmail(),
                 'client_name' => $client?->full_name ?: $client?->name,
+                'party_details' => $details,
                 'from_email' => $matter->firm ? LetterCatalogue::fromAddress($matter->firm) : null,
                 'can_act' => $canAct,
                 'sent_at' => $letter->sent_at?->toIso8601String(),
@@ -176,6 +178,7 @@ class MatterLetterService
                 letterLabel: LetterCatalogue::KINDS[$letter->kind] ?? 'Letter',
                 matterReference: (string) $matter->matter_number,
                 clientName: $contact->full_name ?: ($contact->name ?: 'Client'),
+                clientReference: (string) ($contact->reference ?? ''),
                 attachmentPath: Storage::disk('local')->path($document->s3_key),
                 attachmentName: LetterDocx::safeDownloadName($document->original_name ?: 'letter.docx'),
             ));
@@ -318,6 +321,7 @@ class MatterLetterService
                 letterLabel: LetterCatalogue::KINDS[$letter->kind] ?? 'Letter',
                 matterReference: (string) $matter->matter_number,
                 clientName: $contact?->full_name ?: ($contact?->name ?: 'Client'),
+                clientReference: (string) ($contact?->reference ?? ''),
                 attachmentPath: Storage::disk('local')->path($document->s3_key),
                 attachmentName: LetterDocx::safeDownloadName($document->original_name ?: 'chaser.docx'),
                 chaser: true,
@@ -445,6 +449,7 @@ class MatterLetterService
             'Date: '.now()->timezone('Europe/London')->format('d.m.Y'),
             'Firm: '.LetterCatalogue::clean((string) $matter->firm?->name),
             'Client: '.LetterCatalogue::clean($client?->full_name ?: (string) $client?->name),
+            'Client reference: '.LetterCatalogue::clean((string) ($client?->reference ?? '')),
             'Matter: '.LetterCatalogue::clean((string) $matter->name),
             'Reference: '.LetterCatalogue::clean((string) $matter->matter_number),
             'This is a reminder about the '.$label.($sentOn ? ' sent on '.$sentOn : '').'.',

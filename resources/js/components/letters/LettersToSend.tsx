@@ -29,6 +29,18 @@ export interface MatterLetterRow {
     missing_fields: string[];
     client_email: string | null;
     client_name: string | null;
+    party_details?: {
+        client_name: string;
+        client_reference: string;
+        client_address: string;
+        client_email: string;
+        client_phone: string;
+        matter_name: string;
+        matter_reference: string;
+        practice_area: string;
+        fee_earner_name: string;
+        date: string;
+    } | null;
     from_email: string | null;
     can_act: boolean;
     sent_at: string | null;
@@ -45,14 +57,15 @@ export interface MatterLetterRow {
 interface Props {
     matterId: string;
     letters: MatterLetterRow[];
+    canRaiseDraftInvoice?: boolean;
 }
 
 type ConfirmKind = 'send' | 'posted' | 'chaser';
 
-export default function LettersToSend({ matterId, letters }: Props) {
+export default function LettersToSend({ matterId, letters, canRaiseDraftInvoice = false }: Props) {
     const [busy, setBusy] = useState<string | null>(null);
     const [confirm, setConfirm] = useState<{ letter: MatterLetterRow; kind: ConfirmKind } | null>(null);
-    const [preview, setPreview] = useState<{ title: string; text: string } | null>(null);
+    const [preview, setPreview] = useState<{ title: string; text: string; details?: MatterLetterRow['party_details'] } | null>(null);
     const replaceRef = useRef<HTMLInputElement>(null);
     const signedRef = useRef<HTMLInputElement>(null);
     const chaserRef = useRef<HTMLInputElement>(null);
@@ -78,7 +91,11 @@ export default function LettersToSend({ matterId, letters }: Props) {
                     return;
                 }
                 const body = await res.json();
-                setPreview({ title: letter.kind_label, text: body.text || 'This letter has no text to show. Download the Word file to read it.' });
+                setPreview({
+                    title: letter.kind_label,
+                    text: body.text || 'This letter has no text to show. Download the Word file to read it.',
+                    details: body.party_details || letter.party_details,
+                });
             })
             .catch(() => setPreview({ title: letter.kind_label, text: 'The letter could not be opened.' }))
             .finally(() => setBusy(null));
@@ -140,6 +157,11 @@ export default function LettersToSend({ matterId, letters }: Props) {
         };
     })();
 
+    const sentOpeningLetter = letters.find((letter) =>
+        (letter.kind === 'client_care' || letter.kind === 'authority')
+        && ['sent', 'posted', 'signed'].includes(letter.status)
+    );
+
     return (
         <Card className="surface-card">
             <CardHeader className="flex flex-row items-center justify-between gap-3 pb-3">
@@ -148,6 +170,22 @@ export default function LettersToSend({ matterId, letters }: Props) {
                 </CardTitle>
             </CardHeader>
             <CardContent className="p-0">
+                {canRaiseDraftInvoice && sentOpeningLetter && (
+                    <div className="mx-5 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/60 bg-muted/20 px-3 py-2">
+                        <p className="text-sm text-foreground">
+                            {sentOpeningLetter.kind_label} is {sentOpeningLetter.status === 'posted' ? 'marked as posted' : 'sent'}. You can prepare a draft invoice for this matter. Nothing is numbered or sent until it is approved.
+                        </p>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={busy !== null}
+                            onClick={() => post(`/matters/${matterId}/letters/${sentOpeningLetter.id}/draft-invoice`, {}, `draft-${sentOpeningLetter.id}`)}
+                        >
+                            Create draft invoice
+                        </Button>
+                    </div>
+                )}
                 <div className="divide-y divide-border/60">
                     {letters.map((letter) => {
                         const draft = letter.status === 'draft';
@@ -188,8 +226,23 @@ export default function LettersToSend({ matterId, letters }: Props) {
                                         Still blank: {letter.missing_fields.join(', ')}. Check these before you send.
                                     </p>
                                 )}
+                                {letter.party_details && (
+                                    <div className="rounded-lg border border-border/60 bg-muted/20 px-3 py-2 text-xs text-muted-foreground space-y-0.5">
+                                        <p><span className="font-medium text-foreground">Client:</span> {letter.party_details.client_name || '—'}{letter.party_details.client_reference ? ` · ${letter.party_details.client_reference}` : ''}</p>
+                                        <p><span className="font-medium text-foreground">Address:</span> {letter.party_details.client_address || '—'}</p>
+                                        <p><span className="font-medium text-foreground">Email:</span> {letter.party_details.client_email || '—'}</p>
+                                        <p><span className="font-medium text-foreground">Phone:</span> {letter.party_details.client_phone || '—'}</p>
+                                        <p><span className="font-medium text-foreground">Matter:</span> {letter.party_details.matter_name || '—'} · {letter.party_details.matter_reference || '—'}</p>
+                                        <p><span className="font-medium text-foreground">Practice area:</span> {letter.party_details.practice_area || '—'}</p>
+                                        <p><span className="font-medium text-foreground">Fee earner:</span> {letter.party_details.fee_earner_name || '—'}</p>
+                                        <p><span className="font-medium text-foreground">Date:</span> {letter.party_details.date || '—'}</p>
+                                        {letter.party_details.client_email ? (
+                                            <p><span className="font-medium text-foreground">To:</span> {letter.party_details.client_email}</p>
+                                        ) : null}
+                                    </div>
+                                )}
                                 {draft && !letter.client_email && (
-                                    <p className="text-xs text-muted-foreground">
+                                    <p className="text-xs text-amber-800">
                                         No email address is recorded for this client. Download the letter to post, then mark it as posted.
                                     </p>
                                 )}
@@ -227,6 +280,17 @@ export default function LettersToSend({ matterId, letters }: Props) {
                                             <a href={`/matters/${matterId}/letters/${letter.id}/signed`}>
                                                 <Download className="h-3.5 w-3.5 mr-1" /> Signed copy
                                             </a>
+                                        </Button>
+                                    )}
+                                    {canRaiseDraftInvoice && (letter.kind === 'client_care' || letter.kind === 'authority') && ['sent', 'posted', 'signed'].includes(letter.status) && (
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="outline"
+                                            disabled={busy !== null}
+                                            onClick={() => post(`/matters/${matterId}/letters/${letter.id}/draft-invoice`, {}, `draft-${letter.id}`)}
+                                        >
+                                            Create draft invoice
                                         </Button>
                                     )}
                                 </div>
@@ -287,6 +351,16 @@ export default function LettersToSend({ matterId, letters }: Props) {
                         <DialogTitle>{confirmCopy.title}</DialogTitle>
                         <DialogDescription>{confirmCopy.body}</DialogDescription>
                     </DialogHeader>
+                    {confirm?.letter.party_details && (
+                        <div className="rounded-lg border border-border/60 bg-muted/20 px-3 py-2 text-xs text-muted-foreground space-y-0.5">
+                            <p>Client: {confirm.letter.party_details.client_name || '—'}{confirm.letter.party_details.client_reference ? ` · ${confirm.letter.party_details.client_reference}` : ''}</p>
+                            <p>Matter: {confirm.letter.party_details.matter_name || '—'} · {confirm.letter.party_details.matter_reference || '—'}</p>
+                            <p>To: {confirm.letter.client_email || 'No email address saved'}</p>
+                            {!confirm.letter.client_email && (
+                                <p className="text-amber-800">This client has no email address saved. The letter cannot be emailed until one is added.</p>
+                            )}
+                        </div>
+                    )}
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={() => setConfirm(null)}>Cancel</Button>
                         <Button type="button" onClick={runConfirm} disabled={confirm?.kind !== 'posted' && !confirm?.letter.client_email}>
@@ -304,6 +378,18 @@ export default function LettersToSend({ matterId, letters }: Props) {
                             This is the wording. Download the Word file to see your firm’s layout.
                         </DialogDescription>
                     </DialogHeader>
+                    {preview?.details && (
+                        <div className="rounded-lg border border-border/60 bg-muted/20 px-3 py-2 text-xs text-muted-foreground space-y-0.5">
+                            <p>Client: {preview.details.client_name || '—'}{preview.details.client_reference ? ` · ${preview.details.client_reference}` : ''}</p>
+                            <p>Address: {preview.details.client_address || '—'}</p>
+                            <p>Email: {preview.details.client_email || '—'}</p>
+                            <p>Phone: {preview.details.client_phone || '—'}</p>
+                            <p>Matter: {preview.details.matter_name || '—'} · {preview.details.matter_reference || '—'}</p>
+                            <p>Practice area: {preview.details.practice_area || '—'}</p>
+                            <p>Fee earner: {preview.details.fee_earner_name || '—'}</p>
+                            <p>Date: {preview.details.date || '—'}</p>
+                        </div>
+                    )}
                     <p className="max-h-80 overflow-y-auto whitespace-pre-wrap text-sm text-foreground">{preview?.text}</p>
                 </DialogContent>
             </Dialog>

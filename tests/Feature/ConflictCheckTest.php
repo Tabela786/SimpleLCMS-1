@@ -41,7 +41,7 @@ class ConflictCheckTest extends TestCase
 
         $exact->assertJsonPath('conflict_check.result', 'conflict_found');
         $reasons = collect($exact->json('conflict_check.matches'))->flatMap(fn ($match) => $match['reasons'])->implode(' ');
-        $this->assertStringContainsString('Was the opponent in MAT-0012, closed 03.05.2025', $reasons);
+        $this->assertStringContainsString('Was the other party in MAT-0012, closed 03.05.2025', $reasons);
         $this->assertStringContainsString('Name matches', $reasons);
 
         $fuzzy = $this->actingAsUser($admin)->postJson('/conflict-checks', [

@@ -21,6 +21,7 @@ class MatterLetterMail extends Mailable
         public string $letterLabel,
         public string $matterReference,
         public string $clientName,
+        public string $clientReference = '',
         public string $attachmentPath,
         public string $attachmentName,
         public bool $chaser = false,
@@ -52,6 +53,7 @@ class MatterLetterMail extends Mailable
                 'letterLabel' => $this->letterLabel,
                 'matterReference' => $this->matterReference,
                 'clientName' => $this->clientName,
+                'clientReference' => $this->clientReference,
                 'chaser' => $this->chaser,
             ],
         );

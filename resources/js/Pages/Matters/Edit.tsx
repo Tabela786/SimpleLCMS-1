@@ -185,7 +185,7 @@ export default function EditMatter({ matter, users, contacts, viewFinancial }: P
                                             <SelectItem value="in_review">In Review</SelectItem>
                                             <SelectItem value="pending_court_date">Pending</SelectItem>
                                             <SelectItem value="awaiting_client">Awaiting Client</SelectItem>
-                                            <SelectItem value="awaiting_opponent">Opponent</SelectItem>
+                                            <SelectItem value="awaiting_opponent">Awaiting Other Party</SelectItem>
                                             <SelectItem value="awaiting_response">Awaiting Response</SelectItem>
                                             <SelectItem value="awaiting_third_party">Awaiting Third Party</SelectItem>
                                             <SelectItem value="awaiting_respondent_solicitors">Awaiting Respondent Solicitors</SelectItem>

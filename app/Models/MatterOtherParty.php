@@ -26,7 +26,7 @@ class MatterOtherParty extends Model
     ];
 
     public const ROLE_LABELS = [
-        'opponent' => 'Opponent',
+        'opponent' => 'Other Party',
         'respondent' => 'Respondent',
         'employer' => 'Employer',
         'other_side_solicitor' => "Other side's solicitor",
@@ -37,7 +37,7 @@ class MatterOtherParty extends Model
         'claimant' => 'Client',
         'applicant' => 'Client',
         'petitioner' => 'Client',
-        'opposing_party' => 'Opponent',
+        'opposing_party' => 'Other Party',
         'expert' => 'Expert',
     ];
 
