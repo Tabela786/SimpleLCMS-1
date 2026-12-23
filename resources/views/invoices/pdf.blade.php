@@ -218,6 +218,12 @@
                         <p>Client ref: {{ $clientContact->reference }}</p>
                     @endif
                     @foreach($clientLines as $line)<p>{{ $line }}</p>@endforeach
+                    @if($clientContact?->invoiceEmail())
+                        <p>{{ $clientContact->invoiceEmail() }}</p>
+                    @endif
+                    @if($clientContact?->phone)
+                        <p>{{ $clientContact->phone }}</p>
+                    @endif
                     @if($invoice->sent_at || $invoice->last_emailed_at)
                         <p class="delivered">Delivered via email</p>
                     @endif
@@ -227,6 +233,12 @@
                     <p>Advice re {{ $invoice->matter->name ?? 'legal services' }}</p>
                     @if($invoice->matter?->matter_number)
                         <p>Our ref: {{ $invoice->matter->matter_number }}</p>
+                    @endif
+                    @if($invoice->matter?->practice_area)
+                        <p>{{ \App\Support\Letters\LetterCatalogue::matterTypeLabel($invoice->matter) }}</p>
+                    @endif
+                    @if($invoice->matter?->responsibleUser?->full_name)
+                        <p>Fee earner: {{ $invoice->matter->responsibleUser->full_name }}</p>
                     @endif
                 </td>
             </tr>

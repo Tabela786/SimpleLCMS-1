@@ -189,6 +189,7 @@ Route::middleware(['auth', 'requires.two.factor', 'verified', 'set.tenant', 'red
     Route::post('/matters/{matter}/letters/{letter}/replace', [MatterLetterController::class, 'replace'])->name('matters.letters.replace');
     Route::post('/matters/{matter}/letters/{letter}/send', [MatterLetterController::class, 'send'])->middleware('throttle:10,1')->name('matters.letters.send');
     Route::post('/matters/{matter}/letters/{letter}/posted', [MatterLetterController::class, 'posted'])->name('matters.letters.posted');
+    Route::post('/matters/{matter}/letters/{letter}/draft-invoice', [InvoiceController::class, 'prepareDraftAfterLetter'])->name('matters.letters.draft-invoice');
     Route::post('/matters/{matter}/letters/{letter}/signed', [MatterLetterController::class, 'signed'])->name('matters.letters.signed');
     Route::get('/matters/{matter}/letters/{letter}/signed', [MatterLetterController::class, 'downloadSigned'])->name('matters.letters.signed.download');
     Route::get('/matters/{matter}/letters/{letter}/chaser', [MatterLetterController::class, 'downloadChaser'])->name('matters.letters.chaser.download');

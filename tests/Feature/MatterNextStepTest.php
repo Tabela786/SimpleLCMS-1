@@ -42,6 +42,26 @@ class MatterNextStepTest extends TestCase
         );
     }
 
+    public function test_letter_of_authority_can_be_saved_as_the_next_step(): void
+    {
+        [$firm, $admin] = $this->createFirmAndAdmin();
+        $matter = Matter::factory()->forFirm($firm, $admin)->create();
+
+        $this->actingAsUser($admin)->put("/matters/{$matter->id}/next-step", [
+            'next_step' => 'Send Letter of Authority',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertSame('Send Letter of Authority', $matter->fresh()->getAttributes()['next_step']);
+
+        $this->actingAsUser($admin)->get("/matters/{$matter->id}")
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('matter.next_step', 'Send Letter of Authority'));
+
+        $this->actingAsUser($admin)->get('/matters')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('matters.data.0.next_step', 'Send Letter of Authority'));
+    }
+
     public function test_a_custom_next_step_can_replace_the_preset(): void
     {
         [$firm, $admin] = $this->createFirmAndAdmin();

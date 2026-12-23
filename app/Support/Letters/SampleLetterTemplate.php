@@ -39,6 +39,7 @@ class SampleLetterTemplate
             'Reference: ${matter_reference}',
             'Type: ${matter_type}',
             'Fee earner: ${fee_earner_name}',
+            'Client reference: ${client_reference}',
             'Client address: ${client_address}',
             'Client email: ${client_email}',
             'Client phone: ${client_phone}',

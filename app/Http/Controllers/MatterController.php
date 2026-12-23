@@ -410,6 +410,7 @@ class MatterController extends Controller
                 ->where('is_active', true)
                 ->get(['id', 'full_name']),
             'viewFinancial' => $viewFinancial,
+            'canRaiseDraftInvoice' => $request->user()->canRaiseDraftInvoice($matter),
             'activeTimer' => $activeTimer,
             'ledgerBalances' => $ledgerBalances,
             'conflictChecks' => $conflictChecks,

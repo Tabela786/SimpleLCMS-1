@@ -103,9 +103,10 @@ class MatterLetterService
 
         $values = LetterCatalogue::mergeValues($matter);
         $canAct = $this->userCanAct($user, $matter);
-        $client = $matter->emailableClientContact();
+        $client = $matter->primaryClientContact();
+        $details = \App\Support\DocumentPartyDetails::forMatter($matter);
 
-        return $letters->map(function (MatterLetter $letter) use ($matter, $values, $canAct, $client) {
+        return $letters->map(function (MatterLetter $letter) use ($matter, $values, $canAct, $client, $details) {
             $chaser = null;
             if ($letter->chaser_pending || $letter->chasers_sent > 0) {
                 $chaser = [
@@ -133,6 +134,7 @@ class MatterLetterService
                 'missing_fields' => LetterCatalogue::missingLabels($values),
                 'client_email' => $client?->invoiceEmail(),
                 'client_name' => $client?->full_name ?: $client?->name,
+                'party_details' => $details,
                 'from_email' => $matter->firm ? LetterCatalogue::fromAddress($matter->firm) : null,
                 'can_act' => $canAct,
                 'sent_at' => $letter->sent_at?->toIso8601String(),

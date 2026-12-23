@@ -8,6 +8,7 @@ import { ListTodo } from 'lucide-react';
 
 export const NEXT_STEP_PRESETS = [
     'Send client care letter',
+    'Send Letter of Authority',
     'Complete conflict check',
     'Complete ID / AML checks',
     'Await client documents',

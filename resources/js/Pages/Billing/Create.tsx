@@ -1,6 +1,6 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import { allowNextNavigation, useUnsavedChanges } from '@/hooks/useUnsavedChanges';
-import { useState, useMemo, useCallback, useRef } from 'react';
+import { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -26,6 +26,7 @@ interface Props {
     nextInvoiceNumber: string;
     firmVatRate: number;
     paymentTermsDays: number;
+    selectedMatterId?: string | null;
 }
 
 interface LineItem {
@@ -43,7 +44,7 @@ function dueDate(days: number): string {
     return new Date(Date.now() + days * 86400000).toISOString().split('T')[0];
 }
 
-export default function CreateInvoice({ matters, unbilledTime, unbilledExpenses, nextInvoiceNumber, firmVatRate, paymentTermsDays }: Props) {
+export default function CreateInvoice({ matters, unbilledTime, unbilledExpenses, nextInvoiceNumber, firmVatRate, paymentTermsDays, selectedMatterId = null }: Props) {
     const { data, setData, post, processing, errors, transform } = useForm({
         matter_id:           '',
         invoice_number:      nextInvoiceNumber,
@@ -94,6 +95,14 @@ export default function CreateInvoice({ matters, unbilledTime, unbilledExpenses,
         setData({ ...data, matter_id: matterId, line_items: [], bill_time_entry_ids: [], bill_expense_ids: [] });
         setSelectedMatter(m);
     };
+
+    useEffect(() => {
+        if (selectedMatterId && !data.matter_id) {
+            handleMatterChange(selectedMatterId);
+        }
+        // Pre-select once when the letter follow-up opens this form.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [selectedMatterId]);
 
     const recomputeVat = useCallback((items: LineItem[], rate: number): LineItem[] =>
         items.map(i => ({ ...i, vat_amount: round2(i.amount * rate / 100) })),

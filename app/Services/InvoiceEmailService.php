@@ -107,7 +107,7 @@ class InvoiceEmailService
 
         try {
             $invoice = $email->invoice()
-                ->with(['matter.contacts', 'lineItems', 'firm'])
+                ->with(['matter.contacts', 'matter.responsibleUser', 'lineItems', 'firm'])
                 ->firstOrFail();
 
             $firm = $invoice->firm;

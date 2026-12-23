@@ -36,6 +36,7 @@ class MatterLetterController extends Controller
 
         return response()->json([
             'text' => mb_substr($text, 0, 20000),
+            'party_details' => \App\Support\DocumentPartyDetails::forMatter($matter),
         ]);
     }
 

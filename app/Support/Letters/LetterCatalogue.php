@@ -87,8 +87,13 @@ class LetterCatalogue
     /** Fields the matter screen warns about when they are blank. */
     public const WARN_IF_BLANK = [
         'client_name',
+        'client_reference',
         'client_address',
+        'client_email',
+        'client_phone',
         'matter_reference',
+        'matter_name',
+        'matter_type',
         'fee_earner_name',
         'firm_name',
     ];

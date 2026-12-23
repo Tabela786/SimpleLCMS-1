@@ -78,6 +78,7 @@ interface Props {
     viewFinancial: boolean;
     ledgerBalances?: { client: string; office: string } | null;
     letters?: MatterLetterRow[];
+    canRaiseDraftInvoice?: boolean;
     activeTimer: {
         matter_id: string;
         matter_name: string;
@@ -105,7 +106,7 @@ interface Props {
     } | null;
 }
 
-export default function ShowMatter({ matter, users, viewFinancial, activeTimer: serverTimer, ledgerBalances, deletedDocuments = [], letters = [], conflictChecks = [], otherParties = [], canClearConflicts = false, handovers = [], fileReviews = [], closure = null, closureDefaults, canSupervise = false, sinceLastLook = null }: Props) {
+export default function ShowMatter({ matter, users, viewFinancial, activeTimer: serverTimer, ledgerBalances, deletedDocuments = [], letters = [], canRaiseDraftInvoice = false, conflictChecks = [], otherParties = [], canClearConflicts = false, handovers = [], fileReviews = [], closure = null, closureDefaults, canSupervise = false, sinceLastLook = null }: Props) {
     const { auth } = usePage<PageProps>().props;
     // Page access enforces assignment, the can* flags below mirror the
     // backend gates exactly (module permission + closed-file freeze). Money
@@ -1725,7 +1726,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
             {tab === 'dashboard' && (
                 <div className="space-y-6">
                     {letters.length > 0 && (
-                        <LettersToSend matterId={matter.id} letters={letters} />
+                        <LettersToSend matterId={matter.id} letters={letters} canRaiseDraftInvoice={canRaiseDraftInvoice && !matterLocked} />
                     )}
                     <div className="space-y-6">
                         <MatterConflicts
