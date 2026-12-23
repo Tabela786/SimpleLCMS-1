@@ -36,12 +36,12 @@ export default function TwoFactor() {
                         value={data.code}
                         onChange={(e) => setData('code', e.target.value.toUpperCase())}
                         placeholder="000000"
-                        className="text-center text-2xl tracking-[0.5em] font-mono"
+                        className="h-11 rounded-[8px] border-[#D5DCE0] bg-white text-center font-mono text-2xl tracking-[0.5em] shadow-none focus-visible:ring-2 focus-visible:ring-[#007A78] focus-visible:ring-offset-0"
                     />
                     {errors.code && <p className="text-xs text-destructive">{errors.code}</p>}
                 </div>
 
-                <Button type="submit" className="w-full" disabled={processing || !looksComplete}>
+                <Button type="submit" className="h-[46px] w-full rounded-full bg-[#007A78] font-bold text-white hover:bg-[#006361]" disabled={processing || !looksComplete}>
                     {processing ? 'Verifying…' : 'Verify'}
                 </Button>
             </form>
