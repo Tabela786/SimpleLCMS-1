@@ -1715,7 +1715,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                 </CardContent>
             </Card>
 
-            {conflictChecks.length === 0 && (
+            {!sraStageGuidance && conflictChecks.length === 0 && (
                 <div className="mb-5 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
                     <ShieldCheck className="h-4 w-4 shrink-0" />
                     <span>No conflict check recorded</span>
@@ -1723,31 +1723,17 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
             )}
 
             {sraStageGuidance && (
-                <div className="mb-5 rounded-xl border border-border/60 bg-card px-4 py-3 text-sm">
-                    <div className="flex flex-wrap items-center gap-2">
-                        <p className="font-medium">SRA Audit Ready stage guidance</p>
-                        <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold">{sraStageGuidance.stage}</span>
-                        <span className="text-xs uppercase text-muted-foreground">{sraStageGuidance.overall}</span>
-                    </div>
-                    <ul className="mt-2 space-y-2">
-                        {sraStageGuidance.items.map((item) => (
-                            <li key={item.key}>
-                                <span className="font-medium">{item.label}</span>
-                                {' · '}
-                                <span className="uppercase text-xs">{item.status}</span>
-                                <p className="text-muted-foreground">{item.tip}</p>
-                                <p className="text-xs text-muted-foreground">
-                                    {item.citation}{' '}
-                                    <a href={item.rule_url} target="_blank" rel="noreferrer" className="text-primary hover:underline">SRA rule</a>
-                                </p>
-                            </li>
-                        ))}
-                    </ul>
-                    <p className="mt-2 text-xs text-muted-foreground">{sraStageGuidance.honest_note}</p>
-                </div>
+                <SraAuditReadyMatterPanel
+                    guidance={sraStageGuidance}
+                    readiness={sraReadiness}
+                    closureReadiness={!isClosed ? closureReadiness : undefined}
+                    canRecordAml={Boolean(canEditMatter && sraReadiness && !sraReadiness.aml_recorded)}
+                    canPrepareClosingLetter={canEditMatter}
+                    matterId={matter.id}
+                />
             )}
 
-            {sraReadiness && sraReadiness.missing.length > 0 && (
+            {!sraStageGuidance && sraReadiness && sraReadiness.missing.length > 0 && (
                 <div className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
                     <p className="font-medium">SRA file-opening items still needed{sraReadiness.imported ? ' on this imported matter' : ''}</p>
                     <ul className="mt-1 list-disc pl-5">
@@ -1763,7 +1749,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                 </div>
             )}
 
-            {closureReadiness && !isClosed && (
+            {!sraStageGuidance && closureReadiness && !isClosed && (
                 <div className={`mb-5 rounded-xl border px-4 py-3 text-sm ${closureReadiness.level === 'red' ? 'border-destructive/40 bg-destructive/5' : closureReadiness.level === 'amber' ? 'border-amber-200 bg-amber-50' : 'border-emerald-200 bg-emerald-50'}`}>
                     <p className="font-medium">File closure readiness: {closureReadiness.label}</p>
                     <ul className="mt-2 space-y-1">
@@ -3964,5 +3950,102 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                 </Dialog>
             )}
         </AppLayout>
+    );
+}
+
+function SraAuditReadyMatterPanel({
+    guidance,
+    readiness,
+    closureReadiness,
+    canRecordAml,
+    canPrepareClosingLetter,
+    matterId,
+}: {
+    guidance: NonNullable<Props['sraStageGuidance']>;
+    readiness?: Props['sraReadiness'];
+    closureReadiness?: Props['closureReadiness'];
+    canRecordAml: boolean;
+    canPrepareClosingLetter: boolean;
+    matterId: string;
+}) {
+    const [open, setOpen] = useState(false);
+    const reviewCount = guidance.items.filter((item) => item.status !== 'green').length
+        + (readiness?.missing.length ?? 0)
+        + (closureReadiness && closureReadiness.level !== 'green' ? 1 : 0);
+    const summary = reviewCount === 0
+        ? 'All clear'
+        : `${reviewCount} ${reviewCount === 1 ? 'item' : 'items'} to review`;
+
+    return (
+        <div className="mb-5 rounded-xl border border-border/60 bg-card px-4 py-2.5 text-sm">
+            <div className="flex flex-wrap items-center gap-2">
+                <p className="font-medium">SRA Audit Ready</p>
+                <span className={cn(
+                    'rounded-full px-2 py-0.5 text-xs font-semibold',
+                    reviewCount === 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-muted text-foreground',
+                )}>
+                    {summary}
+                </span>
+                <Button type="button" size="sm" variant="outline" className="ml-auto" onClick={() => setOpen((value) => !value)}>
+                    {open ? 'Show less' : 'Show more'}
+                </Button>
+            </div>
+            {open && (
+                <div className="mt-3 space-y-3 border-t border-border/60 pt-3">
+                    <p className="text-xs text-muted-foreground">Stage: {guidance.stage}</p>
+                    <ul className="space-y-2">
+                        {guidance.items.map((item) => (
+                            <li key={item.key}>
+                                <span className="font-medium">{item.label}</span>
+                                {' · '}
+                                <span className="uppercase text-xs">{item.status}</span>
+                                <p className="text-muted-foreground">{item.tip}</p>
+                                <p className="text-xs text-muted-foreground">
+                                    {item.citation}{' '}
+                                    <a href={item.rule_url} target="_blank" rel="noreferrer" className="text-primary hover:underline">SRA rule</a>
+                                    {item.extra_url && (
+                                        <>
+                                            {' · '}
+                                            <a href={item.extra_url} target="_blank" rel="noreferrer" className="text-primary hover:underline">Related SRA page</a>
+                                        </>
+                                    )}
+                                </p>
+                            </li>
+                        ))}
+                    </ul>
+                    {readiness && readiness.missing.length > 0 && (
+                        <div>
+                            <p className="font-medium">SRA file-opening items still needed{readiness.imported ? ' on this imported matter' : ''}</p>
+                            <ul className="mt-1 list-disc pl-5 text-muted-foreground">
+                                {readiness.missing.map((item) => (
+                                    <li key={item.key}>{item.label}: {item.fix}</li>
+                                ))}
+                            </ul>
+                            {canRecordAml && (
+                                <Button size="sm" className="mt-2" type="button" onClick={() => router.post(`/matters/${matterId}/aml`, { id_verification_status: 'verified' })}>
+                                    Record ID / AML check
+                                </Button>
+                            )}
+                        </div>
+                    )}
+                    {closureReadiness && (
+                        <div>
+                            <p className="font-medium">File closure readiness: {closureReadiness.label}</p>
+                            <ul className="mt-1 space-y-1 text-muted-foreground">
+                                {closureReadiness.items.map((item) => (
+                                    <li key={item.key}>{item.label}: {item.detail}</li>
+                                ))}
+                            </ul>
+                            {canPrepareClosingLetter && (
+                                <Button size="sm" variant="outline" className="mt-2" type="button" onClick={() => router.post(`/matters/${matterId}/closing-letter`)}>
+                                    Prepare draft closing letter
+                                </Button>
+                            )}
+                        </div>
+                    )}
+                    <p className="text-xs text-muted-foreground">{guidance.honest_note}</p>
+                </div>
+            )}
+        </div>
     );
 }

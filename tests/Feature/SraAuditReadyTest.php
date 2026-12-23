@@ -83,8 +83,26 @@ class SraAuditReadyTest extends TestCase
         $this->actingAsUser($admin)->get('/compliance/sra-audit-ready')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
+                ->component('Compliance/SraAuditReady')
                 ->has('dashboard.items')
+                ->has('dashboard.overall')
                 ->where('dashboard.honest_note', fn ($note) => str_contains($note, 'does not guarantee SRA compliance')));
+    }
+
+    public function test_dashboard_still_returns_full_checklist_for_the_show_more_panel(): void
+    {
+        [$firm, $admin] = $this->createFirmAndAdmin();
+        $this->enableAddon($firm);
+        $this->matter($firm, $admin);
+
+        $this->actingAsUser($admin)->get('/compliance/sra-audit-ready')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Compliance/SraAuditReady')
+                ->has('dashboard.items', 11)
+                ->has('dashboard.items.0.tip')
+                ->has('dashboard.items.0.citation')
+                ->has('dashboard.items.0.rule_url'));
     }
 
     public function test_live_checklist_flags_reconciliations_residuals_overdrawn_and_file_gaps(): void

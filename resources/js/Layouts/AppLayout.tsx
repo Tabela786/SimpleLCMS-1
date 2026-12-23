@@ -131,7 +131,7 @@ interface AppLayoutProps {
 }
 
 export default function AppLayout({ children, title }: AppLayoutProps) {
-    const { auth, flash, theme, sraAuditReadyAlert } = usePage<PageProps>().props;
+    const { auth, flash, theme } = usePage<PageProps>().props;
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [openMenus, setOpenMenus] = useState<Record<string, boolean>>({});
     const [searchOpen, setSearchOpen] = useState(false);
@@ -545,19 +545,6 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
                         </Popover>
                     </div>
                 </header>
-
-                {sraAuditReadyAlert?.show && (
-                    <div className="px-4 pt-4 lg:px-6">
-                        <Link
-                            href={sraAuditReadyAlert.href}
-                            className={sraAuditReadyAlert.status === 'red'
-                                ? 'block rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm text-destructive'
-                                : 'block rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900'}
-                        >
-                            {sraAuditReadyAlert.message}
-                        </Link>
-                    </div>
-                )}
 
                 {/* Flash messages */}
                 {(flash.success || flash.error || flash.warning) && (
