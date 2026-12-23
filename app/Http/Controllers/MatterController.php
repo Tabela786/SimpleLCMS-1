@@ -1076,7 +1076,7 @@ class MatterController extends Controller
         $this->authorize('update', $matter);
         $matter->ensureMutableBy($request->user());
         $validated = $request->validate([
-            'starter_pack' => ['required', 'in:immigration,employment,family,civil_litigation'],
+            'starter_pack' => ['required', \Illuminate\Validation\Rule::in(array_keys(\App\Support\StarterPacks::PACKS))],
         ]);
         app(\App\Services\StarterPackService::class)->apply($matter, $request->user(), $validated['starter_pack']);
 

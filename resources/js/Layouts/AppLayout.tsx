@@ -165,12 +165,14 @@ function UkHeaderClock() {
     return (
         <time
             dateTime={now.toISOString()}
-            className="hidden items-center gap-1.5 rounded-full border border-[#BFE3E0] bg-[#E6F4F3] px-2.5 py-1 text-sm font-medium tabular-nums text-[#132C33] md:inline-flex"
+            className="hidden items-center gap-1.5 rounded-full border border-[#BFE3E0] bg-[#E6F4F3] px-2.5 py-1 text-sm tabular-nums text-[#0F2A30] md:inline-flex"
             title="UK time"
         >
             <Clock className="h-3.5 w-3.5 shrink-0 text-[#007A78]" aria-hidden />
-            <span className="lg:hidden">{compact.weekday} {compact.date} · {compact.time}</span>
-            <span className="hidden lg:inline">{full.weekday}, {full.date} · {full.time}</span>
+            <span className="font-semibold tracking-tight lg:hidden">{compact.weekday} {compact.date}</span>
+            <span className="hidden font-semibold tracking-tight lg:inline">{full.weekday}, {full.date}</span>
+            <span className="font-bold tracking-tight text-[#005F5E] lg:hidden">{compact.time}</span>
+            <span className="hidden font-bold tracking-tight text-[#005F5E] lg:inline">{full.time}</span>
         </time>
     );
 }

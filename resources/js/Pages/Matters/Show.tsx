@@ -1759,17 +1759,12 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
             )}
 
             {!isClosed && canEditMatter && !matter.starter_pack && Object.keys(starterPacks).length > 0 && (
-                <div className="mb-5 rounded-xl border border-border/60 bg-card px-4 py-3">
-                    <p className="text-sm font-medium">Optional starter pack</p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">Add standard UK tasks and key dates, or skip this.</p>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                        {Object.entries(starterPacks).map(([key, label]) => (
-                            <Button key={key} size="sm" variant={suggestedStarterPack === key ? 'default' : 'outline'} type="button" onClick={() => router.post(`/matters/${matter.id}/starter-pack`, { starter_pack: key })}>
-                                {label}
-                            </Button>
-                        ))}
-                    </div>
-                </div>
+                <StarterPackPanel
+                    packs={starterPacks}
+                    suggested={suggestedStarterPack}
+                    matterId={matter.id}
+                    hasTasks={tasks.length > 0}
+                />
             )}
 
             <PageTabs
@@ -4052,6 +4047,43 @@ function ClientUpdateLine({
                     />
                     <Button type="submit" size="sm" disabled={saving}>{saving ? 'Saving…' : 'Save update'}</Button>
                 </form>
+            )}
+        </div>
+    );
+}
+
+function StarterPackPanel({
+    packs,
+    suggested,
+    matterId,
+    hasTasks,
+}: {
+    packs: Record<string, string>;
+    suggested?: string | null;
+    matterId: string;
+    hasTasks: boolean;
+}) {
+    const [open, setOpen] = useState(false);
+
+    return (
+        <div className="mb-5 rounded-xl border border-border/60 bg-card px-4 py-2.5 text-sm">
+            <div className="flex flex-wrap items-center gap-2">
+                <p className="font-medium">Optional starter pack</p>
+                <span className="text-xs text-muted-foreground">
+                    {hasTasks ? 'This file already has tasks.' : 'Add standard UK tasks and key dates, or skip this.'}
+                </span>
+                <Button type="button" size="sm" variant="outline" className="ml-auto" onClick={() => setOpen((value) => !value)}>
+                    {open ? 'Hide' : 'Show more'}
+                </Button>
+            </div>
+            {open && (
+                <div className="mt-3 flex flex-wrap gap-2 border-t border-border/60 pt-3">
+                    {Object.entries(packs).map(([key, label]) => (
+                        <Button key={key} size="sm" variant={suggested === key ? 'default' : 'outline'} type="button" onClick={() => router.post(`/matters/${matterId}/starter-pack`, { starter_pack: key })}>
+                            {label}
+                        </Button>
+                    ))}
+                </div>
             )}
         </div>
     );

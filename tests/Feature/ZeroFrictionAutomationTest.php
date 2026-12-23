@@ -77,6 +77,34 @@ class ZeroFrictionAutomationTest extends TestCase
         $this->assertGreaterThan(0, Task::where('matter_id', $matter->id)->count());
     }
 
+    public function test_new_uk_starter_packs_can_be_applied(): void
+    {
+        [$firm, $admin] = $this->createFirmAndAdmin();
+
+        $packs = [
+            'housing' => 'Review the tenancy agreement and any notices',
+            'wills_probate' => 'Take testamentary or estate instructions and check capacity',
+            'driving_offences' => 'Review the NIP, SJPN or summons and the 28-day response deadline',
+            'certification' => 'Verify the original documents and client photo ID',
+        ];
+
+        foreach ($packs as $pack => $taskTitle) {
+            $matter = Matter::factory()->forFirm($firm, $admin)->create([
+                'name' => 'Dummy '.$pack.' file',
+                'status' => 'open',
+            ]);
+            $this->assignToMatter($admin, $matter);
+
+            $this->actingAsUser($admin)->post("/matters/{$matter->id}/starter-pack", [
+                'starter_pack' => $pack,
+            ])->assertRedirect();
+
+            $this->assertSame($pack, $matter->fresh()->starter_pack);
+            $this->assertTrue(Task::where('matter_id', $matter->id)->where('title', $taskTitle)->exists());
+            $this->assertGreaterThan(0, \App\Models\CalendarEvent::where('matter_id', $matter->id)->count());
+        }
+    }
+
     public function test_closure_readiness_is_shown_and_closing_letter_is_draft_only(): void
     {
         Mail::fake();

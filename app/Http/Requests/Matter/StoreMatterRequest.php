@@ -46,7 +46,7 @@ class StoreMatterRequest extends FormRequest
             'new_client.phone' => ['nullable', 'string', 'max:50'],
             'new_client.company_number' => ['nullable', 'string', 'max:30'],
             'new_client.address' => ['nullable', 'array'],
-            'starter_pack' => ['nullable', 'in:immigration,employment,family,civil_litigation'],
+            'starter_pack' => ['nullable', Rule::in(array_keys(\App\Support\StarterPacks::PACKS))],
             'custom_fields' => ['nullable', 'array'],
             'custom_fields.hourly_rate' => ['nullable', 'numeric', 'min:0'],
             'custom_fields.fixed_amount' => ['nullable', 'numeric', 'min:0'],
