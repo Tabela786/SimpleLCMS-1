@@ -174,6 +174,7 @@ Route::middleware(['auth', 'requires.two.factor', 'verified', 'set.tenant', 'red
     Route::put('/matters/{matter}/status', [MatterController::class, 'updateStatus'])->name('matters.status');
     Route::post('/matters/{matter}/starter-pack', [MatterController::class, 'applyStarterPack'])->name('matters.starter-pack');
     Route::post('/matters/{matter}/aml', [MatterController::class, 'recordAml'])->name('matters.aml');
+    Route::post('/matters/{matter}/client-update', [\App\Http\Controllers\MatterClientUpdateController::class, 'store'])->name('matters.client-update');
     Route::post('/matters/{matter}/closing-letter', [MatterController::class, 'prepareClosingLetter'])->name('matters.closing-letter');
     Route::get('/matters/{matter}/summary', [MatterSummaryController::class, 'show'])->name('matters.summary');
     Route::get('/matters/{matter}/summary/pdf', [MatterSummaryController::class, 'pdf'])->name('matters.summary.pdf');
@@ -366,6 +367,7 @@ Route::middleware(['auth', 'requires.two.factor', 'verified', 'set.tenant', 'red
     Route::get('/settings/letter-templates/{template}/download', [LetterTemplateController::class, 'download'])->name('settings.letter-templates.download');
     Route::put('/settings/letter-from-email', [LetterTemplateController::class, 'updateFromEmail'])->name('settings.letter-from-email');
     Route::put('/settings/health-check', [SettingsController::class, 'updateHealthCheck'])->name('settings.health-check');
+    Route::put('/settings/client-update-interval', [\App\Http\Controllers\ClientUpdateIntervalController::class, 'update'])->name('settings.client-update-interval');
 
     // SRA ledger: no update/delete routes exist by design (reversals only).
     // Awaiting approval is registered before the matter ledger so the fixed

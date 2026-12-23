@@ -624,6 +624,14 @@ class InvoiceController extends Controller
             $validated['message'] ?? null,
         );
 
+        if ($invoice->matter) {
+            app(\App\Services\ClientUpdateRecorder::class)->record(
+                $invoice->matter,
+                $request->user(),
+                'Invoice emailed to the client.',
+            );
+        }
+
         return back()->with(...$this->emailFlash($email, 'Invoice email'));
     }
 
@@ -658,6 +666,15 @@ class InvoiceController extends Controller
             $contact->invoiceName(),
             $request->user(),
         );
+
+        $invoice->loadMissing('matter');
+        if ($invoice->matter) {
+            app(\App\Services\ClientUpdateRecorder::class)->record(
+                $invoice->matter,
+                $request->user(),
+                'Invoice reminder emailed to the client.',
+            );
+        }
 
         return back()->with(...$this->emailFlash($email, 'Reminder'));
     }
@@ -760,6 +777,15 @@ class InvoiceController extends Controller
         ])->log('payment_receipt_sent');
 
         $email = $this->dispatchEmailLog($invoiceEmail);
+
+        $invoice->loadMissing('matter');
+        if ($invoice->matter) {
+            app(\App\Services\ClientUpdateRecorder::class)->record(
+                $invoice->matter,
+                $request->user(),
+                'Payment receipt emailed to the client.',
+            );
+        }
 
         return back()->with(...$this->emailFlash($email, 'Payment receipt'));
     }

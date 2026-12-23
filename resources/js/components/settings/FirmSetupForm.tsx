@@ -41,6 +41,7 @@ export default function FirmSetupForm({ firm, isSuperAdmin, matterReferenceForma
         matter_reference_format: firm.matter_reference_format ?? 'prefix_year_sequence',
         payment_terms_days: firm.payment_terms_days ?? 30,
         file_retention_years: firm.file_retention_years ?? 6,
+        client_update_interval_days: firm.client_update_interval_days ?? 28,
         invoice_reminders_enabled: firm.invoice_reminders_enabled ?? false,
         invoice_from_email: firm.invoice_from_email ?? '',
         allow_client_payment_self_approval: Boolean(firm.settings?.allow_client_payment_self_approval),
@@ -286,6 +287,21 @@ export default function FirmSetupForm({ firm, isSuperAdmin, matterReferenceForma
                                 />
                                 <p className="text-xs text-muted-foreground">
                                     When a file is closed, the destruction date starts this many years ahead. 6 years is the usual starting point.
+                                </p>
+                            </div>
+
+                            <div className="space-y-2">
+                                <Label htmlFor="client_update_interval_days">Client update interval (days)</Label>
+                                <Input
+                                    id="client_update_interval_days"
+                                    type="number"
+                                    min="1"
+                                    max="365"
+                                    value={data.client_update_interval_days}
+                                    onChange={(e) => setData('client_update_interval_days', parseInt(e.target.value))}
+                                />
+                                <p className="text-xs text-muted-foreground">
+                                    Firm practice for how often a client is updated. Default 28 days. This is not an SRA day-count.
                                 </p>
                             </div>
 

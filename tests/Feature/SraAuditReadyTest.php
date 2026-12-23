@@ -99,7 +99,7 @@ class SraAuditReadyTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Compliance/SraAuditReady')
-                ->has('dashboard.items', 11)
+                ->has('dashboard.items', 12)
                 ->has('dashboard.items.0.tip')
                 ->has('dashboard.items.0.citation')
                 ->has('dashboard.items.0.rule_url'));
@@ -277,7 +277,7 @@ class SraAuditReadyTest extends TestCase
         $this->assertGreaterThan(100, strlen($pdf));
 
         $mattersCsv = $zip->getFromName('01-matters-compliance-checklist.csv');
-        $this->assertStringContainsString('client_ref,matter_ref,matter_name,status,stage,import_source,conflict_check,aml_id,client_care_letter,letter_of_authority,file_review,missing_items', $mattersCsv);
+        $this->assertStringContainsString('client_ref,matter_ref,matter_name,status,stage,import_source,conflict_check,aml_id,client_care_letter,letter_of_authority,file_review,last_client_update_at,client_update_status,missing_items', $mattersCsv);
         $this->assertStringContainsString($matter->matter_number, $mattersCsv);
 
         $reconCsv = $zip->getFromName('02-client-account-reconciliations.csv');

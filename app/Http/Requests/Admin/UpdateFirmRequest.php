@@ -33,6 +33,7 @@ class UpdateFirmRequest extends FormRequest
             'vat_registered' => ['nullable', 'boolean'],
             'payment_terms_days' => ['nullable', 'integer', 'min:1'],
             'file_retention_years' => ['sometimes', 'integer', 'min:1', 'max:100'],
+            'client_update_interval_days' => ['sometimes', 'integer', 'min:1', 'max:365'],
             'invoice_reminders_enabled' => ['nullable', 'boolean'],
             'invoice_from_email' => ['nullable', 'email', 'max:255'],
             'allow_client_payment_self_approval' => ['nullable', 'boolean'],

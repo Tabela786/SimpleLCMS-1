@@ -97,6 +97,18 @@ class SraRuleCatalogue
     /**
      * @return array{citation: string, url: string, extra_url: string|null}
      */
+    public static function clientUpdates(): array
+    {
+        return [
+            'citation' => 'SRA Code of Conduct for Solicitors, RELs and RFLs 2019, paragraph 8.6; SRA Code of Conduct for Firms 2019, paragraph 7.1. The day threshold is firm practice, not an SRA day-count.',
+            'url' => self::SOLICITORS_CODE_URL,
+            'extra_url' => self::FIRMS_CODE_URL,
+        ];
+    }
+
+    /**
+     * @return array{citation: string, url: string, extra_url: string|null}
+     */
     public static function authority(): array
     {
         return [

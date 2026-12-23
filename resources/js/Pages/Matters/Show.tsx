@@ -123,9 +123,17 @@ interface Props {
     } | null;
     starterPacks?: Record<string, string>;
     suggestedStarterPack?: string | null;
+    clientUpdate?: {
+        last_update_on: string | null;
+        last_update_note: string | null;
+        interval_days: number;
+        mailto: string | null;
+        client_email: string | null;
+        client_reference: string | null;
+    } | null;
 }
 
-export default function ShowMatter({ matter, users, viewFinancial, activeTimer: serverTimer, ledgerBalances, deletedDocuments = [], letters = [], canRaiseDraftInvoice = false, conflictChecks = [], otherParties = [], canClearConflicts = false, handovers = [], fileReviews = [], closure = null, closureDefaults, canSupervise = false, sinceLastLook = null, closureReadiness, sraReadiness, sraStageGuidance = null, starterPacks = {}, suggestedStarterPack = null }: Props) {
+export default function ShowMatter({ matter, users, viewFinancial, activeTimer: serverTimer, ledgerBalances, deletedDocuments = [], letters = [], canRaiseDraftInvoice = false, conflictChecks = [], otherParties = [], canClearConflicts = false, handovers = [], fileReviews = [], closure = null, closureDefaults, canSupervise = false, sinceLastLook = null, closureReadiness, sraReadiness, sraStageGuidance = null, starterPacks = {}, suggestedStarterPack = null, clientUpdate = null }: Props) {
     const { auth } = usePage<PageProps>().props;
     // Page access enforces assignment, the can* flags below mirror the
     // backend gates exactly (module permission + closed-file freeze). Money
@@ -1714,6 +1722,14 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                     ) : null}
                 </CardContent>
             </Card>
+
+            {clientUpdate && (
+                <ClientUpdateLine
+                    matterId={matter.id}
+                    update={clientUpdate}
+                    canLog={canEditMatter}
+                />
+            )}
 
             {!sraStageGuidance && conflictChecks.length === 0 && (
                 <div className="mb-5 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
@@ -3950,6 +3966,65 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                 </Dialog>
             )}
         </AppLayout>
+    );
+}
+
+function ClientUpdateLine({
+    matterId,
+    update,
+    canLog,
+}: {
+    matterId: string;
+    update: NonNullable<Props['clientUpdate']>;
+    canLog: boolean;
+}) {
+    const [open, setOpen] = useState(false);
+    const [note, setNote] = useState('');
+    const [saving, setSaving] = useState(false);
+
+    return (
+        <div className="mb-5 rounded-xl border border-border/60 bg-card px-4 py-2.5 text-sm">
+            <div className="flex flex-wrap items-center gap-2">
+                <p>
+                    Last client update: {update.last_update_on ?? 'Not yet recorded'}
+                </p>
+                {canLog && (
+                    <Button type="button" size="sm" variant="outline" onClick={() => setOpen((value) => !value)}>
+                        Log client update
+                    </Button>
+                )}
+                {update.mailto && (
+                    <Button asChild size="sm" variant="outline">
+                        <a href={update.mailto}>Draft update email</a>
+                    </Button>
+                )}
+            </div>
+            {open && canLog && (
+                <form
+                    className="mt-3 flex flex-col gap-2 sm:flex-row"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        setSaving(true);
+                        router.post(`/matters/${matterId}/client-update`, { note }, {
+                            preserveScroll: true,
+                            onFinish: () => setSaving(false),
+                            onSuccess: () => {
+                                setNote('');
+                                setOpen(false);
+                            },
+                        });
+                    }}
+                >
+                    <Input
+                        value={note}
+                        onChange={(event) => setNote(event.target.value)}
+                        placeholder="Optional short note, for example phone call or meeting"
+                        maxLength={500}
+                    />
+                    <Button type="submit" size="sm" disabled={saving}>{saving ? 'Saving…' : 'Save update'}</Button>
+                </form>
+            )}
+        </div>
     );
 }
 

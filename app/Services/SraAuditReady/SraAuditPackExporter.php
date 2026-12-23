@@ -76,7 +76,7 @@ class SraAuditPackExporter
         $headers = [
             'client_ref', 'matter_ref', 'matter_name', 'status', 'stage', 'import_source',
             'conflict_check', 'aml_id', 'client_care_letter', 'letter_of_authority',
-            'file_review', 'missing_items',
+            'file_review', 'last_client_update_at', 'client_update_status', 'missing_items',
         ];
 
         $rows = $this->dashboard->matterChecklist($firm)->map(fn (array $row) => [
@@ -91,6 +91,8 @@ class SraAuditPackExporter
             $row['client_care_letter'],
             $row['letter_of_authority'],
             $row['file_review'],
+            $row['last_client_update_at'],
+            $row['client_update_status'],
             $row['missing_items'],
         ])->all();
 

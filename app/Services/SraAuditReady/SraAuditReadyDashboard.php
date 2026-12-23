@@ -49,6 +49,7 @@ class SraAuditReadyDashboard
             $this->registerItem($firm, 'complaint', 'Complaints register', SraRuleCatalogue::complaints(), 'Record each complaint, keep the client informed, and sign the complaint off when it is closed.'),
             $this->registerItem($firm, 'undertaking', 'Undertakings register', SraRuleCatalogue::undertakings(), 'Record each undertaking, diarise the due date, and sign it off when it has been performed.'),
             $this->importedItem($firm),
+            $this->clientUpdateItem($firm, $today),
         ];
 
         $overall = 'green';
@@ -493,6 +494,75 @@ class SraAuditReadyDashboard
     /**
      * @return array<string, mixed>
      */
+    private function clientUpdateItem(Firm $firm, Carbon $today): array
+    {
+        $interval = $firm->clientUpdateIntervalDays();
+        $redAfter = $interval + 14;
+        $records = [];
+        $hasRed = false;
+        $hasAmber = false;
+
+        Matter::query()
+            ->where('firm_id', $firm->id)
+            ->open()
+            ->orderBy('matter_number')
+            ->each(function (Matter $matter) use ($today, $interval, $redAfter, &$records, &$hasRed, &$hasAmber) {
+                $status = $this->clientUpdateStatus($matter, $today, $interval, $redAfter);
+                if ($status === 'green') {
+                    return;
+                }
+                if ($status === 'red') {
+                    $hasRed = true;
+                } else {
+                    $hasAmber = true;
+                }
+                $when = $matter->last_client_update_at
+                    ? UkDate::format($matter->last_client_update_at)
+                    : 'not yet recorded';
+                $records[] = [
+                    'id' => $matter->id,
+                    'label' => $matter->matter_number.' — last client update '.$when,
+                    'href' => '/matters/'.$matter->id,
+                ];
+            });
+
+        $count = count($records);
+        $status = $hasRed ? 'red' : ($hasAmber ? 'amber' : 'green');
+
+        return $this->item(
+            'client_updates',
+            'Regular client updates',
+            $status,
+            $count,
+            $count > 0
+                ? $count.' open '.($count === 1 ? 'matter needs' : 'matters need').' a client update. Firm practice is every '.$interval.' days; more than '.$redAfter.' days is treated as red.'
+                : 'Every open matter has a client update within the firm’s '.$interval.'-day practice.',
+            'Log a client update on the matter, or send a letter or invoice. Staff always click Send. The '.$interval.'-day / '.$redAfter.'-day thresholds are firm practice, not an SRA day-count.',
+            SraRuleCatalogue::clientUpdates(),
+            array_slice($records, 0, 12),
+        );
+    }
+
+    public function clientUpdateStatus(Matter $matter, Carbon $today, int $interval, int $redAfter): string
+    {
+        if (! $matter->last_client_update_at) {
+            return 'red';
+        }
+
+        $days = $matter->last_client_update_at->copy()->timezone('Europe/London')->startOfDay()->diffInDays($today);
+        if ($days > $redAfter) {
+            return 'red';
+        }
+        if ($days > $interval) {
+            return 'amber';
+        }
+
+        return 'green';
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
     private function importedItem(Firm $firm): array
     {
         $records = [];
@@ -621,6 +691,15 @@ class SraAuditReadyDashboard
                     $missing[] = 'file_review';
                 }
 
+                $firm = Firm::query()->find($matter->firm_id);
+                $interval = $firm?->clientUpdateIntervalDays() ?? 28;
+                $updateStatus = $matter->isClosed()
+                    ? 'not_applicable'
+                    : $this->clientUpdateStatus($matter, Carbon::now('Europe/London')->startOfDay(), $interval, $interval + 14);
+                if (in_array($updateStatus, ['amber', 'red'], true)) {
+                    $missing[] = 'client_update';
+                }
+
                 return [
                     'client_ref' => $client?->reference ?? '',
                     'matter_ref' => $matter->matter_number,
@@ -633,6 +712,8 @@ class SraAuditReadyDashboard
                     'client_care_letter' => $ready['client_care_prepared'] ? 'sent' : 'missing',
                     'letter_of_authority' => $ready['authority_prepared'] ? 'sent' : 'missing',
                     'file_review' => $reviewStatus,
+                    'last_client_update_at' => $matter->last_client_update_at ? UkDate::format($matter->last_client_update_at) : '',
+                    'client_update_status' => $updateStatus,
                     'missing_items' => implode('|', $missing),
                     'matter_id' => $matter->id,
                 ];

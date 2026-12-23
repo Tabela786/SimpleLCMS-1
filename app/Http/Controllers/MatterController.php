@@ -498,6 +498,7 @@ class MatterController extends Controller
             'sraStageGuidance' => app(\App\Services\SraAuditReady\SraAuditReadyAccess::class)->canSeeStageGuidance($request->user())
                 ? app(\App\Services\SraAuditReady\SraAuditReadyStageGuidance::class)->forMatter($matter)
                 : null,
+            'clientUpdate' => $this->clientUpdatePayload($matter),
             'starterPacks' => \App\Support\StarterPacks::PACKS,
             'suggestedStarterPack' => \App\Support\StarterPacks::forPracticeArea($matter->practice_area),
         ]);
@@ -1153,6 +1154,34 @@ class MatterController extends Controller
             'phone' => $client['phone'] ?? null,
             'company_number' => $client['company_number'] ?? null,
             'address' => $client['address'] ?? null,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function clientUpdatePayload(Matter $matter): array
+    {
+        $matter->loadMissing(['contacts', 'firm']);
+        $client = $matter->primaryClientContact();
+        $email = $client?->invoiceEmail();
+        $reference = $client?->reference ?: '';
+        $subject = trim(($reference !== '' ? $reference.' — ' : '').$matter->matter_number.' — update on your matter');
+        $body = "Dear ".($client?->full_name ?: 'Client').",\n\n"
+            ."I am writing to update you on ".$matter->name." (".$matter->matter_number.").\n\n"
+            ."Kind regards";
+
+        return [
+            'last_update_on' => $matter->last_client_update_at
+                ? \App\Services\Compliance\UkDate::format($matter->last_client_update_at)
+                : null,
+            'last_update_note' => $matter->last_client_update_note,
+            'interval_days' => $matter->firm?->clientUpdateIntervalDays() ?? 28,
+            'mailto' => $email
+                ? 'mailto:'.$email.'?subject='.rawurlencode($subject).'&body='.rawurlencode($body)
+                : null,
+            'client_email' => $email,
+            'client_reference' => $reference !== '' ? $reference : null,
         ];
     }
 

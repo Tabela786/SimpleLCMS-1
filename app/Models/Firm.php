@@ -30,7 +30,7 @@ class Firm extends Model
         'address_line1', 'address_line2', 'city', 'county', 'postcode',
         'phone', 'email', 'letter_from_email', 'website', 'timezone', 'default_hourly_rate',
         'invoice_prefix', 'invoice_sequence', 'matter_prefix', 'matter_sequence', 'matter_reference_format', 'client_sequence', 'client_code_sequence', 'credit_note_sequence', 'vat_rate', 'vat_registered', 'payment_terms_days',
-        'file_retention_years', 'invoice_reminders_enabled', 'invoice_from_email',
+        'file_retention_years', 'client_update_interval_days', 'invoice_reminders_enabled', 'invoice_from_email',
         'bank_name', 'bank_sort_code', 'bank_account_number', 'bank_account_name',
         'bank_iban', 'bank_swift_code', 'payment_instructions',
     ];
@@ -59,6 +59,7 @@ class Firm extends Model
             'client_sequence' => 'integer',
             'client_code_sequence' => 'integer',
             'file_retention_years' => 'integer',
+            'client_update_interval_days' => 'integer',
         ];
     }
 
@@ -136,6 +137,14 @@ class Firm extends Model
         return in_array($format, \App\Services\MatterReferenceGenerator::FORMATS, true)
             ? $format
             : \App\Services\MatterReferenceGenerator::DEFAULT_FORMAT;
+    }
+
+    /** Firm practice for how often a client should be updated. Default 28 days. */
+    public function clientUpdateIntervalDays(): int
+    {
+        $days = (int) ($this->client_update_interval_days ?: 28);
+
+        return ($days >= 1 && $days <= 365) ? $days : 28;
     }
 
     /** Years a closed file is kept. The closure checklist starts from this. */

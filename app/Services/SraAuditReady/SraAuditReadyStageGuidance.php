@@ -59,27 +59,40 @@ class SraAuditReadyStageGuidance
         $latestReview = $matter->fileReviews()->orderByDesc('reviewed_on')->first();
         $reviewCurrent = $latestReview && $latestReview->reviewed_on
             && $latestReview->reviewed_on->gte(Carbon::now('Europe/London')->subDays(SraAuditReadyDashboard::FILE_REVIEW_OVERDUE_DAYS));
+        $matter->loadMissing('firm');
+        $interval = $matter->firm?->clientUpdateIntervalDays() ?? 28;
+        $updateStatus = app(SraAuditReadyDashboard::class)->clientUpdateStatus(
+            $matter,
+            Carbon::now('Europe/London')->startOfDay(),
+            $interval,
+            $interval + 14,
+        );
+        $updateOk = $updateStatus === 'green';
 
         $items = match ($stage) {
             'Intake' => [
                 $this->flag('conflict', 'Conflict check', $ready['conflict_recorded'], 'Run and record a conflict check before acting.', SraRuleCatalogue::conflicts()),
                 $this->flag('aml', 'ID / AML check', $ready['aml_recorded'], 'Complete customer due diligence and record the ID / AML check.', SraRuleCatalogue::aml()),
+                $this->flag('client_update', 'Regular client update', $updateOk, 'Log a client update, or send a letter. Staff always click Send. The day threshold is firm practice.', SraRuleCatalogue::clientUpdates()),
             ],
             'Opening' => [
                 $this->flag('conflict', 'Conflict check', $ready['conflict_recorded'], 'Keep the conflict check on the file.', SraRuleCatalogue::conflicts()),
                 $this->flag('aml', 'ID / AML check', $ready['aml_recorded'], 'Record the client ID and CDD check.', SraRuleCatalogue::aml()),
                 $this->flag('client_care', 'Client Care Letter', $ready['client_care_prepared'], 'Review the Client Care Letter and click Send. Nothing is emailed automatically.', SraRuleCatalogue::clientCare()),
                 $this->flag('authority', 'Letter of Authority', $ready['authority_prepared'], 'Review the Letter of Authority and click Send. Nothing is emailed automatically.', SraRuleCatalogue::authority()),
+                $this->flag('client_update', 'Regular client update', $updateOk, 'Log a client update, or send a letter. Staff always click Send. The day threshold is firm practice.', SraRuleCatalogue::clientUpdates()),
             ],
             'Active' => [
                 $this->flag('conflict', 'Conflict check', $ready['conflict_recorded'], 'A conflict check should remain on the file throughout the retainer.', SraRuleCatalogue::conflicts()),
                 $this->flag('file_review', 'File / supervision review', (bool) $reviewCurrent, 'Record a current supervision review on this open matter.', SraRuleCatalogue::fileReviews()),
                 $this->flag('aml', 'ID / AML check', $ready['aml_recorded'], 'Keep the ID / AML record complete if the client or risk changes.', SraRuleCatalogue::aml()),
+                $this->flag('client_update', 'Regular client update', $updateOk, 'Log a client update, or send a letter or invoice. Staff always click Send. The day threshold is firm practice.', SraRuleCatalogue::clientUpdates()),
             ],
             'Billing / Client Money' => [
                 $this->moneyFlag('overdrawn', 'Client ledger not overdrawn', bccomp($balance, '0', 2) >= 0, 'A client ledger must not go overdrawn. Only withdraw if sufficient funds are held for that client.', SraRuleCatalogue::overdrawnLedgers()),
                 $this->flag('client_care', 'Client Care Letter', $ready['client_care_prepared'], 'Costs information belongs with the Client Care Letter. Staff click Send.', SraRuleCatalogue::clientCare()),
                 $this->flag('file_review', 'File / supervision review', (bool) $reviewCurrent, 'Keep supervision current while client money or bills are on the file.', SraRuleCatalogue::fileReviews()),
+                $this->flag('client_update', 'Regular client update', $updateOk, 'Log a client update, or send a letter or invoice. Staff always click Send. The day threshold is firm practice.', SraRuleCatalogue::clientUpdates()),
             ],
             default => [
                 $this->moneyFlag('residual', 'Client money returned', bccomp($balance, '0', 2) === 0, 'Return residual client money promptly when there is no longer a proper reason to hold it. Balance now: '.Money::label($balance).'.', SraRuleCatalogue::residualBalances()),
