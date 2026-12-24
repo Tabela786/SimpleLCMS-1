@@ -23,12 +23,13 @@ import {
     ArrowLeft, Clock, Receipt, Wallet, FileText, CheckSquare, Users, Edit, Plus, Download,
     Gavel, Calendar, TrendingUp, AlertTriangle, ChevronRight, ChevronDown, MessageSquare, Timer,
     Paperclip, ExternalLink, PoundSterling, Eye, X, Pencil, Trash2, Upload, Search,
-    Landmark, CalendarClock, Flag, Folder, FolderOpen, CircleCheck, RotateCcw, BookOpenText, Lock, Copy, Check, ShieldCheck,
+    Landmark, CalendarClock, Flag, Folder, FolderOpen, CircleCheck, RotateCcw, BookOpenText, Lock, Copy, Check, ShieldCheck, Mail,
 } from 'lucide-react';
 import type { Matter, Expense, Document, TrustEntry, User, PageProps } from '@/types';
 import { useUploadQueue } from '@/hooks/useUploadQueue';
 import LettersToSend, { type MatterLetterRow } from '@/components/letters/LettersToSend';
 import MatterConflicts from '@/components/conflicts/MatterConflicts';
+import MatterEmailsPanel, { type MatterEmailRow } from '@/components/matters/MatterEmailsPanel';
 import type { ConflictCheckView, OtherPartyView } from '@/types';
 import { UploadQueueList } from '@/components/documents/UploadQueueList';
 const DocumentPreview = lazy(() => import('@/components/documents/DocumentPreview'));
@@ -124,6 +125,9 @@ interface Props {
     } | null;
     starterPacks?: Record<string, string>;
     suggestedStarterPack?: string | null;
+    matterEmails?: MatterEmailRow[];
+    microsoftConnected?: boolean;
+    clientEmail?: string | null;
     clientUpdate?: {
         last_update_on: string | null;
         last_update_note: string | null;
@@ -134,7 +138,7 @@ interface Props {
     } | null;
 }
 
-export default function ShowMatter({ matter, users, viewFinancial, activeTimer: serverTimer, ledgerBalances, deletedDocuments = [], letters = [], canRaiseDraftInvoice = false, conflictChecks = [], otherParties = [], canClearConflicts = false, handovers = [], fileReviews = [], closure = null, closureDefaults, canSupervise = false, sinceLastLook = null, closureReadiness, sraReadiness, sraStageGuidance = null, starterPacks = {}, suggestedStarterPack = null, clientUpdate = null }: Props) {
+export default function ShowMatter({ matter, users, viewFinancial, activeTimer: serverTimer, ledgerBalances, deletedDocuments = [], letters = [], canRaiseDraftInvoice = false, conflictChecks = [], otherParties = [], canClearConflicts = false, handovers = [], fileReviews = [], closure = null, closureDefaults, canSupervise = false, sinceLastLook = null, closureReadiness, sraReadiness, sraStageGuidance = null, starterPacks = {}, suggestedStarterPack = null, clientUpdate = null, matterEmails = [], microsoftConnected = false, clientEmail = null }: Props) {
     const { auth } = usePage<PageProps>().props;
     // Page access enforces assignment, the can* flags below mirror the
     // backend gates exactly (module permission + closed-file freeze). Money
@@ -1842,6 +1846,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                             { key: 'account',   label: 'Account',  icon: Wallet, count: null },
                         ] : []),
                         { key: 'documents', label: 'Documents', icon: Paperclip, count: documents.length || null },
+                        { key: 'emails', label: 'Emails', icon: Mail, count: matterEmails.length || null },
                         { key: 'tasks',     label: 'Tasks',     icon: CheckSquare, count: tasks.filter((t: any) => t.status !== 'done').length || null },
                 ]}
             />
@@ -2778,6 +2783,18 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                         )}
                     </CardContent>
                 </Card>
+            )}
+
+            {tab === 'emails' && (
+                <MatterEmailsPanel
+                    matterId={matter.id}
+                    matterNumber={matter.matter_number}
+                    clientEmail={clientEmail}
+                    emails={matterEmails}
+                    documents={(documents || []).map((document: any) => ({ id: document.id, name: document.name }))}
+                    connected={microsoftConnected}
+                    canSend={!matterLocked}
+                />
             )}
 
             {tab === 'documents' && isFirmAdmin && removedDocuments.length > 0 && (

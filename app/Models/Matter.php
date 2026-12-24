@@ -265,6 +265,11 @@ class Matter extends Model
         return $this->hasMany(Invoice::class);
     }
 
+    public function emails(): HasMany
+    {
+        return $this->hasMany(MatterEmail::class);
+    }
+
     public function documents(): HasMany
     {
         return $this->hasMany(Document::class);

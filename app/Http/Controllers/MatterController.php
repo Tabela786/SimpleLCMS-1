@@ -471,6 +471,9 @@ class MatterController extends Controller
                 ? app(\App\Services\SraAuditReady\SraAuditReadyStageGuidance::class)->forMatter($matter)
                 : null,
             'clientUpdate' => $this->clientUpdatePayload($matter),
+            'matterEmails' => $matter->emails()->orderByDesc('sent_or_received_at')->limit(100)->get()->map->present()->values(),
+            'microsoftConnected' => \App\Models\UserEmailConnection::query()->where('user_id', $request->user()->id)->where('provider', 'microsoft')->exists(),
+            'clientEmail' => $matter->emailableClientContact()?->invoiceEmail(),
             'starterPacks' => \App\Support\StarterPacks::PACKS,
             'suggestedStarterPack' => \App\Support\StarterPacks::forPracticeArea($matter->practice_area),
         ]);

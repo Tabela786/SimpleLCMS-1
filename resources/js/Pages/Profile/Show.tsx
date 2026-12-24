@@ -17,9 +17,17 @@ interface Props {
         email: string;
         avatar_url: string | null;
     };
+    microsoftConfigured?: boolean;
+    microsoftConnection?: {
+        connected: boolean;
+        email_address: string;
+        display_name?: string | null;
+        connected_at?: string | null;
+        last_error?: string | null;
+    } | null;
 }
 
-export default function ProfileShow({ profileUser }: Props) {
+export default function ProfileShow({ profileUser, microsoftConfigured = false, microsoftConnection = null }: Props) {
     const fileRef = useRef<HTMLInputElement>(null);
     const [preview, setPreview] = useState<string | null>(null);
     const form = useForm<{ avatar: File | null }>({ avatar: null });
@@ -109,6 +117,51 @@ export default function ProfileShow({ profileUser }: Props) {
                                 )}
                             </div>
                         </form>
+                    </CardContent>
+                </Card>
+
+                <Card className="mt-6 rounded-2xl border border-border/60 bg-card shadow-sm overflow-hidden">
+                    <CardContent className="p-6 space-y-3">
+                        <div>
+                            <h2 className="text-base font-semibold text-foreground">Microsoft 365 / Outlook</h2>
+                            <p className="mt-1 text-sm text-muted-foreground">
+                                Connect your own mailbox to send matter emails and file selected Outlook messages.
+                            </p>
+                        </div>
+                        {!microsoftConfigured && (
+                            <p className="text-sm text-muted-foreground">
+                                Microsoft 365 is not set up on this server yet. The person who looks after the system needs to add the Microsoft app details.
+                            </p>
+                        )}
+                        {microsoftConnection?.connected ? (
+                            <div className="space-y-2">
+                                <p className="text-sm text-foreground">Connected as {microsoftConnection.email_address}</p>
+                                {microsoftConnection.connected_at && (
+                                    <p className="text-xs text-muted-foreground">Connected on {microsoftConnection.connected_at}</p>
+                                )}
+                                {microsoftConnection.last_error && (
+                                    <p className="text-sm text-amber-800">{microsoftConnection.last_error}</p>
+                                )}
+                                <div className="flex flex-wrap gap-2">
+                                    {microsoftConnection.last_error && microsoftConfigured && (
+                                        <Button type="button" onClick={() => { window.location.href = '/integrations/microsoft/connect?return=/profile'; }}>
+                                            Connect Microsoft 365
+                                        </Button>
+                                    )}
+                                    <Button type="button" variant="outline" onClick={() => router.delete('/integrations/microsoft/disconnect')}>
+                                        Disconnect
+                                    </Button>
+                                </div>
+                            </div>
+                        ) : (
+                            <Button
+                                type="button"
+                                disabled={!microsoftConfigured}
+                                onClick={() => { window.location.href = '/integrations/microsoft/connect?return=/profile'; }}
+                            >
+                                Connect Microsoft 365
+                            </Button>
+                        )}
                     </CardContent>
                 </Card>
 

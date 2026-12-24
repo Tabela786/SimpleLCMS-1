@@ -416,6 +416,14 @@ Route::middleware(['auth', 'requires.two.factor', 'verified', 'set.tenant', 'red
     Route::get('/ledger/reconciliations/{reconciliation}/pdf', [ClientAccountReconciliationController::class, 'pdf'])->whereUuid('reconciliation')->name('ledger.reconciliations.pdf');
 
     // Profile — every signed-in user can manage their own picture.
+    Route::get('/integrations/microsoft/connect', [\App\Http\Controllers\MicrosoftIntegrationController::class, 'connect'])->name('integrations.microsoft.connect');
+    Route::get('/integrations/microsoft/callback', [\App\Http\Controllers\MicrosoftIntegrationController::class, 'callback'])->name('integrations.microsoft.callback');
+    Route::delete('/integrations/microsoft/disconnect', [\App\Http\Controllers\MicrosoftIntegrationController::class, 'disconnect'])->name('integrations.microsoft.disconnect');
+    Route::post('/matters/{matter}/emails/send', [\App\Http\Controllers\MatterEmailController::class, 'send'])->middleware('throttle:10,1')->name('matters.emails.send');
+    Route::get('/matters/{matter}/emails/search', [\App\Http\Controllers\MatterEmailController::class, 'search'])->name('matters.emails.search');
+    Route::post('/matters/{matter}/emails/file', [\App\Http\Controllers\MatterEmailController::class, 'file'])->name('matters.emails.file');
+    Route::get('/matters/{matter}/emails/{email}', [\App\Http\Controllers\MatterEmailController::class, 'show'])->name('matters.emails.show');
+
     Route::get('/profile', [ProfileController::class, 'show'])->name('profile.show');
     Route::post('/profile/avatar', [ProfileController::class, 'updateAvatar'])->name('profile.avatar.update');
     Route::delete('/profile/avatar', [ProfileController::class, 'destroyAvatar'])->name('profile.avatar.destroy');
