@@ -305,6 +305,8 @@ Route::middleware(['auth', 'requires.two.factor', 'verified', 'set.tenant', 'red
     // Documents
     Route::get('/documents', [DocumentController::class, 'index'])->name('documents.index');
     Route::post('/documents', [DocumentController::class, 'store'])->name('documents.store');
+    Route::get('/documents/{document}/preview', [DocumentController::class, 'preview'])->name('documents.preview')->withTrashed();
+    Route::get('/documents/{document}/preview-file', [DocumentController::class, 'previewFile'])->name('documents.preview-file')->withTrashed();
     Route::get('/documents/{document}/view', [DocumentController::class, 'view'])->name('documents.view')->withTrashed();
     Route::get('/documents/{document}/download', [DocumentController::class, 'download'])->name('documents.download')->withTrashed();
     Route::post('/documents/{document}/restore', [DocumentController::class, 'restore'])->name('documents.restore')->withTrashed();

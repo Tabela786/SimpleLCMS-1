@@ -1,5 +1,5 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
 import { CollapsiblePanel } from '@/components/CollapsiblePanel';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -31,6 +31,7 @@ import LettersToSend, { type MatterLetterRow } from '@/components/letters/Letter
 import MatterConflicts from '@/components/conflicts/MatterConflicts';
 import type { ConflictCheckView, OtherPartyView } from '@/types';
 import { UploadQueueList } from '@/components/documents/UploadQueueList';
+const DocumentPreview = lazy(() => import('@/components/documents/DocumentPreview'));
 import MatterFileMenu, { ClosureChecklistFields, UnreadHandoverBanner, type ClosureDefaults, type ClosureRecord, type FileReviewRow, type HandoverNote } from '@/components/matters/MatterFileMenu';
 import NextStepPicker from '@/components/matters/NextStepPicker';
 import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
@@ -618,6 +619,8 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
     useUnsavedChanges(noteDirty || timeDirty || taskDirty || timerDraftDirty || timerNotesDirty);
 
     const [viewerDoc, setViewerDoc] = useState<{ id: string; name: string; mime_type?: string } | null>(null);
+    const [docDropActive, setDocDropActive] = useState(false);
+    const [modalDropActive, setModalDropActive] = useState(false);
 
     const getTabFromLocation = () => {
         if (typeof window === 'undefined') return 'dashboard';
@@ -2501,7 +2504,35 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
             )}
 
             {tab === 'documents' && (
-                <Card className="surface-card">
+                <Card
+                    className="surface-card relative"
+                    onDragEnter={(event) => {
+                        if (!canUploadDoc || !event.dataTransfer.types.includes('Files')) return;
+                        event.preventDefault();
+                        setDocDropActive(true);
+                    }}
+                    onDragOver={(event) => {
+                        if (!canUploadDoc || !event.dataTransfer.types.includes('Files')) return;
+                        event.preventDefault();
+                        setDocDropActive(true);
+                    }}
+                    onDragLeave={(event) => {
+                        if (event.currentTarget.contains(event.relatedTarget as Node)) return;
+                        setDocDropActive(false);
+                    }}
+                    onDrop={(event) => {
+                        event.preventDefault();
+                        setDocDropActive(false);
+                        if (!canUploadDoc || event.dataTransfer.files.length === 0) return;
+                        openDocModal(docFolder || undefined);
+                        handleDocFilesChosen(event.dataTransfer.files);
+                    }}
+                >
+                    {docDropActive && (
+                        <div className="absolute inset-0 z-20 flex items-center justify-center rounded-2xl border-2 border-dashed border-primary bg-primary/10 text-sm font-semibold text-foreground">
+                            Drop files to upload to this matter
+                        </div>
+                    )}
                     <CardHeader className="flex flex-row items-center justify-between gap-3 pb-3">
                         <CardTitle className="text-base tracking-tight flex items-center gap-2 shrink-0">
                             <FileText className="h-4 w-4" /> Documents
@@ -3659,7 +3690,17 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                             <Label className="text-sm font-medium">
                                 Files * <span className="text-muted-foreground font-normal">(max 100 MB each)</span>
                             </Label>
-                            <label className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-primary/30 bg-primary/[0.03] px-4 py-6 text-center transition-all cursor-pointer hover:border-primary/60 hover:bg-primary/[0.06]">
+                            <label
+                                className={`flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-6 text-center transition-all cursor-pointer ${modalDropActive ? 'border-primary bg-primary/10' : 'border-primary/30 bg-primary/[0.03] hover:border-primary/60 hover:bg-primary/[0.06]'}`}
+                                onDragEnter={(event) => { event.preventDefault(); setModalDropActive(true); }}
+                                onDragOver={(event) => { event.preventDefault(); setModalDropActive(true); }}
+                                onDragLeave={(event) => { event.preventDefault(); setModalDropActive(false); }}
+                                onDrop={(event) => {
+                                    event.preventDefault();
+                                    setModalDropActive(false);
+                                    handleDocFilesChosen(event.dataTransfer.files);
+                                }}
+                            >
                                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10">
                                     <Upload className="h-5 w-5 text-primary" />
                                 </div>
@@ -3990,57 +4031,10 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                 </DialogContent>
             </Dialog>
 
-            {/* ── Document Viewer Modal ── */}
             {viewerDoc && (
-                <Dialog open={!!viewerDoc} onOpenChange={() => setViewerDoc(null)}>
-                    <DialogContent className="max-w-5xl w-full h-[90vh] flex flex-col p-0 gap-0 [&>button]:hidden">
-                        <div className="flex items-center justify-between px-5 py-3 border-b shrink-0">
-                            <div className="flex items-center gap-2 min-w-0">
-                                <Paperclip className="h-4 w-4 text-muted-foreground shrink-0" />
-                                <span className="text-sm font-medium truncate">{viewerDoc.name}</span>
-                            </div>
-                            <div className="flex items-center gap-2 shrink-0 ml-4">
-                                <Button variant="outline" size="sm" asChild>
-                                    <a href={`/documents/${viewerDoc.id}/download`} download>
-                                        <Download className="h-3.5 w-3.5 mr-1" />
-                                        Download
-                                    </a>
-                                </Button>
-                                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setViewerDoc(null)}>
-                                    <X className="h-4 w-4" />
-                                </Button>
-                            </div>
-                        </div>
-                        <div className="flex-1 overflow-hidden bg-muted/20">
-                            {viewerDoc.mime_type?.startsWith('image/') ? (
-                                <div className="h-full flex items-center justify-center p-6">
-                                    <img
-                                        src={`/documents/${viewerDoc.id}/view`}
-                                        alt={viewerDoc.name}
-                                        className="max-h-full max-w-full object-contain rounded shadow"
-                                    />
-                                </div>
-                            ) : viewerDoc.mime_type === 'application/pdf' || !viewerDoc.mime_type ? (
-                                <iframe
-                                    src={`/documents/${viewerDoc.id}/view`}
-                                    title={viewerDoc.name}
-                                    className="w-full h-full border-0"
-                                />
-                            ) : (
-                                <div className="h-full flex flex-col items-center justify-center gap-4 text-muted-foreground">
-                                    <FileText className="h-16 w-16 text-muted-foreground/30" />
-                                    <p className="text-sm">Preview not available for this file type.</p>
-                                    <Button variant="outline" size="sm" asChild>
-                                        <a href={`/documents/${viewerDoc.id}/download`} download>
-                                            <Download className="h-3.5 w-3.5 mr-1" />
-                                            Download to view
-                                        </a>
-                                    </Button>
-                                </div>
-                            )}
-                        </div>
-                    </DialogContent>
-                </Dialog>
+                <Suspense fallback={null}>
+                    <DocumentPreview documentId={viewerDoc.id} name={viewerDoc.name} onClose={() => setViewerDoc(null)} />
+                </Suspense>
             )}
         </AppLayout>
     );

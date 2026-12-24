@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import AppLayout from '@/Layouts/AppLayout';
 import { Card, CardContent } from '@/components/ui/card';
@@ -18,6 +18,7 @@ import type { Document, PaginatedData, PageProps } from '@/types';
 import { useUploadQueue } from '@/hooks/useUploadQueue';
 import { UploadQueueList } from '@/components/documents/UploadQueueList';
 import { SuggestedDocumentNames } from '@/components/documents/SuggestedDocumentNames';
+const DocumentPreview = lazy(() => import('@/components/documents/DocumentPreview'));
 import { namedUploadsFromFiles, refreshSuggestedNames, type NamedUpload } from '@/lib/documentName';
 
 interface MatchingFolder {
@@ -70,6 +71,7 @@ export default function DocumentsIndex({ documents, matching_folders = [], recen
     const [uploadModalOpen, setUploadModalOpen] = useState(false);
     const fileRef = useRef<HTMLInputElement>(null);
     const [viewerDoc, setViewerDoc] = useState<{ id: string; name: string; mime_type?: string } | null>(null);
+    const [modalDropActive, setModalDropActive] = useState(false);
     const [activeFolder, setActiveFolder] = useState<string | null>(null);
     const [pendingFolder, setPendingFolder] = useState<string | null>(null);
     const [view, setView] = useState<'list' | 'grid'>('list');
@@ -773,8 +775,19 @@ export default function DocumentsIndex({ documents, matching_folders = [], recen
                                     'flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-6 text-center transition-all',
                                     !uploadMatterId
                                         ? 'cursor-not-allowed border-border/40 bg-muted/30 opacity-50'
-                                        : 'cursor-pointer border-primary/30 bg-primary/[0.03] hover:border-primary/60 hover:bg-primary/[0.06]',
+                                        : modalDropActive
+                                            ? 'cursor-pointer border-primary bg-primary/10'
+                                            : 'cursor-pointer border-primary/30 bg-primary/[0.03] hover:border-primary/60 hover:bg-primary/[0.06]',
                                 )}
+                                onDragEnter={(event) => { event.preventDefault(); if (uploadMatterId) setModalDropActive(true); }}
+                                onDragOver={(event) => { event.preventDefault(); if (uploadMatterId) setModalDropActive(true); }}
+                                onDragLeave={(event) => { event.preventDefault(); setModalDropActive(false); }}
+                                onDrop={(event) => {
+                                    event.preventDefault();
+                                    setModalDropActive(false);
+                                    if (!uploadMatterId) return;
+                                    handleFilesChosen(event.dataTransfer.files);
+                                }}
                             >
                                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10">
                                     <Upload className="h-5 w-5 text-primary" />
@@ -828,57 +841,10 @@ export default function DocumentsIndex({ documents, matching_folders = [], recen
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
-            {/* ── Document Viewer Modal ── */}
             {viewerDoc && (
-                <Dialog open={!!viewerDoc} onOpenChange={() => setViewerDoc(null)}>
-                    <DialogContent className="max-w-5xl w-full h-[90vh] flex flex-col p-0 gap-0 [&>button]:hidden">
-                        <div className="flex items-center justify-between px-5 py-3 border-b shrink-0">
-                            <div className="flex items-center gap-2 min-w-0">
-                                <Paperclip className="h-4 w-4 text-muted-foreground shrink-0" />
-                                <span className="text-sm font-medium truncate">{viewerDoc.name}</span>
-                            </div>
-                            <div className="flex items-center gap-2 shrink-0 ml-4">
-                                <Button variant="outline" size="sm" asChild>
-                                    <a href={`/documents/${viewerDoc.id}/download`} download>
-                                        <Download className="h-3.5 w-3.5 mr-1" />
-                                        Download
-                                    </a>
-                                </Button>
-                                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setViewerDoc(null)}>
-                                    <X className="h-4 w-4" />
-                                </Button>
-                            </div>
-                        </div>
-                        <div className="flex-1 overflow-hidden bg-muted/20">
-                            {viewerDoc.mime_type?.startsWith('image/') ? (
-                                <div className="h-full flex items-center justify-center p-6">
-                                    <img
-                                        src={`/documents/${viewerDoc.id}/view`}
-                                        alt={viewerDoc.name}
-                                        className="max-h-full max-w-full object-contain rounded shadow"
-                                    />
-                                </div>
-                            ) : viewerDoc.mime_type === 'application/pdf' || !viewerDoc.mime_type ? (
-                                <iframe
-                                    src={`/documents/${viewerDoc.id}/view`}
-                                    title={viewerDoc.name}
-                                    className="w-full h-full border-0"
-                                />
-                            ) : (
-                                <div className="h-full flex flex-col items-center justify-center gap-4 text-muted-foreground">
-                                    <FileText className="h-16 w-16 text-muted-foreground/30" />
-                                    <p className="text-sm">Preview not available for this file type.</p>
-                                    <Button variant="outline" size="sm" asChild>
-                                        <a href={`/documents/${viewerDoc.id}/download`} download>
-                                            <Download className="h-3.5 w-3.5 mr-1" />
-                                            Download to view
-                                        </a>
-                                    </Button>
-                                </div>
-                            )}
-                        </div>
-                    </DialogContent>
-                </Dialog>
+                <Suspense fallback={null}>
+                    <DocumentPreview documentId={viewerDoc.id} name={viewerDoc.name} onClose={() => setViewerDoc(null)} />
+                </Suspense>
             )}
         </AppLayout>
     );

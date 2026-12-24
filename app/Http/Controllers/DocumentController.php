@@ -8,6 +8,8 @@ use App\Models\User;
 use App\Notifications\DocumentUploadedNotification;
 use App\Support\DocumentMediaType;
 use App\Support\DocumentName;
+use App\Support\DocumentPreviewRenderer;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -319,6 +321,29 @@ class DocumentController extends Controller
         if ($forWrite) {
             $document->matter->ensureMutableBy($user);
         }
+    }
+
+    public function preview(Request $request, Document $document, DocumentPreviewRenderer $renderer): JsonResponse
+    {
+        $this->authorizeDocument($request, $document);
+
+        return response()->json($renderer->render($document));
+    }
+
+    public function previewFile(Request $request, Document $document): StreamedResponse
+    {
+        $this->authorizeDocument($request, $document);
+        $cache = storage_path('app/previews/'.$document->id.'-'.($document->updated_at?->timestamp ?? 0).'.pdf');
+        abort_unless(is_file($cache), 404);
+
+        return response()->stream(function () use ($cache) {
+            readfile($cache);
+        }, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="preview.pdf"',
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, no-store',
+        ]);
     }
 
     public function view(Request $request, Document $document): StreamedResponse
