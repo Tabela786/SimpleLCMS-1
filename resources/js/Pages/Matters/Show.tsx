@@ -128,6 +128,14 @@ interface Props {
     matterEmails?: MatterEmailRow[];
     microsoftConnected?: boolean;
     clientEmail?: string | null;
+    clientAml?: {
+        contact_id: string;
+        contact_name: string;
+        summary: string;
+        effective_status: string;
+        expiring_soon: boolean;
+        href: string;
+    } | null;
     clientUpdate?: {
         last_update_on: string | null;
         last_update_note: string | null;
@@ -138,7 +146,7 @@ interface Props {
     } | null;
 }
 
-export default function ShowMatter({ matter, users, viewFinancial, activeTimer: serverTimer, ledgerBalances, deletedDocuments = [], letters = [], canRaiseDraftInvoice = false, conflictChecks = [], otherParties = [], canClearConflicts = false, handovers = [], fileReviews = [], closure = null, closureDefaults, canSupervise = false, sinceLastLook = null, closureReadiness, sraReadiness, sraStageGuidance = null, starterPacks = {}, suggestedStarterPack = null, clientUpdate = null, matterEmails = [], microsoftConnected = false, clientEmail = null }: Props) {
+export default function ShowMatter({ matter, users, viewFinancial, activeTimer: serverTimer, ledgerBalances, deletedDocuments = [], letters = [], canRaiseDraftInvoice = false, conflictChecks = [], otherParties = [], canClearConflicts = false, handovers = [], fileReviews = [], closure = null, closureDefaults, canSupervise = false, sinceLastLook = null, closureReadiness, sraReadiness, sraStageGuidance = null, starterPacks = {}, suggestedStarterPack = null, clientUpdate = null, matterEmails = [], microsoftConnected = false, clientEmail = null, clientAml = null }: Props) {
     const { auth } = usePage<PageProps>().props;
     // Page access enforces assignment, the can* flags below mirror the
     // backend gates exactly (module permission + closed-file freeze). Money
@@ -1812,6 +1820,20 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                         matterId={matter.id}
                         embedded
                     />
+                )}
+                {clientAml && (
+                    <a href={clientAml.href} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm hover:bg-muted/20">
+                        <span className="font-medium text-foreground">ID & AML</span>
+                        <span className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${
+                            clientAml.effective_status === 'verified' && clientAml.expiring_soon
+                                ? 'border-amber-200 bg-amber-50 text-amber-900'
+                                : clientAml.effective_status === 'verified'
+                                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                                    : clientAml.effective_status === 'expired' || clientAml.effective_status === 'failed'
+                                        ? 'border-rose-200 bg-rose-50 text-rose-800'
+                                        : 'border-amber-200 bg-amber-50 text-amber-900'
+                        }`}>{clientAml.summary}</span>
+                    </a>
                 )}
                 {!sraStageGuidance && (
                     <ComplianceChecksPanel

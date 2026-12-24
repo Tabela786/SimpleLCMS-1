@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import type { Contact, Matter, Invoice, ConflictCheckView } from '@/types';
 import ConflictHistory from '@/components/conflicts/ConflictHistory';
+import AmlVerificationCard, { type AmlVerificationView } from '@/components/contacts/AmlVerificationCard';
 
 interface ContactNote {
     id: string;
@@ -46,6 +47,7 @@ interface Props {
     canEditContact?: boolean;
     canViewDocuments?: boolean;
     conflictChecks?: ConflictCheckView[];
+    amlVerification?: AmlVerificationView | null;
 }
 
 const formatBytes = (bytes?: number | null) => {
@@ -84,7 +86,7 @@ const typeAccent: Record<string, string> = {
     individual: 'bg-foreground/70', company: 'bg-primary/40', other_party: 'bg-warning',
 };
 
-export default function ShowContact({ contact, invoices = [], documents = [], canEditContact = false, canViewDocuments = false, conflictChecks = [] }: Props) {
+export default function ShowContact({ contact, invoices = [], documents = [], canEditContact = false, canViewDocuments = false, conflictChecks = [], amlVerification = null }: Props) {
     const getTabFromLocation = () => {
         if (typeof window === 'undefined') return 'dashboard';
         return new URL(window.location.href).searchParams.get('tab') ?? 'dashboard';
@@ -421,6 +423,13 @@ export default function ShowContact({ contact, invoices = [], documents = [], ca
                 ))}
             </div>
             </CollapsiblePanel>
+
+            <AmlVerificationCard
+                contactId={contact.id}
+                record={amlVerification}
+                documents={(documents || []).map((document) => ({ id: document.id, name: document.name }))}
+                canEdit={canEditContact}
+            />
 
             <Card className="rounded-2xl border border-border/60 bg-card shadow-sm overflow-hidden mb-4">
                 <CardHeader className="py-4 px-6 border-b border-border/60 bg-muted/[0.12]">

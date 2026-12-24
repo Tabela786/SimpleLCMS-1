@@ -474,6 +474,7 @@ class MatterController extends Controller
             'matterEmails' => $matter->emails()->orderByDesc('sent_or_received_at')->limit(100)->get()->map->present()->values(),
             'microsoftConnected' => \App\Models\UserEmailConnection::query()->where('user_id', $request->user()->id)->where('provider', 'microsoft')->exists(),
             'clientEmail' => $matter->emailableClientContact()?->invoiceEmail(),
+            'clientAml' => $this->clientAmlPayload($matter),
             'starterPacks' => \App\Support\StarterPacks::PACKS,
             'suggestedStarterPack' => \App\Support\StarterPacks::forPracticeArea($matter->practice_area),
         ]);
@@ -1157,6 +1158,32 @@ class MatterController extends Controller
                 : null,
             'client_email' => $email,
             'client_reference' => $reference !== '' ? $reference : null,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function clientAmlPayload(Matter $matter): ?array
+    {
+        $client = $matter->clientContacts()->first();
+        if (! $client) {
+            return null;
+        }
+
+        $record = \App\Models\AmlVerification::where('firm_id', $matter->firm_id)
+            ->where('contact_id', $client->id)
+            ->with('verifier:id,full_name')
+            ->latest()
+            ->first();
+
+        return [
+            'contact_id' => $client->id,
+            'contact_name' => $client->full_name ?: $client->name,
+            'summary' => $record?->summaryLabel() ?? 'Not yet verified',
+            'effective_status' => $record?->effectiveStatus() ?? 'unverified',
+            'expiring_soon' => $record?->expiringSoon() ?? false,
+            'href' => '/contacts/'.$client->id.'#aml',
         ];
     }
 

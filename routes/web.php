@@ -212,6 +212,7 @@ Route::middleware(['auth', 'requires.two.factor', 'verified', 'set.tenant', 'red
     // resource, or "missing-surnames" is treated as a contact id.
     Route::get('/contacts/missing-surnames', [ContactController::class, 'missingSurnames'])->name('contacts.missing-surnames');
     Route::resource('contacts', ContactController::class);
+    Route::post('/contacts/{contact}/aml', [\App\Http\Controllers\AmlVerificationController::class, 'store'])->name('contacts.aml.store');
     Route::post('/contacts/{contact}/notes', [ContactNoteController::class, 'store'])->name('contacts.notes.store');
     Route::put('/contacts/{contact}/notes/{note}', [ContactNoteController::class, 'update'])->name('contacts.notes.update');
     Route::delete('/contacts/{contact}/notes/{note}', [ContactNoteController::class, 'destroy'])->name('contacts.notes.destroy');

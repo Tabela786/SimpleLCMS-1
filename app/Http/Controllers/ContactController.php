@@ -219,6 +219,12 @@ class ContactController extends Controller
             'canViewDocuments' => true,
             'conflictChecks' => $conflictChecks,
             'canClearConflicts' => $request->user()->hasPermissionTo('conflicts.clear'),
+            'amlVerification' => \App\Models\AmlVerification::where('firm_id', $contact->firm_id)
+                ->where('contact_id', $contact->id)
+                ->with(['verifier:id,full_name', 'document:id,name'])
+                ->latest()
+                ->first()
+                ?->present(),
         ]);
     }
 
