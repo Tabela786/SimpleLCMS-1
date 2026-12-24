@@ -1617,7 +1617,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
             )}
 
             {/* Matter Header — slim, clean professional (adjustable: rounded 12px, average-shade accent, compact) */}
-            <Card className="rounded-[12px] border border-border/60 bg-card shadow-sm overflow-hidden mb-4 hover:shadow-md transition-shadow">
+            <Card className="rounded-[12px] border border-border/60 bg-card shadow-sm overflow-hidden mb-3 hover:shadow-md transition-shadow">
                 <div className={cn('h-[3px] w-full', statusAccent[matter.status] ?? 'bg-[#007A78]')} />
                 <CardContent className="p-4">
                     {/* Top row: badges — every pill is actionable (buttons keep
@@ -1778,46 +1778,45 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                 </CardContent>
             </Card>
 
-            {clientUpdate && (
-                <ClientUpdateLine
-                    matterId={matter.id}
-                    update={clientUpdate}
-                    canLog={canEditMatter}
-                />
-            )}
-
-            {tab === 'dashboard' && (
-                <div className="mb-5">
-                    <MatterConflicts
+            <div className="mb-3 overflow-hidden rounded-xl border border-border/60 border-l-4 border-l-[#007A78] bg-white divide-y divide-stone-100">
+                {clientUpdate && (
+                    <ClientUpdateLine
                         matterId={matter.id}
-                        checks={conflictChecks}
-                        parties={otherParties}
-                        canClear={canClearConflicts}
-                        canEdit={canEditMatter && !isClosed}
+                        update={clientUpdate}
+                        canLog={canEditMatter}
+                        embedded
                     />
-                </div>
-            )}
-
-            {sraStageGuidance && (
-                <SraAuditReadyMatterPanel
-                    guidance={sraStageGuidance}
-                    readiness={sraReadiness}
-                    closureReadiness={!isClosed ? closureReadiness : undefined}
-                    canRecordAml={Boolean(canEditMatter && sraReadiness && !sraReadiness.aml_recorded)}
-                    canPrepareClosingLetter={canEditMatter}
+                )}
+                <MatterConflicts
                     matterId={matter.id}
+                    checks={conflictChecks}
+                    parties={otherParties}
+                    canClear={canClearConflicts}
+                    canEdit={canEditMatter && !isClosed}
+                    embedded
                 />
-            )}
-
-            {!sraStageGuidance && (
-                <ComplianceChecksPanel
-                    matterId={matter.id}
-                    showConflict={conflictChecks.length === 0}
-                    readiness={sraReadiness}
-                    closureReadiness={!isClosed ? closureReadiness : undefined}
-                    canEditMatter={canEditMatter}
-                />
-            )}
+                {sraStageGuidance && (
+                    <SraAuditReadyMatterPanel
+                        guidance={sraStageGuidance}
+                        readiness={sraReadiness}
+                        closureReadiness={!isClosed ? closureReadiness : undefined}
+                        canRecordAml={Boolean(canEditMatter && sraReadiness && !sraReadiness.aml_recorded)}
+                        canPrepareClosingLetter={canEditMatter}
+                        matterId={matter.id}
+                        embedded
+                    />
+                )}
+                {!sraStageGuidance && (
+                    <ComplianceChecksPanel
+                        matterId={matter.id}
+                        showConflict={conflictChecks.length === 0}
+                        readiness={sraReadiness}
+                        closureReadiness={!isClosed ? closureReadiness : undefined}
+                        canEditMatter={canEditMatter}
+                        embedded
+                    />
+                )}
+            </div>
 
             {!isClosed && canEditMatter && !matter.starter_pack && Object.keys(starterPacks).length > 0 && (
                 <StarterPackPanel
@@ -1845,7 +1844,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
             />
 
             {/* Two-column layout: left = tab content, right = matter details sidebar */}
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 items-start mt-6">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 items-start mt-3">
                 <div className="lg:col-span-2 space-y-6 min-w-0">
 
             {tab === 'dashboard' && (
@@ -4051,17 +4050,19 @@ function ClientUpdateLine({
     matterId,
     update,
     canLog,
+    embedded = false,
 }: {
     matterId: string;
     update: NonNullable<Props['clientUpdate']>;
     canLog: boolean;
+    embedded?: boolean;
 }) {
     const [open, setOpen] = useState(false);
     const [note, setNote] = useState('');
     const [saving, setSaving] = useState(false);
 
     return (
-        <div className="mb-5 rounded-xl border border-border/60 bg-card px-4 py-2.5 text-sm">
+        <div className={embedded ? 'px-4 py-2.5 text-sm' : 'mb-5 rounded-xl border border-border/60 bg-card px-4 py-2.5 text-sm'}>
             <div className="flex flex-wrap items-center gap-2">
                 <p>
                     Last client update: {update.last_update_on ?? 'Not yet recorded'}
@@ -4120,7 +4121,7 @@ function StarterPackPanel({
     const [open, setOpen] = useState(false);
 
     return (
-        <div className="mb-5 rounded-xl border border-border/60 bg-card px-4 py-2.5 text-sm">
+        <div className="mb-3 rounded-xl border border-border/60 bg-card px-4 py-2.5 text-sm">
             <div className="flex flex-wrap items-center gap-2">
                 <p className="font-medium">Optional starter pack</p>
                 <span className="text-xs text-muted-foreground">
@@ -4149,12 +4150,14 @@ function ComplianceChecksPanel({
     readiness,
     closureReadiness,
     canEditMatter,
+    embedded = false,
 }: {
     matterId: string;
     showConflict: boolean;
     readiness?: Props['sraReadiness'];
     closureReadiness?: Props['closureReadiness'];
     canEditMatter: boolean;
+    embedded?: boolean;
 }) {
     const [open, setOpen] = useState(false);
     const showOpening = Boolean(readiness && readiness.missing.length > 0);
@@ -4166,7 +4169,7 @@ function ComplianceChecksPanel({
     }
 
     return (
-        <div className="mb-5 rounded-xl border border-border/60 bg-card px-4 py-2.5 text-sm">
+        <div className={embedded ? 'px-4 py-2.5 text-sm' : 'mb-5 rounded-xl border border-border/60 bg-card px-4 py-2.5 text-sm'}>
             <div className="flex flex-wrap items-center gap-2">
                 <p className="font-medium">Compliance checks</p>
                 <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-foreground">
@@ -4229,6 +4232,7 @@ function SraAuditReadyMatterPanel({
     canRecordAml,
     canPrepareClosingLetter,
     matterId,
+    embedded = false,
 }: {
     guidance: NonNullable<Props['sraStageGuidance']>;
     readiness?: Props['sraReadiness'];
@@ -4236,6 +4240,7 @@ function SraAuditReadyMatterPanel({
     canRecordAml: boolean;
     canPrepareClosingLetter: boolean;
     matterId: string;
+    embedded?: boolean;
 }) {
     const [open, setOpen] = useState(false);
     const reviewCount = guidance.items.filter((item) => item.status !== 'green').length
@@ -4246,7 +4251,7 @@ function SraAuditReadyMatterPanel({
         : `${reviewCount} ${reviewCount === 1 ? 'item' : 'items'} to review`;
 
     return (
-        <div className="mb-5 rounded-xl border border-border/60 bg-card px-4 py-2.5 text-sm">
+        <div className={embedded ? 'px-4 py-2.5 text-sm' : 'mb-5 rounded-xl border border-border/60 bg-card px-4 py-2.5 text-sm'}>
             <div className="flex flex-wrap items-center gap-2">
                 <p className="font-medium">SRA Audit Ready</p>
                 <span className={cn(
