@@ -245,6 +245,95 @@ class DocumentTest extends TestCase
                 ->where('documents.data.0.id', $inFolder->id));
     }
 
+    public function test_documents_index_defaults_to_active_matters_and_can_show_closed_or_all(): void
+    {
+        [$firm, $user] = $this->createFirmAndAdmin();
+        $active = Matter::factory()->forFirm($firm, $user)->create(['name' => 'Open file', 'status' => 'open']);
+        $closed = Matter::factory()->forFirm($firm, $user)->create(['name' => 'Closed file', 'status' => 'closed', 'closed_at' => now()]);
+
+        $openDoc = Document::create([
+            'firm_id' => $firm->id,
+            'matter_id' => $active->id,
+            'uploaded_by_id' => $user->id,
+            'name' => 'Open attendance note',
+            'original_name' => 'open.pdf',
+            'folder' => 'Open file',
+            'is_client_visible' => false,
+            'is_signed' => false,
+        ]);
+        $closedDoc = Document::create([
+            'firm_id' => $firm->id,
+            'matter_id' => $closed->id,
+            'uploaded_by_id' => $user->id,
+            'name' => 'Closed completion statement',
+            'original_name' => 'closed.pdf',
+            'folder' => 'Closed file',
+            'is_client_visible' => false,
+            'is_signed' => false,
+        ]);
+
+        $this->actingAsUser($user)->get('/documents')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Documents/Index')
+                ->where('filters.status', 'active')
+                ->where('documents.total', 1)
+                ->where('documents.data.0.id', $openDoc->id)
+                ->has('recent_documents', 1)
+                ->where('recent_documents.0.id', $openDoc->id));
+
+        $this->actingAsUser($user)->get('/documents?status=closed')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('filters.status', 'closed')
+                ->where('documents.total', 1)
+                ->where('documents.data.0.id', $closedDoc->id));
+
+        $this->actingAsUser($user)->get('/documents?status=all')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('filters.status', 'all')
+                ->where('documents.total', 2));
+
+        $this->actingAsUser($user)->get('/documents?search=completion')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('documents.total', 1)
+                ->where('documents.data.0.id', $closedDoc->id)
+                ->has('matching_folders', 0));
+    }
+
+    public function test_recent_documents_lists_the_latest_six_uploads(): void
+    {
+        [$firm, $user] = $this->createFirmAndAdmin();
+        $matter = Matter::factory()->forFirm($firm, $user)->create(['name' => 'Recent file', 'status' => 'open']);
+
+        $ids = [];
+        foreach (range(1, 7) as $index) {
+            $document = Document::create([
+                'firm_id' => $firm->id,
+                'matter_id' => $matter->id,
+                'uploaded_by_id' => $user->id,
+                'name' => 'Upload '.$index,
+                'original_name' => 'upload-'.$index.'.pdf',
+                'folder' => 'Recent file',
+                'is_client_visible' => false,
+                'is_signed' => false,
+            ]);
+            $document->forceFill(['created_at' => now()->subMinutes(8 - $index)])->save();
+            $ids[] = $document->id;
+        }
+
+        $this->actingAsUser($user)->get('/documents')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('recent_documents', 6)
+                ->where('recent_documents.0.id', $ids[6])
+                ->where('recent_documents.0.name', 'Upload 7')
+                ->where('recent_documents.0.matter_name', 'Recent file')
+                ->where('recent_documents.5.id', $ids[1]));
+    }
+
     public function test_folder_search_still_lists_a_file_whose_own_name_matches(): void
     {
         [$firm, $user] = $this->createFirmAndAdmin();

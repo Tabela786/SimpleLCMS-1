@@ -41,8 +41,25 @@ class DocumentController extends Controller
         }
 
         $matchingFolders = [];
+        $status = $request->input('status', 'active');
+        if (! in_array($status, ['active', 'closed', 'all'], true)) {
+            $status = 'active';
+        }
+        $searching = $request->filled('search');
 
-        if ($request->filled('search')) {
+        // Closed files stay out of the default list. A search still looks
+        // across every matter this person can see, including closed files.
+        if (! $searching && ! $request->filled('matter_id') && $status !== 'all') {
+            $query->whereHas('matter', function ($matterQuery) use ($status) {
+                if ($status === 'closed') {
+                    $matterQuery->whereIn('status', Matter::CLOSED_STATUSES);
+                } else {
+                    $matterQuery->whereNotIn('status', Matter::CLOSED_STATUSES);
+                }
+            });
+        }
+
+        if ($searching) {
             $search = trim((string) $request->search);
             $like = '%'.addcslashes($search, '%_\\').'%';
             // Filename, original name and version match the file itself.
@@ -90,11 +107,47 @@ class DocumentController extends Controller
 
         $documents = $query->paginate(25)->withQueryString();
 
+        $recentDocuments = [];
+        if (! $searching && ! $request->filled('matter_id')) {
+            $recentQuery = Document::where('firm_id', $firmId)
+                ->whereHas('matter', fn ($q) => $q->visibleTo($request->user()));
+
+            if ($status !== 'all') {
+                $recentQuery->whereHas('matter', function ($matterQuery) use ($status) {
+                    if ($status === 'closed') {
+                        $matterQuery->whereIn('status', Matter::CLOSED_STATUSES);
+                    } else {
+                        $matterQuery->whereNotIn('status', Matter::CLOSED_STATUSES);
+                    }
+                });
+            }
+
+            $recentDocuments = $recentQuery
+                ->with('matter:id,name,matter_number')
+                ->orderByDesc('created_at')
+                ->limit(6)
+                ->get(['id', 'name', 'matter_id', 'created_at'])
+                ->map(fn (Document $document) => [
+                    'id' => $document->id,
+                    'name' => $document->name,
+                    'created_at' => $document->created_at?->toIso8601String(),
+                    'matter_id' => $document->matter_id,
+                    'matter_name' => $document->matter?->name,
+                    'matter_number' => $document->matter?->matter_number,
+                ])
+                ->all();
+        }
+
         return Inertia::render('Documents/Index', [
             'documents' => $documents,
             'matching_folders' => $matchingFolders,
-            'matters' => Matter::where('firm_id', $firmId)->visibleTo($request->user())->orderBy('name')->get(['id', 'name', 'matter_number']),
-            'filters' => $request->only('matter_id', 'search'),
+            'recent_documents' => $recentDocuments,
+            'matters' => Matter::where('firm_id', $firmId)->visibleTo($request->user())->orderBy('name')->get(['id', 'name', 'matter_number', 'status']),
+            'filters' => [
+                'matter_id' => $request->input('matter_id'),
+                'search' => $request->input('search'),
+                'status' => $status,
+            ],
         ]);
     }
 
