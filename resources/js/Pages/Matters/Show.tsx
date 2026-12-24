@@ -1786,6 +1786,18 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                 />
             )}
 
+            {tab === 'dashboard' && (
+                <div className="mb-5">
+                    <MatterConflicts
+                        matterId={matter.id}
+                        checks={conflictChecks}
+                        parties={otherParties}
+                        canClear={canClearConflicts}
+                        canEdit={canEditMatter && !isClosed}
+                    />
+                </div>
+            )}
+
             {sraStageGuidance && (
                 <SraAuditReadyMatterPanel
                     guidance={sraStageGuidance}
@@ -1935,13 +1947,6 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                     {overviewLetters.length > 0 && (
                         <LettersToSend matterId={matter.id} letters={overviewLetters} canRaiseDraftInvoice={canRaiseDraftInvoice && !matterLocked} />
                     )}
-                    <MatterConflicts
-                        matterId={matter.id}
-                        checks={conflictChecks}
-                        parties={otherParties}
-                        canClear={canClearConflicts}
-                        canEdit={canEditMatter && !isClosed}
-                    />
                 </div>
             )}
 
@@ -3124,14 +3129,14 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                 <div className="space-y-4 lg:sticky lg:top-6 self-start">
                     {/* Matter Details */}
                     <Card className="rounded-[12px] border border-border/60 bg-card shadow-sm overflow-hidden">
-                        <div className="px-5 py-3.5 border-b border-border/60 bg-muted/[0.12] flex items-center gap-2">
-                            <span className="flex h-7 w-7 items-center justify-center rounded-[8px] bg-[#007A78] text-white shrink-0"><FileText className="h-3.5 w-3.5" /></span>
+                        <div className="px-5 py-2.5 border-b border-border/60 bg-muted/[0.12] flex items-center gap-2">
+                            <span className="flex h-6 w-6 items-center justify-center rounded-[8px] bg-[#007A78] text-white shrink-0"><FileText className="h-3.5 w-3.5" /></span>
                             <h3 className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Matter Details</h3>
                         </div>
-                        <div className="p-5">
-                            <div className="space-y-4 divide-y divide-border/40">
+                        <div className="px-5 py-2">
+                            <div className="divide-y divide-border/40">
                                 {/* Responsible User */}
-                                <div className="flex gap-3 pb-4 first:pt-0 pt-4">
+                                <div className="flex gap-2.5 py-2.5">
                                     {matter.responsible_user ? (
                                         <UserAvatar user={matter.responsible_user} className="h-8 w-8" />
                                     ) : (
@@ -3154,7 +3159,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
 
                                 {/* Opened */}
                                 {matter.opened_at && (
-                                    <div className="flex gap-3 py-4">
+                                    <div className="flex gap-2.5 py-2.5">
                                         <span className="flex h-8 w-8 items-center justify-center rounded-[8px] bg-emerald-50 border border-emerald-100 shrink-0">
                                             <Calendar className="h-3.5 w-3.5 text-emerald-600" />
                                         </span>
@@ -3178,7 +3183,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                 )}
 
                                 {/* Hearing — date + time */}
-                                <div className="flex gap-3 py-4">
+                                <div className="flex gap-2.5 py-2.5">
                                     <span className="flex h-8 w-8 items-center justify-center rounded-[8px] bg-sky-50 border border-sky-100 shrink-0">
                                         <Gavel className="h-3.5 w-3.5 text-sky-700" />
                                     </span>
@@ -3236,7 +3241,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                 </div>
 
                                 {/* Priority */}
-                                <div className="flex gap-3 py-4">
+                                <div className="flex gap-2.5 py-2.5">
                                     <span className="flex h-8 w-8 items-center justify-center rounded-[8px] bg-background border border-border/60 shrink-0">
                                         <Flag className="h-3.5 w-3.5 text-muted-foreground" />
                                     </span>
@@ -3250,7 +3255,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                 </div>
 
                                 {/* Reference */}
-                                <div className="flex gap-3 py-4">
+                                <div className="flex gap-2.5 py-2.5">
                                     <span className="flex h-8 w-8 items-center justify-center rounded-[8px] bg-slate-50 border border-border/60 shrink-0">
                                         <FileText className="h-3.5 w-3.5 text-slate-600" />
                                     </span>
@@ -3262,7 +3267,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
 
                                 {/* Practice Area */}
                                 {matter.practice_area && (
-                                    <div className="flex gap-3 pt-4">
+                                    <div className="flex gap-2.5 py-2.5">
                                         <span className="flex h-8 w-8 items-center justify-center rounded-[8px] bg-amber-50 border border-amber-100 shrink-0">
                                             <Gavel className="h-3.5 w-3.5 text-amber-600" />
                                         </span>
