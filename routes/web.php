@@ -195,6 +195,7 @@ Route::middleware(['auth', 'requires.two.factor', 'verified', 'set.tenant', 'red
     Route::post('/matters/{matter}/expenses', [MatterExpenseController::class, 'store'])->name('matters.expenses.store');
     Route::put('/matters/{matter}/expenses/{expense}', [MatterExpenseController::class, 'update'])->name('matters.expenses.update');
     Route::delete('/matters/{matter}/expenses/{expense}', [MatterExpenseController::class, 'destroy'])->name('matters.expenses.destroy');
+    Route::delete('/matters/{matter}/letters/{letter}', [MatterLetterController::class, 'destroy'])->name('matters.letters.destroy');
     Route::get('/matters/{matter}/letters/{letter}/download', [MatterLetterController::class, 'download'])->name('matters.letters.download');
     Route::get('/matters/{matter}/letters/{letter}/preview', [MatterLetterController::class, 'preview'])->name('matters.letters.preview');
     Route::post('/matters/{matter}/letters/{letter}/replace', [MatterLetterController::class, 'replace'])->name('matters.letters.replace');

@@ -27,6 +27,16 @@ class LetterCatalogue
         self::KIND_AUTHORITY => 'Letter of authority',
     ];
 
+    public static function kindLabel(string $kind): string
+    {
+        return match ($kind) {
+            self::KIND_CLIENT_CARE => 'Client care letter',
+            self::KIND_AUTHORITY => 'Letter of authority',
+            'closing' => 'Closing letter',
+            default => ucfirst(str_replace('_', ' ', $kind)),
+        };
+    }
+
     /**
      * Template slots. "default" is used when a matter's practice area has
      * no template of its own.

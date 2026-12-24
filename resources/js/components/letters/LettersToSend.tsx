@@ -60,9 +60,20 @@ interface Props {
     canRaiseDraftInvoice?: boolean;
 }
 
-type ConfirmKind = 'send' | 'posted' | 'chaser';
+type ConfirmKind = 'send' | 'posted' | 'chaser' | 'discard';
+
+const LETTER_LABELS: Record<string, string> = {
+    client_care: 'Client care letter',
+    authority: 'Letter of authority',
+    closing: 'Closing letter',
+};
+
+function letterLabel(letter: MatterLetterRow): string {
+    return LETTER_LABELS[letter.kind] ?? letter.kind_label;
+}
 
 export default function LettersToSend({ matterId, letters, canRaiseDraftInvoice = false }: Props) {
+    const [open, setOpen] = useState(false);
     const [busy, setBusy] = useState<string | null>(null);
     const [confirm, setConfirm] = useState<{ letter: MatterLetterRow; kind: ConfirmKind } | null>(null);
     const [preview, setPreview] = useState<{ title: string; text: string; details?: MatterLetterRow['party_details'] } | null>(null);
@@ -87,17 +98,17 @@ export default function LettersToSend({ matterId, letters, canRaiseDraftInvoice 
         })
             .then(async (res) => {
                 if (!res.ok) {
-                    setPreview({ title: letter.kind_label, text: 'The letter could not be opened.' });
+                    setPreview({ title: letterLabel(letter), text: 'The letter could not be opened.' });
                     return;
                 }
                 const body = await res.json();
                 setPreview({
-                    title: letter.kind_label,
+                    title: letterLabel(letter),
                     text: body.text || 'This letter has no text to show. Download the Word file to read it.',
                     details: body.party_details || letter.party_details,
                 });
             })
-            .catch(() => setPreview({ title: letter.kind_label, text: 'The letter could not be opened.' }))
+            .catch(() => setPreview({ title: letterLabel(letter), text: 'The letter could not be opened.' }))
             .finally(() => setBusy(null));
     }
 
@@ -120,6 +131,12 @@ export default function LettersToSend({ matterId, letters, canRaiseDraftInvoice 
             post(`/matters/${matterId}/letters/${letter.id}/send`, { confirmed: true }, `send-${letter.id}`);
         } else if (kind === 'posted') {
             post(`/matters/${matterId}/letters/${letter.id}/posted`, {}, `posted-${letter.id}`);
+        } else if (kind === 'discard') {
+            setBusy(`discard-${letter.id}`);
+            router.delete(`/matters/${matterId}/letters/${letter.id}`, {
+                preserveScroll: true,
+                onFinish: () => setBusy(null),
+            });
         } else {
             post(`/matters/${matterId}/letters/${letter.id}/chaser/send`, { confirmed: true }, `chaser-send-${letter.id}`);
         }
@@ -133,6 +150,12 @@ export default function LettersToSend({ matterId, letters, canRaiseDraftInvoice 
             return {
                 title: 'Mark this letter as posted?',
                 body: 'This records that you are posting the letter. No email will be sent.',
+            };
+        }
+        if (confirm.kind === 'discard') {
+            return {
+                title: 'Discard this draft?',
+                body: `The ${letterLabel(confirm.letter).toLowerCase()} draft will be removed. Sent letters cannot be discarded.`,
             };
         }
         if (confirm.kind === 'chaser') {
@@ -150,7 +173,7 @@ export default function LettersToSend({ matterId, letters, canRaiseDraftInvoice 
             ? ' This letter uses the system\'s sample wording, not your firm\'s own template. Upload your template in Settings → Letter templates before sending to clients.'
             : '';
         return {
-            title: `Send this ${confirm.letter.kind_label.toLowerCase()}?`,
+            title: `Send this ${letterLabel(confirm.letter).toLowerCase()}?`,
             body: email
                 ? `It will be emailed to ${who} at ${email}, from ${confirm.letter.from_email}.${missing}${sample} Nothing is sent until you confirm.`
                 : `This client has no email address. Download the letter and post it instead.${missing}${sample}`,
@@ -162,18 +185,27 @@ export default function LettersToSend({ matterId, letters, canRaiseDraftInvoice 
         && ['sent', 'posted', 'signed'].includes(letter.status)
     );
 
+    const draftCount = letters.filter((letter) => letter.status === 'draft').length;
+
     return (
         <Card className="surface-card">
             <CardHeader className="flex flex-row items-center justify-between gap-3 pb-3">
                 <CardTitle className="text-base tracking-tight flex items-center gap-2">
                     <FileText className="h-4 w-4" /> Letters to send
+                    <Badge variant={draftCount > 0 ? 'warning' : 'secondary'}>
+                        {draftCount > 0 ? `${draftCount} draft${draftCount === 1 ? '' : 's'}` : `${letters.length} letter${letters.length === 1 ? '' : 's'}`}
+                    </Badge>
                 </CardTitle>
+                <Button type="button" size="sm" variant="outline" onClick={() => setOpen((value) => !value)}>
+                    {open ? 'Hide' : 'Show more'}
+                </Button>
             </CardHeader>
+            {open && (
             <CardContent className="p-0">
                 {canRaiseDraftInvoice && sentOpeningLetter && (
                     <div className="mx-5 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/60 bg-muted/20 px-3 py-2">
                         <p className="text-sm text-foreground">
-                            {sentOpeningLetter.kind_label} is {sentOpeningLetter.status === 'posted' ? 'marked as posted' : 'sent'}. You can prepare a draft invoice for this matter. Nothing is numbered or sent until it is approved.
+                            {letterLabel(sentOpeningLetter)} is {sentOpeningLetter.status === 'posted' ? 'marked as posted' : 'sent'}. You can prepare a draft invoice for this matter. Nothing is numbered or sent until it is approved.
                         </p>
                         <Button
                             type="button"
@@ -192,7 +224,7 @@ export default function LettersToSend({ matterId, letters, canRaiseDraftInvoice 
                         return (
                             <div key={letter.id} className="px-5 py-3 space-y-2">
                                 <div className="flex flex-wrap items-center gap-2">
-                                    <p className="text-sm font-medium text-foreground">{letter.kind_label}</p>
+                                    <p className="text-sm font-medium text-foreground">{letterLabel(letter)}</p>
                                     <Badge variant={letter.status === 'signed' ? 'success' : letter.status === 'draft' ? 'warning' : 'info'}>
                                         {letter.status_label}
                                     </Badge>
@@ -270,6 +302,11 @@ export default function LettersToSend({ matterId, letters, canRaiseDraftInvoice 
                                             Mark as posted
                                         </Button>
                                     )}
+                                    {letter.can_act && draft && (
+                                        <Button type="button" size="sm" variant="outline" disabled={busy !== null} onClick={() => setConfirm({ letter, kind: 'discard' })}>
+                                            Discard draft
+                                        </Button>
+                                    )}
                                     {letter.can_act && letter.status !== 'signed' && (
                                         <Button type="button" size="sm" variant="outline" disabled={busy !== null} onClick={() => { targetId.current = letter.id; signedRef.current?.click(); }}>
                                             <Upload className="h-3.5 w-3.5 mr-1" /> Upload signed copy
@@ -340,6 +377,7 @@ export default function LettersToSend({ matterId, letters, canRaiseDraftInvoice 
                     Nothing is emailed until you click Send. Electronic signing is a later step. For now, ask the client to sign and return a copy, then upload it here. Letters are Word files; PDF copies are a later step.
                 </p>
             </CardContent>
+            )}
 
             <input ref={replaceRef} type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" className="hidden" onChange={(e) => { onFile('replace', e.target.files?.[0]); e.target.value = ''; }} />
             <input ref={signedRef} type="file" accept=".pdf,.jpg,.jpeg,.png,.tif,.tiff,.doc,.docx" className="hidden" onChange={(e) => { onFile('signed', e.target.files?.[0]); e.target.value = ''; }} />
@@ -363,8 +401,8 @@ export default function LettersToSend({ matterId, letters, canRaiseDraftInvoice 
                     )}
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={() => setConfirm(null)}>Cancel</Button>
-                        <Button type="button" onClick={runConfirm} disabled={confirm?.kind !== 'posted' && !confirm?.letter.client_email}>
-                            {confirm?.kind === 'posted' ? 'Mark as posted' : 'Send'}
+                        <Button type="button" onClick={runConfirm} disabled={confirm?.kind === 'send' || confirm?.kind === 'chaser' ? !confirm?.letter.client_email : false}>
+                            {confirm?.kind === 'posted' ? 'Mark as posted' : confirm?.kind === 'discard' ? 'Discard draft' : 'Send'}
                         </Button>
                     </DialogFooter>
                 </DialogContent>

@@ -144,6 +144,8 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
     // Closed = status is closed/archived (Matter::CLOSED_STATUSES). Everything
     // else counts as open, so finishing a matter is a single status flip.
     const isClosed = matter.status === 'closed' || matter.status === 'archived';
+    const overviewLetters = isClosed ? letters : letters.filter((letter) => letter.kind !== 'closing');
+    const closingLetter = letters.find((letter) => letter.kind === 'closing') ?? null;
     // Lawyers see closed matters read-only; firm admins keep full control.
     const matterLocked = isClosed && !isFirmAdmin;
     const canRaiseDraft = !matterLocked && (canManageFinances || viewFinancial);
@@ -1433,7 +1435,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
 
             {/* Close / Reopen confirmation */}
             <Dialog open={statusDialog !== null} onOpenChange={(open) => { if (!open) setStatusDialog(null); }}>
-                <DialogContent className="max-w-sm">
+                <DialogContent className={statusDialog === 'close' ? 'max-w-lg' : 'max-w-sm'}>
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
                             {statusDialog === 'reopen' ? (
@@ -1460,6 +1462,53 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                             onDocs={setCloseDocs}
                             onRetention={setCloseRetention}
                         />
+                    )}
+                    {statusDialog === 'close' && (
+                        <div className="space-y-2 rounded-lg border border-border/60 bg-muted/20 p-3">
+                            <p className="text-sm font-medium text-foreground">Closing letter</p>
+                            <p className="text-xs text-muted-foreground">
+                                Optional. Prepare a draft, preview or download it, send it, or skip it and close the matter.
+                            </p>
+                            {!closingLetter && canEditMatter && (
+                                <Button size="sm" variant="outline" type="button" onClick={() => router.post(`/matters/${matter.id}/closing-letter`, {}, { preserveScroll: true, preserveState: true })}>
+                                    Prepare draft closing letter
+                                </Button>
+                            )}
+                            {closingLetter && (
+                                <div className="flex flex-wrap gap-2">
+                                    <Button size="sm" variant="outline" type="button" asChild>
+                                        <a href={`/matters/${matter.id}/letters/${closingLetter.id}/download`}>Download</a>
+                                    </Button>
+                                    <Button size="sm" variant="outline" type="button" onClick={() => {
+                                        fetch(`/matters/${matter.id}/letters/${closingLetter.id}/preview`, { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
+                                            .then(async (res) => {
+                                                const body = res.ok ? await res.json() : null;
+                                                window.alert(body?.text || 'The closing letter could not be opened.');
+                                            })
+                                            .catch(() => window.alert('The closing letter could not be opened.'));
+                                    }}>
+                                        Preview
+                                    </Button>
+                                    {closingLetter.status === 'draft' && closingLetter.can_act && closingLetter.client_email && (
+                                        <Button size="sm" type="button" onClick={() => router.post(`/matters/${matter.id}/letters/${closingLetter.id}/send`, { confirmed: true }, { preserveScroll: true })}>
+                                            Send
+                                        </Button>
+                                    )}
+                                    {closingLetter.status === 'draft' && closingLetter.can_act && (
+                                        <Button size="sm" variant="outline" type="button" onClick={() => {
+                                            if (window.confirm('Discard this closing letter draft?')) {
+                                                router.delete(`/matters/${matter.id}/letters/${closingLetter.id}`, { preserveScroll: true, preserveState: true });
+                                            }
+                                        }}>
+                                            Discard draft
+                                        </Button>
+                                    )}
+                                    {closingLetter.status !== 'draft' && (
+                                        <p className="text-xs text-muted-foreground">Closing letter {closingLetter.status_label}.</p>
+                                    )}
+                                </div>
+                            )}
+                        </div>
                     )}
                     {statusDialog === 'close' && (openTasksCount > 0 || totalOutstanding > 0) && (
                         <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
@@ -1789,17 +1838,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
 
             {tab === 'dashboard' && (
                 <div className="space-y-6">
-                    {letters.length > 0 && (
-                        <LettersToSend matterId={matter.id} letters={letters} canRaiseDraftInvoice={canRaiseDraftInvoice && !matterLocked} />
-                    )}
                     <div className="space-y-6">
-                        <MatterConflicts
-                            matterId={matter.id}
-                            checks={conflictChecks}
-                            parties={otherParties}
-                            canClear={canClearConflicts}
-                            canEdit={canEditMatter}
-                        />
                         <Card className="rounded-2xl border border-border/60 bg-card shadow-sm overflow-hidden">
                             <CardHeader className="flex flex-row items-center justify-between py-4 px-6 border-b border-border/60 bg-muted/[0.12]">
                                 <CardTitle className="text-sm font-bold tracking-tight flex items-center gap-2">
@@ -1893,6 +1932,16 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                             </Card>
                         )}
                     </div>
+                    {overviewLetters.length > 0 && (
+                        <LettersToSend matterId={matter.id} letters={overviewLetters} canRaiseDraftInvoice={canRaiseDraftInvoice && !matterLocked} />
+                    )}
+                    <MatterConflicts
+                        matterId={matter.id}
+                        checks={conflictChecks}
+                        parties={otherParties}
+                        canClear={canClearConflicts}
+                        canEdit={canEditMatter && !isClosed}
+                    />
                 </div>
             )}
 

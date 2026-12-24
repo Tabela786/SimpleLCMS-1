@@ -40,6 +40,13 @@ class MatterLetterController extends Controller
         ]);
     }
 
+    public function destroy(Request $request, Matter $matter, MatterLetter $letter): RedirectResponse
+    {
+        $this->authorizeLetter($request, $matter, $letter, true);
+
+        return $this->attempt(fn () => $this->letters->discardDraft($letter, $request->user()), 'Draft letter discarded.');
+    }
+
     public function replace(Request $request, Matter $matter, MatterLetter $letter): RedirectResponse
     {
         $this->authorizeLetter($request, $matter, $letter, true);

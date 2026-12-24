@@ -180,7 +180,7 @@ class MatterLetterService
             return [
                 'id' => $letter->id,
                 'kind' => $letter->kind,
-                'kind_label' => LetterCatalogue::KINDS[$letter->kind] ?? $letter->kind,
+                'kind_label' => LetterCatalogue::kindLabel($letter->kind),
                 'status' => $letter->status,
                 'status_label' => $this->statusLabel($letter->status),
                 'used_sample_template' => $letter->used_sample_template,
@@ -201,6 +201,24 @@ class MatterLetterService
                 'chaser' => $chaser,
             ];
         })->all();
+    }
+
+    public function discardDraft(MatterLetter $letter, User $user): void
+    {
+        $this->ensureDraft($letter);
+
+        $document = $letter->document;
+        $letter->delete();
+
+        if ($document) {
+            $document->delete();
+        }
+
+        activity()
+            ->causedBy($user)
+            ->performedOn($letter)
+            ->withProperties(['kind' => $letter->kind])
+            ->log('letter_draft_discarded');
     }
 
     public function send(MatterLetter $letter, User $user): void
