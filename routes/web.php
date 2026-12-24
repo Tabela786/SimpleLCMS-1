@@ -219,6 +219,7 @@ Route::middleware(['auth', 'requires.two.factor', 'verified', 'set.tenant', 'red
     // Conflict checks are kept permanently: there is no delete route.
     Route::get('/conflict-checks', [ConflictCheckController::class, 'index'])->name('conflict-checks.index');
     Route::post('/conflict-checks', [ConflictCheckController::class, 'store'])->name('conflict-checks.store');
+    Route::post('/conflict-checks/precheck', [ConflictCheckController::class, 'precheck'])->name('conflict-checks.precheck');
     Route::get('/conflict-checks/{conflictCheck}', [ConflictCheckController::class, 'show'])->name('conflict-checks.show');
     Route::post('/conflict-checks/{conflictCheck}/review', [ConflictCheckController::class, 'review'])->name('conflict-checks.review');
 

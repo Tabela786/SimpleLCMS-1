@@ -43,7 +43,7 @@ class ZeroFrictionAutomationTest extends TestCase
         $matter = Matter::where('name', 'Dummy visa advice')->firstOrFail();
         $this->assertNotEmpty($matter->matter_number);
         $this->assertTrue($matter->contacts()->where('contacts.id', $contact->id)->exists());
-        $this->assertTrue(ConflictCheck::where('matter_id', $matter->id)->exists());
+        $this->assertFalse(ConflictCheck::where('matter_id', $matter->id)->exists());
         $this->assertTrue(MatterLetter::where('matter_id', $matter->id)->where('kind', LetterCatalogue::KIND_CLIENT_CARE)->where('status', 'draft')->exists());
         $this->assertTrue(MatterLetter::where('matter_id', $matter->id)->where('kind', LetterCatalogue::KIND_AUTHORITY)->where('status', 'draft')->exists());
         $this->assertSame('immigration', $matter->fresh()->starter_pack);

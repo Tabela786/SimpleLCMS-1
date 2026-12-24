@@ -235,51 +235,17 @@ class MatterController extends Controller
             ->all();
         $partyNames = collect($parties['other_parties'] ?? [])->pluck('name')->filter()->all();
 
-        $checkId = $request->input('conflict_check_id');
-        if (! filled($checkId)) {
-            $subjects = [];
-            foreach (Contact::where('firm_id', $request->user()->firm_id)->whereIn('id', $request->input('contact_ids', []))->get() as $contact) {
-                $subjects[] = [
-                    'name' => $contact->full_name ?: $contact->name,
-                    'role' => 'client',
-                    'type' => $contact->type === 'company' ? 'company' : 'individual',
-                    'email' => $contact->email,
-                    'phone' => $contact->phone,
-                    'company_number' => $contact->company_number,
-                    'contact_id' => $contact->id,
-                ];
-            }
-            foreach ($parties['other_parties'] ?? [] as $party) {
-                if (! filled($party['name'] ?? null)) {
-                    continue;
-                }
-                $subjects[] = [
-                    'name' => $party['name'],
-                    'role' => $party['role'] ?? 'opponent',
-                    'type' => $party['type'] ?? 'individual',
-                    'company_number' => $party['company_number'] ?? null,
-                ];
-            }
-            $auto = app(ConflictCheckController::class)->record(
-                $request->user(),
-                $subjects !== [] ? $subjects : [['name' => 'Client', 'role' => 'client']],
-                $request->input('contact_ids.0'),
-                null,
-            );
-            $checkId = $auto->id;
-            $request->merge(['conflict_check_id' => $checkId]);
-        }
-
         $check = app(ConflictCheckController::class)->assertOpeningCheck(
             $request->user(),
-            $checkId,
+            $request->input('conflict_check_id'),
             [...$contactNames, ...$partyNames],
         );
+        $conflictNote = trim((string) $request->input('conflict_note', ''));
 
         $firm = $request->user()->firm;
         $number = $firm->nextInvoiceNumber();
 
-        $matter = DB::transaction(function () use ($request, $parties, $check) {
+        $matter = DB::transaction(function () use ($request, $parties, $check, $conflictNote) {
             $matterFields = $request->safe()->except(['contact_ids', 'new_client', 'starter_pack', 'other_parties', 'conflict_check_id']);
             $matter = Matter::create([
                 ...$matterFields,
@@ -324,10 +290,13 @@ class MatterController extends Controller
                 ]);
             }
 
-            $check->update([
-                'matter_id' => $matter->id,
-                'contact_id' => $check->contact_id ?: ($request->contact_ids[0] ?? null),
-            ]);
+            if ($check) {
+                $check->update([
+                    'matter_id' => $matter->id,
+                    'contact_id' => $check->contact_id ?: ($request->contact_ids[0] ?? null),
+                    'notes' => $conflictNote !== '' ? $conflictNote : $check->notes,
+                ]);
+            }
 
             activity()->causedBy($request->user())->performedOn($matter)->log('created');
 
@@ -344,8 +313,11 @@ class MatterController extends Controller
             return $matter;
         });
 
-        $message = 'Matter created successfully. The conflict check has been recorded, and the client care letter and letter of authority are ready to review. Nothing has been emailed.';
-        if ($check->result === \App\Models\ConflictCheck::RESULT_FOUND) {
+        $message = 'Matter created successfully. The client care letter and letter of authority are ready to review. Nothing has been emailed.';
+        if ($check) {
+            $message = 'Matter created successfully. The conflict check has been saved on the file, and the client care letter and letter of authority are ready to review. Nothing has been emailed.';
+        }
+        if ($check && $check->result === \App\Models\ConflictCheck::RESULT_FOUND) {
             $message = 'Matter created. A possible conflict was found and is flagged on the file for a partner to review.';
         }
 

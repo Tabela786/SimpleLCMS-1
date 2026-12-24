@@ -14,8 +14,6 @@ import { ArrowLeft, Plus, Info } from 'lucide-react';
 import type { User, Contact, PageProps } from '@/types';
 import { PREFIX_OPTIONS, hasAnyPermission } from '@/lib/utils';
 import { allowNextNavigation, useUnsavedChanges } from '@/hooks/useUnsavedChanges';
-import ConflictCheckPanel from '@/components/conflicts/ConflictCheckPanel';
-import type { ConflictSubjectInput } from '@/components/conflicts/ConflictCheckPanel';
 
 interface OtherPartyInput {
     name: string;
@@ -86,6 +84,7 @@ export default function CreateMatter({ users, contacts, prefill_contact_id, view
         court: '',
         court_reference: '',
         conflict_check_id: '',
+        conflict_note: '',
         starter_pack: '',
         new_client: {
             type: 'individual' as 'individual' | 'company',
@@ -113,6 +112,10 @@ export default function CreateMatter({ users, contacts, prefill_contact_id, view
 
     const setCustomField = (key: string, value: string) =>
         setData('custom_fields', { ...data.custom_fields, [key]: value });
+
+    const [precheck, setPrecheck] = useState<{ id: string; result: string; summary: string; matches: { kind: string; record_id: string; label: string; detail?: string | null; reasons: string[] }[] } | null>(null);
+    const [precheckBusy, setPrecheckBusy] = useState(false);
+    const [precheckError, setPrecheckError] = useState<string | null>(null);
 
     const selectedClientId = data.contact_ids?.[0] ?? '';
     const selectedClient = useMemo(
@@ -724,6 +727,92 @@ export default function CreateMatter({ users, contacts, prefill_contact_id, view
                                 </Button>
                             </div>
 
+                            <Separator />
+
+                            <div className="space-y-3 rounded-xl border border-border/60 bg-muted/20 p-4">
+                                <div className="flex items-start justify-between gap-3">
+                                    <div>
+                                        <h3 className="text-sm font-semibold text-foreground">Conflict check</h3>
+                                        <p className="text-xs text-muted-foreground mt-1">
+                                            Searches this firm’s contacts and matters. You can create the matter now and check later, or add a note if you have reviewed a possible match.
+                                        </p>
+                                    </div>
+                                    <Button type="button" variant="outline" size="sm" disabled={precheckBusy} onClick={async () => {
+                                        const clientName = clientMode === 'new'
+                                            ? (data.new_client.type === 'company' ? data.new_client.name : composeQuickName(data.new_client.prefix, data.new_client.first_name, data.new_client.middle_name, data.new_client.last_name, data.new_client.type))
+                                            : (selectedClient?.full_name || selectedClient?.name || '');
+                                        const subjects = [
+                                            clientName.trim() ? {
+                                                name: clientName.trim(),
+                                                role: 'client',
+                                                type: (clientMode === 'new' ? data.new_client.type : selectedClient?.type) === 'company' ? 'company' : 'individual',
+                                                email: clientMode === 'new' ? data.new_client.email : (selectedClient?.email ?? ''),
+                                                phone: clientMode === 'new' ? data.new_client.phone : (selectedClient?.phone ?? ''),
+                                                contact_id: clientMode === 'existing' ? selectedClient?.id : undefined,
+                                            } : null,
+                                            ...data.other_parties.filter((party) => party.name.trim() !== '').map((party) => ({
+                                                name: party.name.trim(),
+                                                role: party.role,
+                                                type: party.type,
+                                                company_number: party.company_number,
+                                            })),
+                                        ].filter(Boolean);
+                                        if (subjects.length === 0) {
+                                            setPrecheckError('Enter the client or another party before running the check.');
+                                            return;
+                                        }
+                                        setPrecheckBusy(true);
+                                        setPrecheckError(null);
+                                        try {
+                                            const token = (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement | null)?.content ?? '';
+                                            const res = await fetch('/conflict-checks/precheck', {
+                                                method: 'POST',
+                                                headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest' },
+                                                body: JSON.stringify({ contact_id: clientMode === 'existing' ? selectedClient?.id ?? null : null, subjects }),
+                                            });
+                                            const payload = await res.json().catch(() => null);
+                                            if (!res.ok || !payload?.conflict_check) {
+                                                setPrecheckError(payload?.message || 'The conflict check could not be run.');
+                                                return;
+                                            }
+                                            setPrecheck({
+                                                id: payload.conflict_check.id,
+                                                result: payload.conflict_check.result,
+                                                summary: payload.summary,
+                                                matches: payload.conflict_check.matches ?? [],
+                                            });
+                                            setData('conflict_check_id', payload.conflict_check.id);
+                                        } catch {
+                                            setPrecheckError('The conflict check could not be run. Please try again.');
+                                        } finally {
+                                            setPrecheckBusy(false);
+                                        }
+                                    }}>
+                                        {precheckBusy ? 'Checking…' : 'Run conflict check'}
+                                    </Button>
+                                </div>
+                                {precheck && (
+                                    <div className={`rounded-lg border p-3 space-y-2 ${precheck.result === 'clear' ? 'border-emerald-200 bg-emerald-50 text-emerald-950' : 'border-amber-200 bg-amber-50 text-amber-950'}`}>
+                                        <p className="text-sm font-semibold">{precheck.summary}</p>
+                                        {precheck.matches.length === 0 && <p className="text-sm">Nothing in this firm’s contacts or matters matched.</p>}
+                                        {precheck.matches.map((match) => (
+                                            <div key={`${match.kind}-${match.record_id}`} className="text-sm">
+                                                <p className="font-medium">{match.label}{match.detail ? ` · ${match.detail}` : ''}</p>
+                                                <ul className="mt-1 list-disc pl-4 text-xs">
+                                                    {match.reasons.map((reason) => <li key={reason}>{reason}</li>)}
+                                                </ul>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                                <div className="space-y-2">
+                                    <Label htmlFor="conflict_note" className="text-sm font-medium">Note or outcome <span className="font-normal text-muted-foreground">(optional)</span></Label>
+                                    <Textarea id="conflict_note" value={data.conflict_note} onChange={(e) => setData('conflict_note', e.target.value)} rows={2} placeholder="For example: checked later, or why a possible match is not a conflict." className="text-sm" />
+                                </div>
+                                {precheckError && <p className="text-sm text-destructive">{precheckError}</p>}
+                                {errors.conflict_check_id && <p className="text-xs text-destructive">{errors.conflict_check_id}</p>}
+                            </div>
+
                             <div className="space-y-3">
                                 <h3 className="text-sm font-semibold text-foreground">Starter pack <span className="font-normal text-muted-foreground">(optional)</span></h3>
                                 <p className="text-xs text-muted-foreground">Add a standard UK checklist of tasks and key dates, or skip this. You can also add a pack later on the matter.</p>
@@ -737,33 +826,6 @@ export default function CreateMatter({ users, contacts, prefill_contact_id, view
                                     </SelectContent>
                                 </Select>
                             </div>
-
-                            <p className="text-xs text-muted-foreground">A conflict check runs automatically when you create the matter. You can still run one here first if you want to see the result before saving.</p>
-                            <ConflictCheckPanel
-                                subjects={([
-                                    selectedClient ? {
-                                        name: selectedClient.full_name || selectedClient.name,
-                                        role: 'client',
-                                        type: selectedClient.type === 'company' ? 'company' : 'individual',
-                                        email: selectedClient.email ?? '',
-                                        phone: selectedClient.phone ?? '',
-                                        company_number: selectedClient.company_number ?? '',
-                                        postcode: selectedClient.address?.postcode ?? '',
-                                        date_of_birth: selectedClient.dob ?? '',
-                                        contact_id: selectedClient.id,
-                                    } : { name: '', role: 'client' },
-                                    ...data.other_parties.filter((party) => party.name.trim() !== '').map((party) => ({
-                                        name: party.name,
-                                        role: party.role,
-                                        type: party.type,
-                                        company_number: party.company_number,
-                                    })),
-                                ] as ConflictSubjectInput[])}
-                                contactId={selectedClient?.id}
-                                canClear={canClearConflicts}
-                                onResolved={(check) => setData('conflict_check_id', check?.id ?? '')}
-                            />
-                            {errors.conflict_check_id && <p className="text-xs text-destructive">{errors.conflict_check_id}</p>}
 
                             <div className="flex gap-3 justify-end pt-4">
                                 <Button type="button" variant="outline" asChild>

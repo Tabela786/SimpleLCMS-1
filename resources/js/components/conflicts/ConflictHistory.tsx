@@ -49,6 +49,9 @@ export default function ConflictHistory({
                             ))}
                         </ul>
                     )}
+                    {check.notes && (
+                        <p className="text-xs text-muted-foreground">Note: {check.notes}</p>
+                    )}
                     {check.review_reason && (
                         <p className="text-xs text-muted-foreground">
                             {check.reviewed_by ? `${check.reviewed_by}: ` : ''}
