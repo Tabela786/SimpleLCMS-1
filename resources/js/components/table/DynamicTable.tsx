@@ -399,38 +399,38 @@ export function DynamicTable<T>({
             </div>
 
             {showTopScrollbar && overflowing && (
-                <div className="flex items-center gap-1 border-b border-border/60 bg-muted/20 px-2 py-1">
+                <div className="flex items-center gap-1.5 border-b border-border/40 bg-[#FFFdf8] px-2 py-1.5">
                     <button
                         type="button"
                         aria-label="Scroll table left"
                         title="Scroll left"
                         onClick={() => nudgeScroll(-1)}
-                        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border/70 bg-card text-foreground hover:bg-muted"
+                        className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[#E4DDD2] bg-[#F7F4EE] text-[#64748B] hover:bg-[#F1EDE5] hover:text-[#4A7C82]"
                     >
-                        <ChevronLeft className="h-4 w-4" />
+                        <ChevronLeft className="h-3.5 w-3.5" />
                     </button>
                     <div
                         ref={topScrollRef}
-                        className="table-scrollbar h-5 min-w-0 flex-1 overflow-x-auto overflow-y-hidden"
+                        className="table-scrollbar-slim h-2 min-w-0 flex-1 overflow-x-auto overflow-y-hidden"
                         onScroll={(event) => syncFrom(event.currentTarget, tableScrollRef.current)}
                     >
-                        <div style={{ width: Math.max(scrollWidth, 1), height: 16 }} />
+                        <div style={{ width: Math.max(scrollWidth, 1), height: 8 }} />
                     </div>
                     <button
                         type="button"
                         aria-label="Scroll table right"
                         title="Scroll right"
                         onClick={() => nudgeScroll(1)}
-                        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border/70 bg-card text-foreground hover:bg-muted"
+                        className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[#E4DDD2] bg-[#F7F4EE] text-[#64748B] hover:bg-[#F1EDE5] hover:text-[#4A7C82]"
                     >
-                        <ChevronRight className="h-4 w-4" />
+                        <ChevronRight className="h-3.5 w-3.5" />
                     </button>
                 </div>
             )}
 
             <div
                 ref={tableScrollRef}
-                className="w-full overflow-x-auto table-scrollbar"
+                className={cn('w-full overflow-x-auto', showTopScrollbar ? 'table-scrollbar-hidden' : 'table-scrollbar')}
                 onScroll={(event) => {
                     if (showTopScrollbar) syncFrom(event.currentTarget, topScrollRef.current);
                     else setScrolledX(event.currentTarget.scrollLeft > 0);

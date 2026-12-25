@@ -179,6 +179,29 @@
     }
     .table-scrollbar::-webkit-scrollbar-thumb:hover { background: hsl(var(--primary)); }
     .table-scrollbar::-webkit-scrollbar-thumb:active { background: hsl(var(--primary) / 0.95); }
+
+    /* Slim Matters top scrollbar: one soft bar, no heavy navy thumb. */
+    .table-scrollbar-slim {
+        scrollbar-width: thin;
+        scrollbar-color: #94A3B8 #F1EDE5;
+    }
+    .table-scrollbar-slim::-webkit-scrollbar { width: 8px; height: 8px; }
+    .table-scrollbar-slim::-webkit-scrollbar-track {
+        background: #F1EDE5;
+        border-radius: 99px;
+    }
+    .table-scrollbar-slim::-webkit-scrollbar-thumb {
+        background: #7EA3A8;
+        border-radius: 99px;
+        min-width: 32px;
+    }
+    .table-scrollbar-slim::-webkit-scrollbar-thumb:hover,
+    .table-scrollbar-slim::-webkit-scrollbar-thumb:active { background: #4A7C82; }
+
+    .table-scrollbar-hidden {
+        scrollbar-width: none;
+    }
+    .table-scrollbar-hidden::-webkit-scrollbar { display: none; width: 0; height: 0; }
 }
 
 @layer components {

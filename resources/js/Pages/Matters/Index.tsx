@@ -585,11 +585,11 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
                 </div>
                 <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5" role="tablist" aria-label="Matter categories">
                     {[
-                        { value: 'all' as const, label: 'All', count: counts?.all ?? 0, strip: 'bg-primary', active: 'border-primary/50 bg-primary/5 ring-2 ring-primary/20' },
-                        { value: 'opened' as const, label: 'Opened', count: buckets?.opened ?? 0, strip: 'bg-emerald-500', active: 'border-emerald-400 bg-emerald-50/80 ring-2 ring-emerald-200' },
-                        { value: 'in_progress' as const, label: 'In Progress', count: buckets?.in_progress ?? 0, strip: 'bg-sky-500', active: 'border-sky-400 bg-sky-50/80 ring-2 ring-sky-200' },
-                        { value: 'on_hold' as const, label: 'On Hold', count: buckets?.on_hold ?? 0, strip: 'bg-amber-500', active: 'border-amber-400 bg-amber-50/80 ring-2 ring-amber-200' },
-                        { value: 'closed' as const, label: 'Closed', count: buckets?.closed ?? 0, strip: 'bg-slate-400', active: 'border-slate-400 bg-slate-50 ring-2 ring-slate-200' },
+                        { value: 'all' as const, label: 'All', count: counts?.all ?? 0, strip: 'bg-slate-400', idle: 'border-[#E4E6EA] bg-[#F4F5F7]', active: 'border-slate-400 bg-[#E9EDF2] ring-2 ring-slate-300/70' },
+                        { value: 'opened' as const, label: 'Opened', count: buckets?.opened ?? 0, strip: 'bg-emerald-500', idle: 'border-[#D7EBDD] bg-[#EFF9F3]', active: 'border-emerald-400 bg-[#DFF2E7] ring-2 ring-emerald-200' },
+                        { value: 'in_progress' as const, label: 'In Progress', count: buckets?.in_progress ?? 0, strip: 'bg-sky-500', idle: 'border-[#D5E6F6] bg-[#EFF6FD]', active: 'border-sky-400 bg-[#DFEEFC] ring-2 ring-sky-200' },
+                        { value: 'on_hold' as const, label: 'On Hold', count: buckets?.on_hold ?? 0, strip: 'bg-amber-500', idle: 'border-[#F0E2C4] bg-[#FEF8EC]', active: 'border-amber-400 bg-[#FDEFD2] ring-2 ring-amber-200' },
+                        { value: 'closed' as const, label: 'Closed', count: buckets?.closed ?? 0, strip: 'bg-slate-400', idle: 'border-[#E4E4E7] bg-[#F4F4F5]', active: 'border-slate-400 bg-[#E7E8EC] ring-2 ring-slate-300/70' },
                     ].map((box) => {
                         const selected = category === box.value;
                         return (
@@ -599,8 +599,8 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
                                 role="tab"
                                 aria-selected={selected}
                                 onClick={() => switchCategory(box.value)}
-                                className={`group relative overflow-hidden rounded-xl border bg-white text-left transition-all duration-200 hover:shadow-[0_8px_30px_-8px_rgba(0,0,0,0.08)] ${
-                                    selected ? box.active : 'border-border/40'
+                                className={`group relative overflow-hidden rounded-xl border text-left transition-all duration-200 hover:shadow-[0_8px_30px_-8px_rgba(0,0,0,0.08)] ${
+                                    selected ? box.active : box.idle
                                 }`}
                             >
                                 <div className={`absolute left-0 top-0 h-full w-1 ${box.strip} rounded-l-xl`} />
