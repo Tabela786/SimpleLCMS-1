@@ -557,12 +557,12 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
                                     <img
                                         src={user.firm.logo_url}
                                         alt=""
-                                        className="h-9 w-auto max-w-[200px] shrink-0 object-contain sm:h-10 lg:h-11"
+                                        className="h-10 w-auto max-w-[200px] shrink-0 object-contain sm:h-11"
                                     />
                                 )}
                                 <span
-                                    className="truncate text-base font-semibold leading-tight tracking-[0.01em] text-foreground sm:text-[19px] lg:text-[21px]"
-                                    style={{ fontFamily: "'Playfair Display', Georgia, 'Times New Roman', serif" }}
+                                    className="truncate text-[21px] font-medium leading-tight tracking-[0.01em] text-foreground sm:text-[25px]"
+                                    style={{ fontFamily: "'EB Garamond', Georgia, 'Times New Roman', serif" }}
                                     title={user.firm.name}
                                 >
                                     {user.firm.name}
