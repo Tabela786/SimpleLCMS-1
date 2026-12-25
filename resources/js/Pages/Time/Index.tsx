@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { allowNextNavigation, useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import AppLayout from '@/Layouts/AppLayout';
-import { CollapsiblePanel } from '@/components/CollapsiblePanel';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
     Table, TableHeader, TableHeaderRow, TableBody, TableFooter, TableRow, TableHead, TableCell, SortableTh,
@@ -691,9 +690,8 @@ export default function TimeIndex({ entries, stats, users, matters, filters, act
                 </div>
             ))}
 
-            {/* Hour totals. The entry list below is the page; these figures stay one click away. */}
-            <CollapsiblePanel>
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {/* Hour totals. The entry list below is the page; these figures stay visible. */}
+            <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
                 {stats_cards.map((s) => (
                     <div key={s.label} className="rounded-xl border border-border/60 bg-card p-5 flex items-center justify-between shadow-sm">
                         <div>
@@ -707,7 +705,6 @@ export default function TimeIndex({ entries, stats, users, matters, filters, act
                     </div>
                 ))}
             </div>
-            </CollapsiblePanel>
 
             {/* Filters */}
             <div className="rounded-xl border border-border/60 bg-card shadow-sm mb-4 overflow-hidden">

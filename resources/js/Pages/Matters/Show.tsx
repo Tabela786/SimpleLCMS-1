@@ -1,7 +1,6 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
-import { CollapsiblePanel } from '@/components/CollapsiblePanel';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { PageTabs } from '@/components/ui/page-tabs';
 import {
@@ -3354,7 +3353,6 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
 
                     {/* Money totals. The Billing and Account tabs show the same figures in full. */}
                     {viewFinancial && (
-                        <CollapsiblePanel className="mb-0">
                         <Card className="rounded-[12px] border border-border/60 bg-card shadow-sm overflow-hidden">
                             <div className="px-5 py-3.5 border-b border-border/60 bg-muted/[0.12] flex items-center gap-2">
                                 <span className="flex h-7 w-7 items-center justify-center rounded-[8px] bg-[#007A78] text-white shrink-0"><Wallet className="h-3.5 w-3.5" /></span>
@@ -3380,7 +3378,6 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                 ))}
                             </div>
                         </Card>
-                        </CollapsiblePanel>
                     )}
 
                     {/* People */}

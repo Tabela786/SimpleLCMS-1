@@ -53,12 +53,22 @@ const navItems: NavItem[] = [
     // financial access. Everything else requires its module permission, so
     // custom roles (e.g. contacts-only) see exactly their modules.
     { label: 'Dashboard',  href: '/dashboard',   icon: LayoutDashboard, routeName: 'dashboard' },
-    { label: 'Matters',    href: '/matters',      icon: Briefcase,       routeName: 'matters.index',    permission: ['view_matters', 'view_all_matters'],
-        children: [
-            { label: 'Conflict checks', href: '/conflict-checks', icon: ShieldCheck, routeName: 'conflict-checks.index', permission: ['view_matters', 'view_all_matters', 'view_contacts'] },
-        ] },
+    { label: 'Matters',    href: '/matters',      icon: Briefcase,       routeName: 'matters.index',    permission: ['view_matters', 'view_all_matters'] },
     { label: 'Contacts',   href: '/contacts',     icon: Users,           routeName: 'contacts.index',   permission: 'view_contacts' },
     { label: 'Documents',  href: '/documents',    icon: FileText,        routeName: 'documents.index',  permission: 'view_documents' },
+    { label: 'Compliance', href: '/compliance', icon: ShieldAlert, routeName: 'compliance.group', groupOnly: true,
+        children: [
+            { label: 'Health check', href: '/compliance', icon: ClipboardList, routeName: 'compliance.index',
+                permission: ['view_matters', 'view_tasks', 'view_calendar', 'view_finances'] },
+            { label: 'Conflict checks', href: '/conflict-checks', icon: ShieldCheck, routeName: 'conflict-checks.index',
+                permission: ['view_matters', 'view_all_matters', 'view_contacts'] },
+            { label: 'Monthly report', href: '/compliance/report', icon: BarChart2, routeName: 'compliance.report',
+                requiresReport: true },
+            { label: 'SRA Audit Ready', href: '/compliance/sra-audit-ready', icon: ShieldCheck, routeName: 'compliance.sra-audit-ready',
+                requiresSraAuditReady: true },
+            { label: 'Registers', href: '/compliance/registers', icon: ClipboardList, routeName: 'compliance.registers',
+                requiresSraAuditReady: true },
+        ] },
     { label: 'Time',         href: '/time',         icon: Clock,       routeName: 'time.index',         permission: 'view_time_entries',
         children: [
             { label: 'Active', href: '/time/sessions', icon: Radio, routeName: 'time.sessions', adminOnly: true },
@@ -90,17 +100,6 @@ const navItems: NavItem[] = [
         children: [
             { label: 'Activities', href: '/activities', icon: Activity,  routeName: 'activities.index', adminOnly: true },
             { label: 'Reports',    href: '/reports',    icon: BarChart2, routeName: 'reports.index',    permission: 'view_reports' },
-        ] },
-    { label: 'Compliance', href: '/compliance', icon: ShieldAlert, routeName: 'compliance.group', groupOnly: true,
-        children: [
-            { label: 'Health check', href: '/compliance', icon: ClipboardList, routeName: 'compliance.index',
-                permission: ['view_matters', 'view_tasks', 'view_calendar', 'view_finances'] },
-            { label: 'Monthly report', href: '/compliance/report', icon: BarChart2, routeName: 'compliance.report',
-                requiresReport: true },
-            { label: 'SRA Audit Ready', href: '/compliance/sra-audit-ready', icon: ShieldCheck, routeName: 'compliance.sra-audit-ready',
-                requiresSraAuditReady: true },
-            { label: 'Registers', href: '/compliance/registers', icon: ClipboardList, routeName: 'compliance.registers',
-                requiresSraAuditReady: true },
         ] },
 ];
 

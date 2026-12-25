@@ -1,7 +1,6 @@
 import { Head } from '@inertiajs/react';
 import { useEffect, useMemo, useState } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
-import { CollapsiblePanel } from '@/components/CollapsiblePanel';
 import { Card, CardContent } from '@/components/ui/card';
 import {
     Table, TableHeader, TableHeaderRow, TableBody, TableRow, TableHead, TableCell,
@@ -97,8 +96,7 @@ export default function ActiveSessions({ sessions, stats }: Props) {
                 </div>
 
                 {/* Live totals. The session list below is who is working right now. */}
-                <CollapsiblePanel>
-                <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                <div className="mb-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
                     {[
                         { label: 'Working Now',   value: String(stats.active_count),              icon: PlayCircle,  cls: 'text-success' },
                         { label: 'On Break',      value: String(stats.paused_count),              icon: PauseCircle, cls: 'text-warning' },
@@ -118,7 +116,6 @@ export default function ActiveSessions({ sessions, stats }: Props) {
                         </Card>
                     ))}
                 </div>
-                </CollapsiblePanel>
 
                 {/* Sessions */}
                 {rows.length === 0 ? (
