@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { router } from '@inertiajs/react';
-import { Briefcase, CheckSquare, FileText, Loader2, Receipt, Users } from 'lucide-react';
+import { Briefcase, CheckSquare, FileText, Loader2, Receipt, Users, X } from 'lucide-react';
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 
 interface SearchResult {
@@ -93,11 +93,22 @@ export function GlobalSearch({ open, onOpenChange }: GlobalSearchProps) {
 
     return (
         <CommandDialog open={open} onOpenChange={onOpenChange}>
-            <CommandInput
-                value={query}
-                onValueChange={setQuery}
-                placeholder="Search matters, contacts, documents, invoices, tasks…"
-            />
+            <div className="relative">
+                <CommandInput
+                    value={query}
+                    onValueChange={setQuery}
+                    placeholder="Search matters, contacts, documents, invoices, tasks…"
+                    className="pr-8"
+                />
+                <button
+                    type="button"
+                    aria-label="Close search"
+                    onClick={() => onOpenChange(false)}
+                    className="absolute right-2 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                >
+                    <X className="h-4 w-4" />
+                </button>
+            </div>
             <CommandList>
                 {query.trim().length < 2 && (
                     <div className="py-8 text-center text-sm text-muted-foreground">

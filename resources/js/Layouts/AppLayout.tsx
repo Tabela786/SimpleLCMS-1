@@ -545,7 +545,7 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
             {/* Main content */}
             <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
                 {/* Topbar */}
-                <header className="flex h-[64px] lg:h-[72px] items-center justify-between border-b border-border/70 bg-card px-3 sm:px-5 lg:px-10 shrink-0">
+                <header className="flex h-[68px] sm:h-[72px] items-center justify-between border-b border-border/70 bg-card px-3 sm:px-5 lg:px-10 shrink-0">
                     <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
                         <Button variant="ghost" size="icon" className="lg:hidden h-10 w-10 shrink-0" onClick={() => setSidebarOpen(true)}
                         >
@@ -557,10 +557,14 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
                                     <img
                                         src={user.firm.logo_url}
                                         alt=""
-                                        className="h-7 max-w-[120px] object-contain"
+                                        className="h-9 w-auto max-w-[200px] shrink-0 object-contain sm:h-10 lg:h-11"
                                     />
                                 )}
-                                <span className="truncate text-sm font-semibold text-foreground" title={user.firm.name}>
+                                <span
+                                    className="truncate text-base font-semibold leading-tight tracking-[0.01em] text-foreground sm:text-[19px] lg:text-[21px]"
+                                    style={{ fontFamily: "'Playfair Display', Georgia, 'Times New Roman', serif" }}
+                                    title={user.firm.name}
+                                >
                                     {user.firm.name}
                                 </span>
                             </div>
