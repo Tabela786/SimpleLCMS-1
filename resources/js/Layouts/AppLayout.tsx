@@ -131,6 +131,70 @@ interface AppLayoutProps {
     title?: string;
 }
 
+interface Breadcrumb {
+    label: string;
+    href?: string;
+}
+
+const TOP_LEVEL_PATHS = new Set([
+    '/dashboard',
+    '/matters',
+    '/conflict-checks',
+    '/contacts',
+    '/contacts/missing-surnames',
+    '/documents',
+    '/time',
+    '/time/sessions',
+    '/billing',
+    '/billing/month-end',
+    '/billing/chasers',
+    '/transactions',
+    '/accounts',
+    '/ledger/cash-sheet',
+    '/ledger/reconciliations',
+    '/ledger/awaiting-approval',
+    '/calendar',
+    '/tasks',
+    '/holiday-cover',
+    '/file-reviews',
+    '/activities',
+    '/reports',
+    '/compliance',
+    '/compliance/report',
+    '/compliance/sra-audit-ready',
+    '/compliance/registers',
+    '/settings',
+    '/settings/import',
+    '/settings/import/guide',
+    '/profile',
+    '/notifications',
+    '/two-factor/setup',
+    '/superadmin/dashboard',
+    '/superadmin/firms',
+    '/superadmin/users',
+    '/superadmin/backups',
+    '/admin/firm-setup',
+    '/admin/roles',
+    '/admin/users',
+]);
+
+function breadcrumbsFor(url: string, title?: string): Breadcrumb[] | null {
+    const path = url.split('?')[0].replace(/\/$/, '') || '/';
+    if (TOP_LEVEL_PATHS.has(path) || path === '/') return null;
+
+    const current = title?.trim() || 'Details';
+    if (path.startsWith('/matters/')) return [{ label: 'Matters', href: '/matters' }, { label: current }];
+    if (path.startsWith('/contacts/')) return [{ label: 'Contacts', href: '/contacts' }, { label: current }];
+    if (path.startsWith('/billing/')) return [{ label: 'Billing', href: '/billing' }, { label: current }];
+    if (path.startsWith('/conflict-checks/')) return [{ label: 'Conflict checks', href: '/conflict-checks' }, { label: current }];
+    if (path.startsWith('/ledger/matters/')) return [{ label: 'Matters', href: '/matters' }, { label: current }];
+    if (path.startsWith('/ledger/reconciliations/')) return [{ label: 'Reconciliation', href: '/ledger/reconciliations' }, { label: current }];
+    if (path.startsWith('/superadmin/firms/')) return [{ label: 'Manage Firms', href: '/superadmin/firms' }, { label: current }];
+    if (path.startsWith('/settings/')) return [{ label: 'Settings', href: '/settings' }, { label: current }];
+
+    return [{ label: current }];
+}
+
 function londonParts(date: Date, weekday: 'long' | 'short') {
     const parts = new Intl.DateTimeFormat('en-GB', {
         timeZone: 'Europe/London',
@@ -179,6 +243,8 @@ function UkHeaderClock() {
 
 export default function AppLayout({ children, title }: AppLayoutProps) {
     const { auth, flash, theme } = usePage<PageProps>().props;
+    const pageUrl = usePage().url;
+    const crumbs = breadcrumbsFor(pageUrl, title);
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [openMenus, setOpenMenus] = useState<Record<string, boolean>>({});
     const [searchOpen, setSearchOpen] = useState(false);
@@ -268,14 +334,6 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
             </div>
 
              <Separator className="bg-white/15" />
-
-            {/* Firm name (for firm users only) */}
-            {!isSuperAdmin && user.firm && (
-                <div className="px-4 py-4">
-                     <p className="text-xs font-semibold text-white/70 uppercase tracking-[0.15em]">Firm</p>
-                    <p className="mt-1 text-sm font-medium text-white truncate">{user.firm.name}</p>
-                </div>
-            )}
 
             {/* Nav */}
              <nav className="sidebar-scrollbar flex-1 space-y-0.5 overflow-y-auto px-3 py-4">
@@ -493,8 +551,38 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
                         >
                             <Menu className="h-6 w-6" />
                         </Button>
-                        {title && (
-                            <h1 className="text-lg sm:text-xl lg:text-2xl font-bold tracking-tight text-foreground leading-tight truncate max-w-[42rem]" title={title}>{title}</h1>
+                        {!isSuperAdmin && user.firm && (
+                            <div className="flex min-w-0 items-center gap-2">
+                                {user.firm.logo_url && (
+                                    <img
+                                        src={user.firm.logo_url}
+                                        alt=""
+                                        className="h-7 max-w-[120px] object-contain"
+                                    />
+                                )}
+                                <span className="truncate text-sm font-semibold text-foreground" title={user.firm.name}>
+                                    {user.firm.name}
+                                </span>
+                            </div>
+                        )}
+                        {crumbs && crumbs.length > 0 && (
+                            <>
+                                {!isSuperAdmin && user.firm && (
+                                    <span className="hidden h-4 w-px shrink-0 bg-border sm:block" aria-hidden />
+                                )}
+                                <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
+                                    {crumbs.map((crumb, index) => (
+                                        <span key={`${crumb.label}-${index}`} className="flex min-w-0 items-center gap-1.5">
+                                            {index > 0 && <span aria-hidden className="text-muted-foreground/70">›</span>}
+                                            {crumb.href ? (
+                                                <Link href={crumb.href} className="truncate hover:text-foreground">{crumb.label}</Link>
+                                            ) : (
+                                                <span className="truncate text-foreground/80" title={crumb.label}>{crumb.label}</span>
+                                            )}
+                                        </span>
+                                    ))}
+                                </nav>
+                            </>
                         )}
                     </div>
 

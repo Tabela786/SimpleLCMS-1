@@ -43,7 +43,7 @@ export function ForbiddenState({ status = 403 }: { status?: number }) {
             <span className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
                 <Icon className="h-7 w-7" />
             </span>
-            <p className="text-lg font-bold text-foreground">{title}</p>
+            <h1 className="text-lg font-bold text-foreground">{title}</h1>
             <p className="mt-2 text-sm text-muted-foreground">{body}</p>
         </div>
     );

@@ -166,6 +166,7 @@ Route::middleware(['auth', 'requires.two.factor'])->group(function () {
 // has not set it up is sent to the setup page rather than anywhere else.
 Route::middleware(['auth', 'requires.two.factor', 'verified', 'set.tenant', 'redirect.super.admin'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/firm/logo', [\App\Http\Controllers\Admin\FirmController::class, 'logo'])->name('firm.logo');
 
     // Matters
     Route::resource('matters', MatterController::class);

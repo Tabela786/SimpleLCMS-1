@@ -44,6 +44,7 @@ class HandleInertiaRequests extends Middleware
                         'id' => $user->firm->id,
                         'name' => $user->firm->name,
                         'logo_path' => $user->firm->logo_path,
+                        'logo_url' => filled($user->firm->logo_path) ? route('firm.logo') : null,
                         'plan' => $user->firm->plan,
                         'vat_rate' => $user->firm->vat_rate,
                         'invoice_prefix' => $user->firm->invoice_prefix,

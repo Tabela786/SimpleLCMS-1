@@ -126,6 +126,8 @@ export default function UsersIndex({ users, firms, filters }: Props) {
         <AppLayout title="Manage Users">
             <Head title="Manage Users" />
 
+            <h1 className="mb-4 text-2xl font-extrabold tracking-tight">Manage Users</h1>
+
             <div className="mb-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                     <h2 className="text-lg font-semibold">Firm Admins</h2>

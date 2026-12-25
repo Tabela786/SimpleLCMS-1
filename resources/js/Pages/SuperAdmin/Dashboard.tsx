@@ -59,6 +59,8 @@ export default function SuperAdminDashboard({ stats, recentFirms, planBreakdown 
         <AppLayout title="Platform Dashboard">
             <Head title="Platform Dashboard" />
 
+            <h1 className="mb-4 text-2xl font-extrabold tracking-tight">Platform Dashboard</h1>
+
             <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-6 mb-8">
                 {kpiCards(stats).map((kpi) => (
                     <Card key={kpi.label} className="surface-card">

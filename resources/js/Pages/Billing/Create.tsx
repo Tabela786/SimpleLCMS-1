@@ -243,6 +243,7 @@ export default function CreateInvoice({ matters, unbilledTime, unbilledExpenses,
                     </Button>
                 </div>
 
+                <h1 className="mb-4 text-2xl font-extrabold tracking-tight">New Invoice</h1>
                 <form className="space-y-5">
                     {/* ── Invoice Details ── */}
                     <Card className="surface-card">

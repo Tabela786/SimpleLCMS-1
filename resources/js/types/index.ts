@@ -57,7 +57,7 @@ export interface User {
     is_active: boolean;
     last_login_at: string | null;
     avatar_url: string | null;
-    firm?: Pick<Firm, 'id' | 'name' | 'logo_path' | 'plan' | 'vat_rate' | 'invoice_prefix'>;
+    firm?: Pick<Firm, 'id' | 'name' | 'logo_path' | 'plan' | 'vat_rate' | 'invoice_prefix'> & { logo_url?: string | null };
     can_view_health_report?: boolean;
     can_view_sra_audit_ready?: boolean;
     sra_audit_ready_enabled?: boolean;

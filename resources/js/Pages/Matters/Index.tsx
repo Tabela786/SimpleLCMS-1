@@ -359,7 +359,7 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
             ),
         },
         {
-            id: 'deadline', sortable: true, header: 'Deadline', defaultWidth: 170, minWidth: 140, maxWidth: 240,
+            id: 'deadline', sortable: true, header: 'Deadline', defaultWidth: 180, minWidth: 155, maxWidth: 240,
             cell: (matter) => {
                 const urgency = getDateUrgency(matter.next_deadline);
                 const days = daysUntilDate(matter.next_deadline);
@@ -423,7 +423,7 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
                                 {deadlineTime && <span className="ml-1.5 font-normal text-muted-foreground">{deadlineTime}</span>}
                             </span>
                             {meta && (
-                                <span className={`mt-0.5 inline-flex w-fit whitespace-nowrap rounded border px-1.5 py-0.5 text-xs font-medium leading-none ${badgeStyles}`}>
+                                <span className={`mt-0.5 inline-flex w-fit shrink-0 whitespace-nowrap rounded border px-2 py-0.5 text-xs font-medium leading-none ${badgeStyles}`}>
                                     <span className={`mr-1 inline-block h-1.5 w-1.5 self-center rounded-full ${isDanger ? 'bg-red-500' : isSoon ? 'bg-amber-500' : 'bg-zinc-400'}`} aria-hidden />
                                     {meta}
                                 </span>
@@ -643,11 +643,11 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
                     </Select>
                     <div className="flex h-9 items-center gap-1.5">
                         <Label htmlFor="matter-date-from" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">From</Label>
-                        <Input id="matter-date-from" type="date" lang="en-GB" className="h-9 w-[150px] min-w-[150px] text-sm" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+                        <Input id="matter-date-from" type="date" lang="en-GB" className="h-9 w-[168px] min-w-[168px] text-sm" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
                     </div>
                     <div className="flex h-9 items-center gap-1.5">
                         <Label htmlFor="matter-date-to" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">To</Label>
-                        <Input id="matter-date-to" type="date" lang="en-GB" className="h-9 w-[150px] min-w-[150px] text-sm" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+                        <Input id="matter-date-to" type="date" lang="en-GB" className="h-9 w-[168px] min-w-[168px] text-sm" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
                     </div>
                     {hasFilters && (
                         <button onClick={clearAll} className="flex items-center gap-1 text-xs text-muted-foreground hover:text-destructive transition-colors">

@@ -11,6 +11,7 @@ export default function RolesIndex({ roles, groupedPermissions }: Props) {
     return (
         <AppLayout title="Roles & Permissions">
             <Head title="Roles & Permissions" />
+            <h1 className="mb-4 text-2xl font-extrabold tracking-tight">Roles & Permissions</h1>
             <RolesManager roles={roles} groupedPermissions={groupedPermissions} />
         </AppLayout>
     );
