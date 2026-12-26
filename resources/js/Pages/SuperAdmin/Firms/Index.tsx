@@ -31,6 +31,7 @@ interface FirmRow {
     users_count: number;
     matters_count: number;
     sra_audit_ready_enabled?: boolean;
+    cloud_import_enabled?: boolean;
     created_at: string;
 }
 
@@ -176,6 +177,7 @@ export default function FirmsIndex({ firms }: Props) {
                                         <TableHead>Users</TableHead>
                                         <TableHead>Matters</TableHead>
                                         <TableHead>SRA Audit Ready</TableHead>
+                                        <TableHead>Cloud Drive Import</TableHead>
                                         <TableHead>Created</TableHead>
                                         <TableHead className="text-right">Actions</TableHead>
                                     </TableHeaderRow>
@@ -205,6 +207,11 @@ export default function FirmsIndex({ firms }: Props) {
                                             <TableCell>
                                                 <Badge variant={firm.sra_audit_ready_enabled ? 'success' : 'secondary'}>
                                                     {firm.sra_audit_ready_enabled ? 'On' : 'Off'}
+                                                </Badge>
+                                            </TableCell>
+                                            <TableCell>
+                                                <Badge variant={firm.cloud_import_enabled ? 'success' : 'secondary'}>
+                                                    {firm.cloud_import_enabled ? 'On' : 'Off'}
                                                 </Badge>
                                             </TableCell>
                                             <TableCell className="text-muted-foreground">{formatDate(firm.created_at)}</TableCell>

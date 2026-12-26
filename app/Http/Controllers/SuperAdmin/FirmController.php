@@ -50,6 +50,7 @@ class FirmController extends Controller
                 'users_count' => $firm->users_count,
                 'matters_count' => $firm->matters_count,
                 'sra_audit_ready_enabled' => (bool) $firm->sra_audit_ready_enabled,
+                'cloud_import_enabled' => (bool) $firm->cloud_import_enabled,
                 'created_at' => $firm->created_at,
             ]),
         ]);
@@ -90,6 +91,31 @@ class FirmController extends Controller
         return back()->with('success', $enabled
             ? "SRA Audit Ready is now on for {$firm->name}."
             : "SRA Audit Ready is now off for {$firm->name}.");
+    }
+
+    public function updateCloudImport(Request $request, Firm $firm): RedirectResponse
+    {
+        abort_unless($request->user()->hasRole('super_admin'), 403);
+
+        $validated = $request->validate([
+            'enabled' => ['required', 'boolean'],
+        ]);
+
+        $enabled = (bool) $validated['enabled'];
+        $firm->forceFill(['cloud_import_enabled' => $enabled])->save();
+
+        activity()
+            ->causedBy($request->user())
+            ->performedOn($firm)
+            ->withProperties([
+                'firm_id' => $firm->id,
+                'enabled' => $enabled,
+            ])
+            ->log($enabled ? 'cloud_import_enabled' : 'cloud_import_disabled');
+
+        return back()->with('success', $enabled
+            ? "OneDrive / SharePoint Direct Import is now on for {$firm->name}."
+            : "OneDrive / SharePoint Direct Import is now off for {$firm->name}.");
     }
 
     public function store(Request $request): RedirectResponse

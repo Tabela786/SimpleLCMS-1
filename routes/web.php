@@ -354,6 +354,9 @@ Route::middleware(['auth', 'requires.two.factor', 'verified', 'set.tenant', 'red
     // checks the import permission (and the accounts permission for balances).
     Route::prefix('settings/import')->name('settings.import.')->group(function () {
         Route::get('/', [DataImportController::class, 'index'])->name('index');
+        Route::get('/cloud/browse', [\App\Http\Controllers\CloudImportController::class, 'browse'])->name('cloud.browse');
+        Route::post('/cloud/preview', [\App\Http\Controllers\CloudImportController::class, 'preview'])->name('cloud.preview');
+        Route::post('/cloud/import', [\App\Http\Controllers\CloudImportController::class, 'import'])->middleware('throttle:10,1')->name('cloud.import');
         Route::get('/guide', [DataImportController::class, 'guide'])->name('guide');
         Route::get('/templates/{type}', [DataImportController::class, 'template'])->name('template');
         Route::post('/', [DataImportController::class, 'store'])->name('store');
@@ -421,6 +424,9 @@ Route::middleware(['auth', 'requires.two.factor', 'verified', 'set.tenant', 'red
     Route::get('/integrations/microsoft/connect', [\App\Http\Controllers\MicrosoftIntegrationController::class, 'connect'])->name('integrations.microsoft.connect');
     Route::get('/integrations/microsoft/callback', [\App\Http\Controllers\MicrosoftIntegrationController::class, 'callback'])->name('integrations.microsoft.callback');
     Route::delete('/integrations/microsoft/disconnect', [\App\Http\Controllers\MicrosoftIntegrationController::class, 'disconnect'])->name('integrations.microsoft.disconnect');
+    Route::get('/integrations/microsoft/cloud/connect', [\App\Http\Controllers\CloudImportController::class, 'connect'])->name('integrations.microsoft.cloud.connect');
+    Route::get('/integrations/microsoft/cloud/callback', [\App\Http\Controllers\CloudImportController::class, 'callback'])->name('integrations.microsoft.cloud.callback');
+    Route::delete('/integrations/microsoft/cloud/disconnect', [\App\Http\Controllers\CloudImportController::class, 'disconnect'])->name('integrations.microsoft.cloud.disconnect');
     Route::post('/matters/{matter}/emails/send', [\App\Http\Controllers\MatterEmailController::class, 'send'])->middleware('throttle:10,1')->name('matters.emails.send');
     Route::get('/matters/{matter}/emails/search', [\App\Http\Controllers\MatterEmailController::class, 'search'])->name('matters.emails.search');
     Route::post('/matters/{matter}/emails/file', [\App\Http\Controllers\MatterEmailController::class, 'file'])->name('matters.emails.file');
@@ -468,6 +474,7 @@ Route::middleware(['auth', 'requires.two.factor', 'verified', 'role:super_admin'
     Route::get('/firms/{firm}', [SuperAdminFirmController::class, 'show'])->name('firms.show');
     Route::put('/firms/{firm}', [SuperAdminFirmController::class, 'update'])->name('firms.update');
     Route::put('/firms/{firm}/sra-audit-ready', [SuperAdminFirmController::class, 'updateSraAuditReady'])->name('firms.sra-audit-ready');
+    Route::put('/firms/{firm}/cloud-import', [SuperAdminFirmController::class, 'updateCloudImport'])->name('firms.cloud-import');
     Route::delete('/firms/{firm}', [SuperAdminFirmController::class, 'destroy'])->name('firms.destroy');
 
     Route::get('/users', [SuperAdminUserController::class, 'index'])->name('users.index');

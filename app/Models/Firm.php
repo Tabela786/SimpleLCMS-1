@@ -54,6 +54,7 @@ class Firm extends Model
             'vat_registered' => 'boolean',
             'invoice_reminders_enabled' => 'boolean',
             'sra_audit_ready_enabled' => 'boolean',
+            'cloud_import_enabled' => 'boolean',
             'credit_note_sequence' => 'integer',
             'matter_sequence' => 'integer',
             'client_sequence' => 'integer',

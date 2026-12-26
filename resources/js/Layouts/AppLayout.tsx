@@ -112,7 +112,7 @@ const adminItems: NavItem[] = [
             { label: 'Roles',      href: '/settings?section=roles',     icon: Shield,      routeName: 'settings.roles', adminOnly: true },
             { label: 'Firm Setup', href: '/settings?section=company',   icon: Building2,  routeName: 'settings.company', adminOnly: true },
             { label: 'Letter templates', href: '/settings?section=letters', icon: FileText, routeName: 'settings.letters', adminOnly: true },
-            { label: 'Import data', href: '/settings/import', icon: Upload, routeName: 'settings.import', adminOnly: true, permission: 'manage_data_import' },
+            { label: 'Import data', href: '/settings/import', icon: Upload, routeName: 'settings.import', roles: ['firm_admin', 'partner', 'super_admin'] },
             { label: 'API guide', href: '/settings/import/guide', icon: BookOpen, routeName: 'settings.import.guide', adminOnly: true, permission: 'manage_data_import' },
             { label: 'Health check', href: '/settings?section=health', icon: ShieldAlert, routeName: 'settings.health', adminOnly: true },
         ] },
