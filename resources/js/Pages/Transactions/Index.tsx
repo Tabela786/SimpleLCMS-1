@@ -1,7 +1,6 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
-import { CollapsiblePanel } from '@/components/CollapsiblePanel';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
     Table, TableHeader, TableHeaderRow, TableBody, TableFooter, TableRow, TableHead, TableCell, SortableTh,
@@ -193,7 +192,7 @@ export default function TransactionsIndex({ transactions, stats, matters, openIn
         <AppLayout title="Transactions">
             <Head title="Transactions" />
 
-            <div className="flex items-center justify-between mb-6">
+            <div className="flex items-center justify-between mb-4">
                 <div className="flex flex-wrap items-center gap-2">
                     <h1 className="text-2xl font-extrabold tracking-tight">Transactions</h1>
                     <AccountBadge account="office" />
@@ -206,9 +205,8 @@ export default function TransactionsIndex({ transactions, stats, matters, openIn
                 )}
             </div>
 
-            {/* Receipt totals. Date filters below still narrow the list when this is closed. */}
-            <CollapsiblePanel>
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {/* Receipt totals. Date filters below still narrow the list. */}
+            <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
                 {statsCards.map((s) => (
                     <button
                         key={s.label}
@@ -230,7 +228,6 @@ export default function TransactionsIndex({ transactions, stats, matters, openIn
                     </button>
                 ))}
             </div>
-            </CollapsiblePanel>
 
             {/* Filters */}
             <div className="flex flex-wrap items-center gap-3 mb-4">
@@ -241,7 +238,7 @@ export default function TransactionsIndex({ transactions, stats, matters, openIn
                     placeholder="All matters"
                     searchPlaceholder="Type matter name or ref…"
                     emptyText="No matters found."
-                    className="w-52 h-9"
+                    className="w-52"
                 />
 
                 <Select value={filters.method || '_all'} onValueChange={(v) => setFilter('method', v)}>
@@ -254,14 +251,22 @@ export default function TransactionsIndex({ transactions, stats, matters, openIn
                     </SelectContent>
                 </Select>
 
-                <Input
-                    type="date" className="w-36 h-9" value={filters.date_from ?? ''}
-                    onChange={(e) => setFilter('date_from', e.target.value)}
-                />
-                <Input
-                    type="date" className="w-36 h-9" value={filters.date_to ?? ''}
-                    onChange={(e) => setFilter('date_to', e.target.value)}
-                />
+                <div className="flex h-9 items-center gap-1.5">
+                    <Label htmlFor="transaction-date-from" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">From</Label>
+                    <Input
+                        id="transaction-date-from"
+                        type="date" className="w-36 h-9" value={filters.date_from ?? ''}
+                        onChange={(e) => setFilter('date_from', e.target.value)}
+                    />
+                </div>
+                <div className="flex h-9 items-center gap-1.5">
+                    <Label htmlFor="transaction-date-to" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">To</Label>
+                    <Input
+                        id="transaction-date-to"
+                        type="date" className="w-36 h-9" value={filters.date_to ?? ''}
+                        onChange={(e) => setFilter('date_to', e.target.value)}
+                    />
+                </div>
             </div>
 
             {/* Table */}

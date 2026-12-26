@@ -157,6 +157,48 @@ TXT;
         Mail::assertNothingSent();
     }
 
+    public function test_a_draft_letter_can_be_discarded_and_a_sent_letter_cannot(): void
+    {
+        Mail::fake();
+        [$firm, $admin] = $this->createFirmAndAdmin();
+        $matter = $this->openMatter($admin, $this->client($firm, 'Ann Example', 'ann@example.test'), 'employment');
+        $draft = $this->letter($matter, 'client_care');
+        $authority = $this->letter($matter, 'authority');
+
+        $this->actingAsUser($admin)->get("/matters/{$matter->id}")
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Matters/Show')
+                ->has('letters', 2)
+                ->where('letters.0.kind_label', 'Client care letter')
+                ->where('letters.1.kind_label', 'Letter of authority'));
+
+        $this->actingAsUser($admin)
+            ->delete("/matters/{$matter->id}/letters/{$draft->id}")
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertNull(MatterLetter::acrossAllFirms()->find($draft->id));
+
+        $this->actingAsUser($admin)->post("/matters/{$matter->id}/letters/{$authority->id}/send", [
+            'confirmed' => true,
+        ])->assertRedirect();
+
+        $this->actingAsUser($admin)
+            ->delete("/matters/{$matter->id}/letters/{$authority->id}")
+            ->assertRedirect()
+            ->assertSessionHas('error');
+
+        $this->assertSame(MatterLetter::STATUS_SENT, $authority->fresh()->status);
+
+        [, $otherAdmin] = $this->createFirmAndAdmin();
+        $this->actingAsUser($otherAdmin)
+            ->delete("/matters/{$matter->id}/letters/{$authority->id}")
+            ->assertNotFound();
+
+        Mail::assertSent(MatterLetterMail::class);
+    }
+
     public function test_send_emails_the_client_from_the_firm_address_and_is_logged(): void
     {
         Mail::fake();

@@ -94,7 +94,7 @@ export default function AccountsIndex({ entries, summary, firmAccount, clientAcc
         <AppLayout title="Accounts">
             <Head title="Accounts" />
 
-            <div className="flex items-center justify-between mb-6">
+            <div className="flex items-center justify-between mb-4">
                 <div>
                     <div className="flex flex-wrap items-center gap-2">
                         <h1 className="text-2xl font-extrabold tracking-tight">Accounts</h1>
@@ -105,7 +105,7 @@ export default function AccountsIndex({ entries, summary, firmAccount, clientAcc
             </div>
 
             {/* Tab Navigation */}
-            <div className="flex items-center gap-1 mb-6 p-1 rounded-xl bg-muted/50 border border-border/40 w-fit">
+            <div className="flex items-center gap-1 mb-4 p-1 rounded-xl bg-muted/50 border border-border/40 w-fit">
                 {TABS.map((t) => (
                     <button
                         key={t.id}
@@ -363,7 +363,7 @@ export default function AccountsIndex({ entries, summary, firmAccount, clientAcc
                             placeholder="All matters"
                             searchPlaceholder="Type matter name or ref…"
                             emptyText="No matters found."
-                            className="w-52 h-9"
+                            className="w-52"
                         />
                     </div>
 

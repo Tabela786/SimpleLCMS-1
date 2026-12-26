@@ -114,7 +114,7 @@ export default function ReportsIndex({ financialSummary, timeByUser, mattersByPr
         <AppLayout title="Reports">
             <Head title="Reports" />
 
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                 <div>
                     <h1 className="text-2xl font-extrabold tracking-tight">Reports</h1>
                     <p className="text-sm text-muted-foreground mt-1">Financial, time and matter analytics — filter by timeframe, matter, and team.</p>
@@ -127,7 +127,7 @@ export default function ReportsIndex({ financialSummary, timeByUser, mattersByPr
             </div>
 
             {/* Enterprise Filter Bar */}
-            <Card className="surface-card border border-border/60 mb-6">
+            <Card className="surface-card border border-border/60 mb-4">
                 <CardContent className="p-4 space-y-4">
                     {/* Row 1: timeframe pills + custom dates */}
                     <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
@@ -142,10 +142,15 @@ export default function ReportsIndex({ financialSummary, timeByUser, mattersByPr
                                 ))}
                             </div>
                             {timeframe === 'custom' && (
-                                <div className="flex gap-2 pt-1">
-                                    <Input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} className="h-9 rounded-xl w-[160px]" />
-                                    <span className="self-center text-muted-foreground">—</span>
-                                    <Input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} className="h-9 rounded-xl w-[160px]" />
+                                <div className="flex flex-wrap items-center gap-2 pt-1">
+                                    <div className="flex h-9 items-center gap-1.5">
+                                        <Label htmlFor="report-date-from" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">From</Label>
+                                        <Input id="report-date-from" type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} className="h-9 rounded-xl w-[160px]" />
+                                    </div>
+                                    <div className="flex h-9 items-center gap-1.5">
+                                        <Label htmlFor="report-date-to" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">To</Label>
+                                        <Input id="report-date-to" type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} className="h-9 rounded-xl w-[160px]" />
+                                    </div>
                                 </div>
                             )}
                         </div>
@@ -165,7 +170,7 @@ export default function ReportsIndex({ financialSummary, timeByUser, mattersByPr
                                 placeholder="All matters"
                                 searchPlaceholder="Type matter name or ref…"
                                 emptyText="No matters found."
-                                className="h-9"
+                                className="h-11 sm:h-10"
                             />
                         </div>
                         <div className="space-y-1.5">
@@ -216,7 +221,7 @@ export default function ReportsIndex({ financialSummary, timeByUser, mattersByPr
             </Card>
 
             {/* Tab bar */}
-            <div className="flex gap-2 mb-6 border-b border-border/60 overflow-x-auto">
+            <div className="flex gap-2 mb-4 border-b border-border/60 overflow-x-auto">
                 {tabs.map((t) => (
                     <button key={t.key} onClick={() => handleTabSwitch(t.key)}
                         className={cn('flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap transition-colors', tab === t.key ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}>
@@ -228,7 +233,7 @@ export default function ReportsIndex({ financialSummary, timeByUser, mattersByPr
             {tab === 'financial' && (
                 <div className="space-y-6">
                     <AccountBadge account="office" />
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 mb-6">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 mb-4">
                         {[
                             { label: 'Total Invoiced', value: formatCurrency(financialSummary.total_invoiced), sub: hasActiveFilters ? 'Filtered' : 'All time', icon: PoundSterling, iconBg: 'bg-blue-50', iconColor: 'text-blue-600' },
                             { label: 'Total Collected', value: formatCurrency(financialSummary.total_collected), sub: 'Payments received', icon: TrendingUp, iconBg: 'bg-emerald-50', iconColor: 'text-emerald-600' },

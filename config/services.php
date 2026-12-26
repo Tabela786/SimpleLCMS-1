@@ -37,7 +37,10 @@ return [
     'microsoft' => [
         'client_id' => env('MICROSOFT_CLIENT_ID'),
         'client_secret' => env('MICROSOFT_CLIENT_SECRET'),
-        'redirect' => env('MICROSOFT_REDIRECT_URI'),
+        'tenant_id' => env('MICROSOFT_TENANT_ID', 'common'),
+        'redirect' => env('MICROSOFT_REDIRECT_URI', rtrim((string) env('APP_URL', ''), '/').'/integrations/microsoft/callback'),
+        'cloud_redirect' => env('MICROSOFT_CLOUD_REDIRECT_URI', rtrim((string) env('APP_URL', ''), '/').'/integrations/microsoft/cloud/callback'),
+        'cloud_import_demo' => (bool) env('CLOUD_IMPORT_DEMO', false),
     ],
 
     'slack' => [

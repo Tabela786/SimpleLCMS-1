@@ -16,7 +16,7 @@ class StarterPackService
     {
         if (! StarterPacks::isPack($pack)) {
             throw ValidationException::withMessages([
-                'starter_pack' => 'Choose Immigration, Employment, Family or Civil Litigation, or skip the starter pack.',
+                'starter_pack' => 'Choose a starter pack, or skip it.',
             ]);
         }
 

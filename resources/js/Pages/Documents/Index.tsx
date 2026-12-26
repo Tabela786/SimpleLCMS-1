@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import AppLayout from '@/Layouts/AppLayout';
 import { Card, CardContent } from '@/components/ui/card';
@@ -13,18 +13,41 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Combobox } from '@/components/ui/combobox';
 import { formatDate, formatDateTime, cn, matterComboboxOptions, hasAnyPermission, shortName, sanitizeUploadFilename } from '@/lib/utils';
-import { ArrowLeft, ChevronDown, Download, Eye, FileText, Folder, FolderOpen, Paperclip, Search, Trash2, Upload, X } from 'lucide-react';
+import { ArrowLeft, ChevronDown, Download, Eye, FileText, Folder, FolderOpen, LayoutGrid, LayoutList, Paperclip, Search, Trash2, Upload, X } from 'lucide-react';
 import type { Document, PaginatedData, PageProps } from '@/types';
 import { useUploadQueue } from '@/hooks/useUploadQueue';
 import { UploadQueueList } from '@/components/documents/UploadQueueList';
 import { SuggestedDocumentNames } from '@/components/documents/SuggestedDocumentNames';
+const DocumentPreview = lazy(() => import('@/components/documents/DocumentPreview'));
 import { namedUploadsFromFiles, refreshSuggestedNames, type NamedUpload } from '@/lib/documentName';
 
-interface Props {
-    documents: PaginatedData<Document & { matter?: { id: string; name: string }; uploadedBy?: { full_name: string } }>;
-    matters: { id: string; name: string; matter_number: string }[];
-    filters: { matter_id?: string; search?: string };
+interface MatchingFolder {
+    path: string;
+    name: string;
+    document_count: number;
+    matter_id: string;
+    matter_name?: string | null;
+    matter_number?: string | null;
 }
+
+interface RecentDocument {
+    id: string;
+    name: string;
+    created_at?: string | null;
+    matter_id: string;
+    matter_name?: string | null;
+    matter_number?: string | null;
+}
+
+interface Props {
+    documents: PaginatedData<Document & { matter?: { id: string; name: string; matter_number?: string; status?: string }; uploadedBy?: { full_name: string } }>;
+    matching_folders?: MatchingFolder[];
+    recent_documents?: RecentDocument[];
+    matters: { id: string; name: string; matter_number: string; status?: string }[];
+    filters: { matter_id?: string; search?: string; status?: string };
+}
+
+const VIEW_KEY = 'documents-view';
 
 function formatBytes(bytes: number | null): string {
     if (!bytes) return '—';
@@ -38,7 +61,7 @@ const visibilityBadgeStyles: Record<string, string> = {
     secondary: 'bg-muted text-muted-foreground border-border',
 };
 
-export default function DocumentsIndex({ documents, matters, filters }: Props) {
+export default function DocumentsIndex({ documents, matching_folders = [], recent_documents = [], matters, filters }: Props) {
     const { auth } = usePage<PageProps>().props;
     // Backend DocumentController mirrors these (module permission plus
     // matter assignment and the closed-file freeze, checked server-side).
@@ -48,7 +71,21 @@ export default function DocumentsIndex({ documents, matters, filters }: Props) {
     const [uploadModalOpen, setUploadModalOpen] = useState(false);
     const fileRef = useRef<HTMLInputElement>(null);
     const [viewerDoc, setViewerDoc] = useState<{ id: string; name: string; mime_type?: string } | null>(null);
+    const [modalDropActive, setModalDropActive] = useState(false);
     const [activeFolder, setActiveFolder] = useState<string | null>(null);
+    const [pendingFolder, setPendingFolder] = useState<string | null>(null);
+    const [view, setView] = useState<'list' | 'grid'>('list');
+    const statusFilter = filters.status === 'closed' || filters.status === 'all' ? filters.status : 'active';
+
+    useEffect(() => {
+        const saved = window.localStorage.getItem(VIEW_KEY);
+        if (saved === 'grid' || saved === 'list') setView(saved);
+    }, []);
+
+    const chooseView = (next: 'list' | 'grid') => {
+        setView(next);
+        window.localStorage.setItem(VIEW_KEY, next);
+    };
 
     const [uploadMatterId, setUploadMatterId] = useState('');
     const [pendingDocs, setPendingDocs] = useState<NamedUpload[]>([]);
@@ -109,7 +146,7 @@ export default function DocumentsIndex({ documents, matters, filters }: Props) {
             // reload() always preserves scroll and state -- that is what
             // distinguishes it from a full visit -- so there is nothing else
             // to set here beyond which prop to refresh.
-            router.reload({ only: ['documents'] });
+            router.reload({ only: ['documents', 'recent_documents'] });
         },
     });
 
@@ -172,11 +209,17 @@ export default function DocumentsIndex({ documents, matters, filters }: Props) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [search]);
 
+    useEffect(() => {
+        if (!pendingFolder || (filters.search ?? '').trim() !== '') return;
+        setActiveFolder(pendingFolder);
+        setPendingFolder(null);
+    }, [filters.search, pendingFolder]);
+
     return (
         <AppLayout title="Documents">
             <Head title="Documents" />
 
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                 <div>
                     <h1 className="text-2xl font-extrabold tracking-tight">Documents</h1>
                     <p className="text-sm text-muted-foreground mt-1">All matters share a dedicated folder — uploads from a matter go to its own folder automatically.</p>
@@ -190,13 +233,13 @@ export default function DocumentsIndex({ documents, matters, filters }: Props) {
             </div>
 
             {/* Filters */}
-            <Card className="rounded-2xl border border-border/60 bg-card shadow-sm mb-5">
+            <Card className="rounded-2xl border border-border/60 bg-card shadow-sm mb-4">
                 <CardContent className="p-4 flex flex-wrap items-center gap-3">
                     <div className="relative w-full sm:w-64">
                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                         <Input
                             className="pl-9 h-9 rounded-xl"
-                            placeholder="Search documents…"
+                            placeholder="Search documents or folders…"
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
                         />
@@ -211,18 +254,79 @@ export default function DocumentsIndex({ documents, matters, filters }: Props) {
                         placeholder="All matters"
                         searchPlaceholder="Type matter name or ref…"
                         emptyText="No matters found."
-                        className="w-64 h-9"
+                        className="w-64"
                     />
+                    <div className="flex items-center gap-1 rounded-full border border-border/60 bg-muted/30 p-1">
+                        {(['active', 'closed', 'all'] as const).map((status) => (
+                            <button
+                                key={status}
+                                type="button"
+                                onClick={() => setFilter('status', status)}
+                                className={cn(
+                                    'rounded-full px-3 py-1 text-xs font-semibold capitalize',
+                                    statusFilter === status ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
+                                )}
+                            >
+                                {status}
+                            </button>
+                        ))}
+                    </div>
+                    <div className="ml-auto flex items-center gap-1 rounded-full border border-border/60 bg-muted/30 p-1">
+                        <button
+                            type="button"
+                            onClick={() => chooseView('list')}
+                            className={cn('inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold', view === 'list' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground')}
+                        >
+                            <LayoutList className="h-3.5 w-3.5" /> List
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => chooseView('grid')}
+                            className={cn('inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold', view === 'grid' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground')}
+                        >
+                            <LayoutGrid className="h-3.5 w-3.5" /> Grid
+                        </button>
+                    </div>
                 </CardContent>
             </Card>
 
+            {!search.trim() && !activeFolder && recent_documents.length > 0 && (
+                <Card className="rounded-2xl border border-border/60 bg-card shadow-sm mb-4 overflow-hidden">
+                    <div className="px-4 py-2.5 border-b border-border/60">
+                        <p className="text-sm font-semibold text-foreground">Recent documents</p>
+                    </div>
+                    <div className="divide-y divide-border/40">
+                        {recent_documents.map((doc) => (
+                            <div key={doc.id} className="flex items-center gap-3 px-4 py-2">
+                                <Paperclip className="h-4 w-4 shrink-0 text-muted-foreground" />
+                                <div className="min-w-0 flex-1">
+                                    <p className="truncate text-sm font-medium">{doc.name}</p>
+                                    <p className="truncate text-xs text-muted-foreground">
+                                        {doc.matter_name ?? '—'}
+                                        {doc.created_at ? ` · ${formatDate(doc.created_at)}` : ''}
+                                    </p>
+                                </div>
+                                <Button variant="ghost" size="icon" className="h-7 w-7" title="View" onClick={() => setViewerDoc(doc)}>
+                                    <Eye className="h-3.5 w-3.5" />
+                                </Button>
+                                <Button variant="ghost" size="icon" className="h-7 w-7" title="Download" asChild>
+                                    <a href={`/documents/${doc.id}/download`} download>
+                                        <Download className="h-3.5 w-3.5" />
+                                    </a>
+                                </Button>
+                            </div>
+                        ))}
+                    </div>
+                </Card>
+            )}
+
             <Card className="rounded-2xl border border-border/60 bg-card shadow-sm overflow-hidden">
                 <CardContent className="p-0">
-                    {documents.data.length === 0 ? (
+                    {documents.data.length === 0 && matching_folders.length === 0 ? (
                         <div className="px-6 py-14 text-center">
                             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-muted mb-3"><Paperclip className="h-6 w-6 text-muted-foreground/50" /></div>
                             <p className="text-sm font-semibold text-foreground">{search.trim() ? 'No documents match your search' : 'No documents found'}</p>
-                            <p className="text-xs text-muted-foreground mt-1">{search.trim() ? 'Try a different file name.' : 'Upload the first file — it will be saved to the matter\u2019s own folder.'}</p>
+                            <p className="text-xs text-muted-foreground mt-1">{search.trim() ? 'Try a different file name or folder.' : 'Upload the first file — it will be saved to the matter\u2019s own folder.'}</p>
                         </div>
                     ) : (
                         (() => {
@@ -231,9 +335,15 @@ export default function DocumentsIndex({ documents, matters, filters }: Props) {
                             // We need: top-level = matter folders, then subfolders nested inside.
                             const allDocs = documents.data as any[];
 
-                            // A search spans every folder (the server already
-                            // narrowed the page to matches), so it renders as
-                            // a flat result list instead of the folder tree.
+                            if (pendingFolder) {
+                                return (
+                                    <div className="p-6 text-center text-sm text-muted-foreground">Opening folder…</div>
+                                );
+                            }
+
+                            // A search spans every folder. Matching folders are
+                            // listed first; files appear only when their own
+                            // name, original filename or version matches.
                             const docQuery = search.trim().toLowerCase();
                             const matchingDocs = allDocs;
 
@@ -296,12 +406,17 @@ export default function DocumentsIndex({ documents, matters, filters }: Props) {
                             }));
 
                             if (docQuery) {
+                                const resultCount = matching_folders.length + matchingDocs.length;
+                                const openMatchingFolder = (path: string) => {
+                                    setPendingFolder(path);
+                                    setSearch('');
+                                };
                                 return (
                                     <div>
                                         <div className="flex items-center justify-between gap-2 px-5 py-3 border-b border-border/60 bg-muted/20">
                                             <p className="text-xs text-muted-foreground">
-                                                <span className="font-semibold text-foreground tabular-nums">{matchingDocs.length}</span>
-                                                {' '}result{matchingDocs.length !== 1 ? 's' : ''} for &ldquo;{search.trim()}&rdquo;
+                                                <span className="font-semibold text-foreground tabular-nums">{resultCount}</span>
+                                                {' '}result{resultCount !== 1 ? 's' : ''} for &ldquo;{search.trim()}&rdquo;
                                             </p>
                                             <button
                                                 type="button"
@@ -311,12 +426,31 @@ export default function DocumentsIndex({ documents, matters, filters }: Props) {
                                                 Clear
                                             </button>
                                         </div>
-                                        {matchingDocs.length === 0 ? (
+                                        {resultCount === 0 ? (
                                             <div className="p-6 text-center text-sm text-muted-foreground">No documents match your search.</div>
                                         ) : (
                                             <div className="divide-y divide-border/40">
+                                                {matching_folders.map((folder) => (
+                                                    <button
+                                                        key={`${folder.matter_id}-${folder.path}`}
+                                                        type="button"
+                                                        onClick={() => openMatchingFolder(folder.path)}
+                                                        className="flex w-full items-center gap-3 px-5 py-2.5 text-left hover:bg-muted/20 transition-colors"
+                                                    >
+                                                        <Folder className="h-4 w-4 shrink-0 text-[#f59e0b]" />
+                                                        <div className="min-w-0 flex-1">
+                                                            <p className="truncate text-sm font-medium">{folder.name}</p>
+                                                            <p className="truncate text-xs text-muted-foreground">
+                                                                {folder.matter_name ?? '—'}
+                                                                {folder.path !== folder.name ? ` · ${folder.path}` : ''}
+                                                                {' · '}
+                                                                {folder.document_count} document{folder.document_count !== 1 ? 's' : ''}
+                                                            </p>
+                                                        </div>
+                                                    </button>
+                                                ))}
                                                 {matchingDocs.map((doc: any) => (
-                                                    <div key={doc.id} className="px-5 py-3.5 flex items-center gap-3 hover:bg-muted/20 transition-colors">
+                                                    <div key={doc.id} className="px-5 py-2.5 flex items-center gap-3 hover:bg-muted/20 transition-colors">
                                                         <Paperclip className="h-4 w-4 text-muted-foreground shrink-0" />
                                                         <div className="flex-1 min-w-0">
                                                             <p className="text-sm font-medium truncate">{doc.name}</p>
@@ -328,6 +462,7 @@ export default function DocumentsIndex({ documents, matters, filters }: Props) {
                                                                 ) : (
                                                                     '—'
                                                                 )}
+                                                                {doc.folder ? ` · ${doc.folder}` : ''}
                                                                 {' · '}
                                                                 {doc.uploadedBy?.full_name ? shortName(doc.uploadedBy.full_name) : '—'} · {formatDateTime(doc.created_at)} · {formatBytes(doc.size_bytes ?? doc.size)}
                                                             </p>
@@ -385,7 +520,7 @@ export default function DocumentsIndex({ documents, matters, filters }: Props) {
                                         </div>
 
                                         {/* Subfolders */}
-                                        {subfolders.length > 0 && (
+                                        {subfolders.length > 0 && view === 'grid' && (
                                             <div className="p-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 border-b border-border/40">
                                                 {subfolders.map((sf) => (
                                                     <button
@@ -401,6 +536,22 @@ export default function DocumentsIndex({ documents, matters, filters }: Props) {
                                                 ))}
                                             </div>
                                         )}
+                                        {subfolders.length > 0 && view === 'list' && (
+                                            <div className="divide-y divide-border/40 border-b border-border/40">
+                                                {subfolders.map((sf) => (
+                                                    <button
+                                                        key={sf.fullPath}
+                                                        type="button"
+                                                        onClick={() => setActiveFolder(sf.fullPath)}
+                                                        className="flex w-full items-center gap-3 px-5 py-2.5 text-left hover:bg-muted/20"
+                                                    >
+                                                        <Folder className="h-4 w-4 shrink-0 text-[#f59e0b]" />
+                                                        <span className="min-w-0 flex-1 truncate text-sm font-medium">{sf.name}</span>
+                                                        <span className="text-xs text-muted-foreground tabular-nums">{sf.count} folder{sf.count !== 1 ? 's' : ''}</span>
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        )}
 
                                         {/* Files in this folder */}
                                         {docsInFolder.length === 0 && subfolders.length === 0 ? (
@@ -408,7 +559,7 @@ export default function DocumentsIndex({ documents, matters, filters }: Props) {
                                         ) : (
                                             <div className="divide-y divide-border/40">
                                                 {docsInFolder.map((doc: any) => (
-                                                    <div key={doc.id} className="px-5 py-3.5 flex items-center gap-3 hover:bg-muted/20 transition-colors">
+                                                    <div key={doc.id} className="px-5 py-2.5 flex items-center gap-3 hover:bg-muted/20 transition-colors">
                                                         <Paperclip className="h-4 w-4 text-muted-foreground shrink-0" />
                                                         <div className="flex-1 min-w-0">
                                                             <p className="text-sm font-medium truncate">{doc.name}</p>
@@ -451,6 +602,62 @@ export default function DocumentsIndex({ documents, matters, filters }: Props) {
                             }
 
                             // ── Top-level: show only matter folders ──
+                            const folderDetails = (fullPath: string) => {
+                                const inFolder = allDocs.filter((doc: any) => {
+                                    const folder = doc.folder || doc.matter?.name || '';
+                                    return folder === fullPath || folder.startsWith(fullPath + '/');
+                                });
+                                const matter = inFolder[0]?.matter;
+                                const updated = inFolder
+                                    .map((doc: any) => doc.updated_at || doc.created_at)
+                                    .filter(Boolean)
+                                    .sort()
+                                    .at(-1);
+                                const closed = matter?.status === 'closed' || matter?.status === 'archived';
+                                return {
+                                    matter,
+                                    updated,
+                                    closed,
+                                    count: inFolder.length,
+                                };
+                            };
+
+                            if (view === 'list') {
+                                return (
+                                    <div className="divide-y divide-border/40">
+                                        {subfolders.map((sf) => {
+                                            const details = folderDetails(sf.fullPath);
+                                            return (
+                                                <button
+                                                    key={sf.fullPath}
+                                                    type="button"
+                                                    onClick={() => setActiveFolder(sf.fullPath)}
+                                                    className="flex w-full items-center gap-3 px-5 py-2.5 text-left hover:bg-muted/20"
+                                                >
+                                                    <Folder className="h-4 w-4 shrink-0 text-[#f59e0b]" />
+                                                    <div className="min-w-0 flex-1">
+                                                        <p className="truncate text-sm font-medium">{sf.name}</p>
+                                                        <p className="truncate text-xs text-muted-foreground">
+                                                            {details.matter?.matter_number ?? '—'}
+                                                            {details.updated ? ` · ${formatDate(details.updated)}` : ''}
+                                                        </p>
+                                                    </div>
+                                                    <span className={cn(
+                                                        'hidden sm:inline-flex rounded-full border px-2 py-0.5 text-xs font-medium',
+                                                        details.closed ? 'border-border bg-muted text-muted-foreground' : 'border-emerald-200 bg-emerald-50 text-emerald-800',
+                                                    )}>
+                                                        {details.closed ? 'Closed' : 'Active'}
+                                                    </span>
+                                                    <span className="text-xs text-muted-foreground tabular-nums shrink-0">
+                                                        {details.count} file{details.count !== 1 ? 's' : ''}
+                                                    </span>
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                );
+                            }
+
                             return (
                                 <div className="p-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
                                     {subfolders.map((sf) => (
@@ -462,7 +669,7 @@ export default function DocumentsIndex({ documents, matters, filters }: Props) {
                                         >
                                             <Folder className="h-12 w-12 text-[#f59e0b] group-hover:text-[#d97706] transition-colors" />
                                             <span className="text-sm font-semibold leading-tight line-clamp-2 break-words w-full">{sf.name}</span>
-                                            <span className="text-xs text-muted-foreground tabular-nums">{sf.count} file{sf.count !== 1 ? 's' : ''}</span>
+                                            <span className="text-xs text-muted-foreground tabular-nums">{folderDetails(sf.fullPath).count} file{folderDetails(sf.fullPath).count !== 1 ? 's' : ''}</span>
                                         </button>
                                     ))}
                                 </div>
@@ -568,8 +775,19 @@ export default function DocumentsIndex({ documents, matters, filters }: Props) {
                                     'flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-6 text-center transition-all',
                                     !uploadMatterId
                                         ? 'cursor-not-allowed border-border/40 bg-muted/30 opacity-50'
-                                        : 'cursor-pointer border-primary/30 bg-primary/[0.03] hover:border-primary/60 hover:bg-primary/[0.06]',
+                                        : modalDropActive
+                                            ? 'cursor-pointer border-primary bg-primary/10'
+                                            : 'cursor-pointer border-primary/30 bg-primary/[0.03] hover:border-primary/60 hover:bg-primary/[0.06]',
                                 )}
+                                onDragEnter={(event) => { event.preventDefault(); if (uploadMatterId) setModalDropActive(true); }}
+                                onDragOver={(event) => { event.preventDefault(); if (uploadMatterId) setModalDropActive(true); }}
+                                onDragLeave={(event) => { event.preventDefault(); setModalDropActive(false); }}
+                                onDrop={(event) => {
+                                    event.preventDefault();
+                                    setModalDropActive(false);
+                                    if (!uploadMatterId) return;
+                                    handleFilesChosen(event.dataTransfer.files);
+                                }}
                             >
                                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10">
                                     <Upload className="h-5 w-5 text-primary" />
@@ -623,57 +841,10 @@ export default function DocumentsIndex({ documents, matters, filters }: Props) {
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
-            {/* ── Document Viewer Modal ── */}
             {viewerDoc && (
-                <Dialog open={!!viewerDoc} onOpenChange={() => setViewerDoc(null)}>
-                    <DialogContent className="max-w-5xl w-full h-[90vh] flex flex-col p-0 gap-0 [&>button]:hidden">
-                        <div className="flex items-center justify-between px-5 py-3 border-b shrink-0">
-                            <div className="flex items-center gap-2 min-w-0">
-                                <Paperclip className="h-4 w-4 text-muted-foreground shrink-0" />
-                                <span className="text-sm font-medium truncate">{viewerDoc.name}</span>
-                            </div>
-                            <div className="flex items-center gap-2 shrink-0 ml-4">
-                                <Button variant="outline" size="sm" asChild>
-                                    <a href={`/documents/${viewerDoc.id}/download`} download>
-                                        <Download className="h-3.5 w-3.5 mr-1" />
-                                        Download
-                                    </a>
-                                </Button>
-                                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setViewerDoc(null)}>
-                                    <X className="h-4 w-4" />
-                                </Button>
-                            </div>
-                        </div>
-                        <div className="flex-1 overflow-hidden bg-muted/20">
-                            {viewerDoc.mime_type?.startsWith('image/') ? (
-                                <div className="h-full flex items-center justify-center p-6">
-                                    <img
-                                        src={`/documents/${viewerDoc.id}/view`}
-                                        alt={viewerDoc.name}
-                                        className="max-h-full max-w-full object-contain rounded shadow"
-                                    />
-                                </div>
-                            ) : viewerDoc.mime_type === 'application/pdf' || !viewerDoc.mime_type ? (
-                                <iframe
-                                    src={`/documents/${viewerDoc.id}/view`}
-                                    title={viewerDoc.name}
-                                    className="w-full h-full border-0"
-                                />
-                            ) : (
-                                <div className="h-full flex flex-col items-center justify-center gap-4 text-muted-foreground">
-                                    <FileText className="h-16 w-16 text-muted-foreground/30" />
-                                    <p className="text-sm">Preview not available for this file type.</p>
-                                    <Button variant="outline" size="sm" asChild>
-                                        <a href={`/documents/${viewerDoc.id}/download`} download>
-                                            <Download className="h-3.5 w-3.5 mr-1" />
-                                            Download to view
-                                        </a>
-                                    </Button>
-                                </div>
-                            )}
-                        </div>
-                    </DialogContent>
-                </Dialog>
+                <Suspense fallback={null}>
+                    <DocumentPreview documentId={viewerDoc.id} name={viewerDoc.name} onClose={() => setViewerDoc(null)} />
+                </Suspense>
             )}
         </AppLayout>
     );

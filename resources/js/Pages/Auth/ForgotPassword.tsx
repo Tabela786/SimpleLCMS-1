@@ -37,18 +37,19 @@ export default function ForgotPassword({ status }: Props) {
                         value={data.email}
                         onChange={(e) => setData('email', e.target.value)}
                         placeholder="you@lawfirm.co.uk"
+                        className="h-11 rounded-[8px] border-[#D5DCE0] bg-white px-3 text-sm shadow-none focus-visible:ring-2 focus-visible:ring-[#007A78] focus-visible:ring-offset-0"
                     />
                     {errors.email && <p className="text-xs text-destructive">{errors.email}</p>}
                 </div>
 
-                <Button type="submit" className="w-full" disabled={processing}>
+                <Button type="submit" className="h-[46px] w-full rounded-full bg-[#007A78] font-bold text-white hover:bg-[#006361]" disabled={processing}>
                     {processing ? 'Sending…' : 'Send reset link'}
                 </Button>
             </form>
 
             <p className="mt-4 text-center text-sm text-muted-foreground">
-                <Link href="/login" className="font-medium text-primary hover:underline">
-                    ← Back to sign in
+                <Link href="/login" className="font-medium text-[#007A78] underline underline-offset-2 hover:text-[#006361]">
+                    Back to sign in
                 </Link>
             </p>
         </AuthLayout>

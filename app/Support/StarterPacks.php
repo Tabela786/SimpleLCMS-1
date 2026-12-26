@@ -13,6 +13,10 @@ class StarterPacks
         'employment' => 'Employment',
         'family' => 'Family',
         'civil_litigation' => 'Civil Litigation',
+        'housing' => 'Housing (Landlord / Tenant)',
+        'wills_probate' => 'Wills and Probate',
+        'driving_offences' => 'Driving Offences',
+        'certification' => 'Certification of Documents',
     ];
 
     /**
@@ -81,6 +85,69 @@ class StarterPacks
                     ['title' => 'Letter before claim — target send date', 'days' => 14],
                 ],
             ],
+            'housing' => [
+                'label' => 'Housing (Landlord / Tenant)',
+                'tasks' => [
+                    ['title' => 'Record the ID and AML check', 'days' => 2, 'priority' => 'high'],
+                    ['title' => 'Send the client care letter for review', 'days' => 1, 'priority' => 'high'],
+                    ['title' => 'Send the letter of authority for review', 'days' => 1, 'priority' => 'high'],
+                    ['title' => 'Review the tenancy agreement and any notices', 'days' => 3, 'priority' => 'high'],
+                    ['title' => 'Check Section 8, Section 21 or disrepair limitation and compliance dates', 'days' => 2, 'priority' => 'high'],
+                    ['title' => 'Give initial advice and prepare pre-action correspondence for review', 'days' => 7, 'priority' => 'medium'],
+                    ['title' => 'Send a regular client update', 'days' => 14, 'priority' => 'medium'],
+                ],
+                'key_dates' => [
+                    ['title' => 'Notice or possession date — confirm with the fee earner', 'days' => 14],
+                    ['title' => 'Disrepair or limitation date — confirm and diary it', 'days' => 21],
+                ],
+            ],
+            'wills_probate' => [
+                'label' => 'Wills and Probate',
+                'tasks' => [
+                    ['title' => 'Record the ID and AML check', 'days' => 2, 'priority' => 'high'],
+                    ['title' => 'Send the client care letter for review', 'days' => 1, 'priority' => 'high'],
+                    ['title' => 'Send the letter of authority for review', 'days' => 1, 'priority' => 'high'],
+                    ['title' => 'Take testamentary or estate instructions and check capacity', 'days' => 3, 'priority' => 'high'],
+                    ['title' => 'Draft the will, or collate assets and liabilities', 'days' => 10, 'priority' => 'medium'],
+                    ['title' => 'Complete the IHT and probate application checklist', 'days' => 14, 'priority' => 'medium'],
+                    ['title' => 'Arrange execution or follow up the grant', 'days' => 21, 'priority' => 'medium'],
+                ],
+                'key_dates' => [
+                    ['title' => 'Will execution or signing appointment', 'days' => 14],
+                    ['title' => 'IHT or probate application target', 'days' => 28],
+                ],
+            ],
+            'driving_offences' => [
+                'label' => 'Driving Offences',
+                'tasks' => [
+                    ['title' => 'Record the ID and AML check', 'days' => 2, 'priority' => 'high'],
+                    ['title' => 'Send the client care letter for review', 'days' => 1, 'priority' => 'high'],
+                    ['title' => 'Send the letter of authority for review', 'days' => 1, 'priority' => 'high'],
+                    ['title' => 'Review the NIP, SJPN or summons and the 28-day response deadline', 'days' => 1, 'priority' => 'high'],
+                    ['title' => 'Request prosecution evidence and disclosure', 'days' => 5, 'priority' => 'high'],
+                    ['title' => 'Prepare the plea, mitigation or exceptional hardship bundle', 'days' => 10, 'priority' => 'medium'],
+                    ['title' => 'Prepare for the court hearing', 'days' => 14, 'priority' => 'medium'],
+                ],
+                'key_dates' => [
+                    ['title' => '28-day response deadline — confirm the date', 'days' => 7],
+                    ['title' => 'Court hearing — confirm the date', 'days' => 21],
+                ],
+            ],
+            'certification' => [
+                'label' => 'Certification of Documents',
+                'tasks' => [
+                    ['title' => 'Record the ID and AML check', 'days' => 2, 'priority' => 'high'],
+                    ['title' => 'Send the client care letter for review', 'days' => 1, 'priority' => 'high'],
+                    ['title' => 'Verify the original documents and client photo ID', 'days' => 1, 'priority' => 'high'],
+                    ['title' => 'Check foreign, apostille or FCDO legalisation requirements', 'days' => 2, 'priority' => 'high'],
+                    ['title' => 'Certify the copies and complete the firm certification register entry', 'days' => 3, 'priority' => 'medium'],
+                    ['title' => 'Confirm dispatch or collection with the client', 'days' => 5, 'priority' => 'medium'],
+                ],
+                'key_dates' => [
+                    ['title' => 'Certification appointment or collection date', 'days' => 3],
+                    ['title' => 'Dispatch or legalisation follow-up', 'days' => 7],
+                ],
+            ],
         ];
     }
 
@@ -99,6 +166,7 @@ class StarterPacks
             'employment', 'discrimination' => 'employment',
             'family_law' => 'family',
             'civil_litigation', 'litigation' => 'civil_litigation',
+            'wills_probate' => 'wills_probate',
             default => null,
         };
     }

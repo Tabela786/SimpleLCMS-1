@@ -11,9 +11,20 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class FirmController extends Controller
 {
+    public function logo(Request $request): StreamedResponse
+    {
+        $firm = $request->user()?->firm;
+        abort_unless($firm && filled($firm->logo_path), 404);
+        abort_unless(Str::startsWith($firm->logo_path, 'firm-logos/'.$firm->id.'/'), 404);
+        abort_unless(Storage::disk('public')->exists($firm->logo_path), 404);
+
+        return Storage::disk('public')->response($firm->logo_path);
+    }
+
     public function setup(Request $request): Response
     {
         return Inertia::render('Admin/FirmSetup', [

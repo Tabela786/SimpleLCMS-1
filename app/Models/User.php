@@ -153,6 +153,20 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     /**
+     * OneDrive / SharePoint Direct Import is a firm-admin or partner act.
+     * The Super Admin firm switch is checked separately.
+     */
+    public function canUseCloudImport(): bool
+    {
+        return $this->is_active && ($this->isFirmAdmin() || $this->hasRole('partner'));
+    }
+
+    public function canOpenImportData(): bool
+    {
+        return $this->canImportData() || $this->canUseCloudImport();
+    }
+
+    /**
      * Firm API keys are managed by a firm admin or a partner.
      */
     public function canManageFirmApiKeys(): bool

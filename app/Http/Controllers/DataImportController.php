@@ -309,8 +309,10 @@ class DataImportController extends Controller
 
     private function page(Request $request, ?ImportBatch $batch): Response
     {
-        $user = $this->authorise($request);
+        $user = $request->user();
+        abort_unless($user && $user->canOpenImportData(), 403);
         if ($batch) {
+            abort_unless($user->canImportData(), 403);
             $this->owns($request, $batch);
         }
 
@@ -337,6 +339,8 @@ class DataImportController extends Controller
             'batches' => $batches,
             'canOpeningBalances' => $user->hasPermissionTo('manage_finances'),
             'zipPreview' => session('zip_preview'),
+            'canSpreadsheetImport' => $user->canImportData(),
+            'cloudImport' => $this->cloudImportProps($user),
         ]);
     }
 
@@ -429,6 +433,25 @@ class DataImportController extends Controller
             'failed' => 'Could not continue',
             default => $batch->status,
         };
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function cloudImportProps(User $user): array
+    {
+        $graph = app(\App\Services\CloudImport\MicrosoftCloudGraphService::class);
+        $connection = app(\App\Services\CloudImport\CloudImportService::class)->connectionFor($user);
+
+        return [
+            'enabled' => (bool) $user->firm?->cloud_import_enabled,
+            'configured' => $graph->configured() || $graph->demoEnabled(),
+            'demo' => $graph->demoEnabled(),
+            'callback_url' => $graph->callbackUrl(),
+            'scopes' => ['Files.Read', 'Sites.Read.All'],
+            'connection' => $connection?->present(),
+            'can_use' => $user->canUseCloudImport(),
+        ];
     }
 
     private function authorise(Request $request, bool $opening = false): User

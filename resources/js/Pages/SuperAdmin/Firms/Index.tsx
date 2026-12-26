@@ -30,6 +30,8 @@ interface FirmRow {
     vat_rate: string | number | null;
     users_count: number;
     matters_count: number;
+    sra_audit_ready_enabled?: boolean;
+    cloud_import_enabled?: boolean;
     created_at: string;
 }
 
@@ -145,7 +147,9 @@ export default function FirmsIndex({ firms }: Props) {
         <AppLayout title="Manage Firms">
             <Head title="Manage Firms" />
 
-            <div className="mb-6 flex items-center justify-between">
+            <h1 className="mb-4 text-2xl font-extrabold tracking-tight">Manage Firms</h1>
+
+            <div className="mb-4 flex items-center justify-between">
                 <div>
                     <h2 className="text-lg font-semibold">All Firms</h2>
                     <p className="text-sm text-muted-foreground">{firms.length} firm{firms.length !== 1 ? 's' : ''} registered</p>
@@ -172,6 +176,8 @@ export default function FirmsIndex({ firms }: Props) {
                                         <TableHead>Status</TableHead>
                                         <TableHead>Users</TableHead>
                                         <TableHead>Matters</TableHead>
+                                        <TableHead>SRA Audit Ready</TableHead>
+                                        <TableHead>Cloud Drive Import</TableHead>
                                         <TableHead>Created</TableHead>
                                         <TableHead className="text-right">Actions</TableHead>
                                     </TableHeaderRow>
@@ -198,6 +204,16 @@ export default function FirmsIndex({ firms }: Props) {
                                             </TableCell>
                                             <TableCell>{firm.users_count}</TableCell>
                                             <TableCell>{firm.matters_count}</TableCell>
+                                            <TableCell>
+                                                <Badge variant={firm.sra_audit_ready_enabled ? 'success' : 'secondary'}>
+                                                    {firm.sra_audit_ready_enabled ? 'On' : 'Off'}
+                                                </Badge>
+                                            </TableCell>
+                                            <TableCell>
+                                                <Badge variant={firm.cloud_import_enabled ? 'success' : 'secondary'}>
+                                                    {firm.cloud_import_enabled ? 'On' : 'Off'}
+                                                </Badge>
+                                            </TableCell>
                                             <TableCell className="text-muted-foreground">{formatDate(firm.created_at)}</TableCell>
                                             <TableCell>
                                                 <div className="flex items-center justify-end gap-1">

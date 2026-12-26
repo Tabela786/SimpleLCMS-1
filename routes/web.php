@@ -19,7 +19,9 @@ use App\Http\Controllers\DataImportController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\FileReviewController;
 use App\Http\Controllers\FirmSetupController;
+use App\Http\Controllers\ComplianceRegisterController;
 use App\Http\Controllers\HealthCheckController;
+use App\Http\Controllers\SraAuditReadyController;
 use App\Http\Controllers\HolidayCoverController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\LedgerController;
@@ -58,6 +60,11 @@ Route::get('/', function () {
 
     return redirect()->route('dashboard');
 });
+
+// Public install guide. Guests and signed-in staff can both open it.
+Route::get('/install-app', function () {
+    return inertia('InstallApp');
+})->name('install-app');
 
 // --- Auth ---
 Route::middleware('guest')->group(function () {
@@ -159,6 +166,7 @@ Route::middleware(['auth', 'requires.two.factor'])->group(function () {
 // has not set it up is sent to the setup page rather than anywhere else.
 Route::middleware(['auth', 'requires.two.factor', 'verified', 'set.tenant', 'redirect.super.admin'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/firm/logo', [\App\Http\Controllers\Admin\FirmController::class, 'logo'])->name('firm.logo');
 
     // Matters
     Route::resource('matters', MatterController::class);
@@ -172,6 +180,7 @@ Route::middleware(['auth', 'requires.two.factor', 'verified', 'set.tenant', 'red
     Route::put('/matters/{matter}/status', [MatterController::class, 'updateStatus'])->name('matters.status');
     Route::post('/matters/{matter}/starter-pack', [MatterController::class, 'applyStarterPack'])->name('matters.starter-pack');
     Route::post('/matters/{matter}/aml', [MatterController::class, 'recordAml'])->name('matters.aml');
+    Route::post('/matters/{matter}/client-update', [\App\Http\Controllers\MatterClientUpdateController::class, 'store'])->name('matters.client-update');
     Route::post('/matters/{matter}/closing-letter', [MatterController::class, 'prepareClosingLetter'])->name('matters.closing-letter');
     Route::get('/matters/{matter}/summary', [MatterSummaryController::class, 'show'])->name('matters.summary');
     Route::get('/matters/{matter}/summary/pdf', [MatterSummaryController::class, 'pdf'])->name('matters.summary.pdf');
@@ -187,6 +196,7 @@ Route::middleware(['auth', 'requires.two.factor', 'verified', 'set.tenant', 'red
     Route::post('/matters/{matter}/expenses', [MatterExpenseController::class, 'store'])->name('matters.expenses.store');
     Route::put('/matters/{matter}/expenses/{expense}', [MatterExpenseController::class, 'update'])->name('matters.expenses.update');
     Route::delete('/matters/{matter}/expenses/{expense}', [MatterExpenseController::class, 'destroy'])->name('matters.expenses.destroy');
+    Route::delete('/matters/{matter}/letters/{letter}', [MatterLetterController::class, 'destroy'])->name('matters.letters.destroy');
     Route::get('/matters/{matter}/letters/{letter}/download', [MatterLetterController::class, 'download'])->name('matters.letters.download');
     Route::get('/matters/{matter}/letters/{letter}/preview', [MatterLetterController::class, 'preview'])->name('matters.letters.preview');
     Route::post('/matters/{matter}/letters/{letter}/replace', [MatterLetterController::class, 'replace'])->name('matters.letters.replace');
@@ -203,6 +213,7 @@ Route::middleware(['auth', 'requires.two.factor', 'verified', 'set.tenant', 'red
     // resource, or "missing-surnames" is treated as a contact id.
     Route::get('/contacts/missing-surnames', [ContactController::class, 'missingSurnames'])->name('contacts.missing-surnames');
     Route::resource('contacts', ContactController::class);
+    Route::post('/contacts/{contact}/aml', [\App\Http\Controllers\AmlVerificationController::class, 'store'])->name('contacts.aml.store');
     Route::post('/contacts/{contact}/notes', [ContactNoteController::class, 'store'])->name('contacts.notes.store');
     Route::put('/contacts/{contact}/notes/{note}', [ContactNoteController::class, 'update'])->name('contacts.notes.update');
     Route::delete('/contacts/{contact}/notes/{note}', [ContactNoteController::class, 'destroy'])->name('contacts.notes.destroy');
@@ -210,6 +221,7 @@ Route::middleware(['auth', 'requires.two.factor', 'verified', 'set.tenant', 'red
     // Conflict checks are kept permanently: there is no delete route.
     Route::get('/conflict-checks', [ConflictCheckController::class, 'index'])->name('conflict-checks.index');
     Route::post('/conflict-checks', [ConflictCheckController::class, 'store'])->name('conflict-checks.store');
+    Route::post('/conflict-checks/precheck', [ConflictCheckController::class, 'precheck'])->name('conflict-checks.precheck');
     Route::get('/conflict-checks/{conflictCheck}', [ConflictCheckController::class, 'show'])->name('conflict-checks.show');
     Route::post('/conflict-checks/{conflictCheck}/review', [ConflictCheckController::class, 'review'])->name('conflict-checks.review');
 
@@ -236,6 +248,8 @@ Route::middleware(['auth', 'requires.two.factor', 'verified', 'set.tenant', 'red
     Route::post('/billing/{invoice}/duplicate', [InvoiceController::class, 'duplicate'])->name('billing.duplicate');
     Route::post('/billing/{invoice}/write-off', [InvoiceController::class, 'writeOff'])->name('billing.write-off');
     Route::get('/billing/{invoice}/pdf', [InvoiceController::class, 'downloadPdf'])->name('billing.pdf');
+    Route::get('/billing/{invoice}/docx', [InvoiceController::class, 'downloadDocx'])->name('billing.docx');
+    Route::get('/invoices/{invoice}/docx', [InvoiceController::class, 'downloadDocx'])->name('invoices.docx');
 
     // Time Tracking / Check-in & Check-out
     Route::post('/time/checkin', [TimeController::class, 'checkIn'])->name('time.checkin');
@@ -293,6 +307,8 @@ Route::middleware(['auth', 'requires.two.factor', 'verified', 'set.tenant', 'red
     // Documents
     Route::get('/documents', [DocumentController::class, 'index'])->name('documents.index');
     Route::post('/documents', [DocumentController::class, 'store'])->name('documents.store');
+    Route::get('/documents/{document}/preview', [DocumentController::class, 'preview'])->name('documents.preview')->withTrashed();
+    Route::get('/documents/{document}/preview-file', [DocumentController::class, 'previewFile'])->name('documents.preview-file')->withTrashed();
     Route::get('/documents/{document}/view', [DocumentController::class, 'view'])->name('documents.view')->withTrashed();
     Route::get('/documents/{document}/download', [DocumentController::class, 'download'])->name('documents.download')->withTrashed();
     Route::post('/documents/{document}/restore', [DocumentController::class, 'restore'])->name('documents.restore')->withTrashed();
@@ -314,6 +330,16 @@ Route::middleware(['auth', 'requires.two.factor', 'verified', 'set.tenant', 'red
     Route::get('/compliance/report/{report}/pdf', [HealthCheckController::class, 'download'])->name('compliance.report.download');
     Route::post('/compliance/{alert}/review', [HealthCheckController::class, 'review'])->name('compliance.review');
 
+    // Paid SRA Audit Ready add-on. Off unless Super Admin enables it for the firm.
+    Route::middleware('sra.audit.ready')->group(function () {
+        Route::get('/compliance/sra-audit-ready', [SraAuditReadyController::class, 'index'])->name('compliance.sra-audit-ready');
+        Route::post('/compliance/sra-audit-ready/export', [SraAuditReadyController::class, 'export'])->name('compliance.sra-audit-ready.export');
+        Route::get('/compliance/registers', [ComplianceRegisterController::class, 'index'])->name('compliance.registers');
+        Route::post('/compliance/registers', [ComplianceRegisterController::class, 'store'])->name('compliance.registers.store');
+        Route::post('/compliance/registers/{entry}/resolve', [ComplianceRegisterController::class, 'resolve'])->name('compliance.registers.resolve');
+        Route::post('/compliance/registers/{entry}/sign-off', [ComplianceRegisterController::class, 'signOff'])->name('compliance.registers.sign-off');
+    });
+
     // Global search (the header's command palette)
     Route::get('/search', [SearchController::class, 'index'])->name('search');
 
@@ -328,6 +354,9 @@ Route::middleware(['auth', 'requires.two.factor', 'verified', 'set.tenant', 'red
     // checks the import permission (and the accounts permission for balances).
     Route::prefix('settings/import')->name('settings.import.')->group(function () {
         Route::get('/', [DataImportController::class, 'index'])->name('index');
+        Route::get('/cloud/browse', [\App\Http\Controllers\CloudImportController::class, 'browse'])->name('cloud.browse');
+        Route::post('/cloud/preview', [\App\Http\Controllers\CloudImportController::class, 'preview'])->name('cloud.preview');
+        Route::post('/cloud/import', [\App\Http\Controllers\CloudImportController::class, 'import'])->middleware('throttle:10,1')->name('cloud.import');
         Route::get('/guide', [DataImportController::class, 'guide'])->name('guide');
         Route::get('/templates/{type}', [DataImportController::class, 'template'])->name('template');
         Route::post('/', [DataImportController::class, 'store'])->name('store');
@@ -354,6 +383,7 @@ Route::middleware(['auth', 'requires.two.factor', 'verified', 'set.tenant', 'red
     Route::get('/settings/letter-templates/{template}/download', [LetterTemplateController::class, 'download'])->name('settings.letter-templates.download');
     Route::put('/settings/letter-from-email', [LetterTemplateController::class, 'updateFromEmail'])->name('settings.letter-from-email');
     Route::put('/settings/health-check', [SettingsController::class, 'updateHealthCheck'])->name('settings.health-check');
+    Route::put('/settings/client-update-interval', [\App\Http\Controllers\ClientUpdateIntervalController::class, 'update'])->name('settings.client-update-interval');
 
     // SRA ledger: no update/delete routes exist by design (reversals only).
     // Awaiting approval is registered before the matter ledger so the fixed
@@ -391,6 +421,17 @@ Route::middleware(['auth', 'requires.two.factor', 'verified', 'set.tenant', 'red
     Route::get('/ledger/reconciliations/{reconciliation}/pdf', [ClientAccountReconciliationController::class, 'pdf'])->whereUuid('reconciliation')->name('ledger.reconciliations.pdf');
 
     // Profile — every signed-in user can manage their own picture.
+    Route::get('/integrations/microsoft/connect', [\App\Http\Controllers\MicrosoftIntegrationController::class, 'connect'])->name('integrations.microsoft.connect');
+    Route::get('/integrations/microsoft/callback', [\App\Http\Controllers\MicrosoftIntegrationController::class, 'callback'])->name('integrations.microsoft.callback');
+    Route::delete('/integrations/microsoft/disconnect', [\App\Http\Controllers\MicrosoftIntegrationController::class, 'disconnect'])->name('integrations.microsoft.disconnect');
+    Route::get('/integrations/microsoft/cloud/connect', [\App\Http\Controllers\CloudImportController::class, 'connect'])->name('integrations.microsoft.cloud.connect');
+    Route::get('/integrations/microsoft/cloud/callback', [\App\Http\Controllers\CloudImportController::class, 'callback'])->name('integrations.microsoft.cloud.callback');
+    Route::delete('/integrations/microsoft/cloud/disconnect', [\App\Http\Controllers\CloudImportController::class, 'disconnect'])->name('integrations.microsoft.cloud.disconnect');
+    Route::post('/matters/{matter}/emails/send', [\App\Http\Controllers\MatterEmailController::class, 'send'])->middleware('throttle:10,1')->name('matters.emails.send');
+    Route::get('/matters/{matter}/emails/search', [\App\Http\Controllers\MatterEmailController::class, 'search'])->name('matters.emails.search');
+    Route::post('/matters/{matter}/emails/file', [\App\Http\Controllers\MatterEmailController::class, 'file'])->name('matters.emails.file');
+    Route::get('/matters/{matter}/emails/{email}', [\App\Http\Controllers\MatterEmailController::class, 'show'])->name('matters.emails.show');
+
     Route::get('/profile', [ProfileController::class, 'show'])->name('profile.show');
     Route::post('/profile/avatar', [ProfileController::class, 'updateAvatar'])->name('profile.avatar.update');
     Route::delete('/profile/avatar', [ProfileController::class, 'destroyAvatar'])->name('profile.avatar.destroy');
@@ -432,6 +473,8 @@ Route::middleware(['auth', 'requires.two.factor', 'verified', 'role:super_admin'
     Route::post('/firms', [SuperAdminFirmController::class, 'store'])->name('firms.store');
     Route::get('/firms/{firm}', [SuperAdminFirmController::class, 'show'])->name('firms.show');
     Route::put('/firms/{firm}', [SuperAdminFirmController::class, 'update'])->name('firms.update');
+    Route::put('/firms/{firm}/sra-audit-ready', [SuperAdminFirmController::class, 'updateSraAuditReady'])->name('firms.sra-audit-ready');
+    Route::put('/firms/{firm}/cloud-import', [SuperAdminFirmController::class, 'updateCloudImport'])->name('firms.cloud-import');
     Route::delete('/firms/{firm}', [SuperAdminFirmController::class, 'destroy'])->name('firms.destroy');
 
     Route::get('/users', [SuperAdminUserController::class, 'index'])->name('users.index');

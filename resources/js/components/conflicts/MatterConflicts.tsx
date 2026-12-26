@@ -36,16 +36,21 @@ export default function MatterConflicts({
     parties,
     canClear,
     canEdit,
+    embedded = false,
 }: {
     matterId: string;
     checks: ConflictCheckView[];
     parties: OtherPartyView[];
     canClear: boolean;
     canEdit: boolean;
+    embedded?: boolean;
 }) {
+    const [open, setOpen] = useState(false);
     const [party, setParty] = useState(emptyParty);
     const [checkId, setCheckId] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
+    const latest = checks[0];
+    const statusLabel = latest?.result_label || 'No check recorded';
 
     const addParty = () => {
         if (!checkId || !party.name.trim()) return;
@@ -66,16 +71,7 @@ export default function MatterConflicts({
         });
     };
 
-    return (
-        <Card className="rounded-2xl border border-border/60 bg-card shadow-sm overflow-hidden">
-            <CardHeader className="py-4 px-6 border-b border-border/60 bg-muted/[0.12]">
-                <CardTitle className="text-sm font-bold tracking-tight flex items-center gap-2">
-                    <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-foreground text-background">
-                        <ShieldCheck className="h-3.5 w-3.5" />
-                    </span>
-                    Conflict checks
-                </CardTitle>
-            </CardHeader>
+    const details = open ? (
             <CardContent className="p-0">
                 <ConflictHistory checks={checks} emptyLabel="No conflict check recorded" />
 
@@ -149,6 +145,38 @@ export default function MatterConflicts({
                     )}
                 </div>
             </CardContent>
+    ) : null;
+
+    if (embedded) {
+        return (
+            <div className="px-4 py-2.5 text-sm">
+                <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-medium">Conflict checks</p>
+                    <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-foreground">{statusLabel}</span>
+                    <Button type="button" size="sm" variant="outline" className="ml-auto" onClick={() => setOpen((value) => !value)}>
+                        {open ? 'Hide' : 'Show more'}
+                    </Button>
+                </div>
+                {details}
+            </div>
+        );
+    }
+
+    return (
+        <Card className="rounded-2xl border border-border/60 bg-card shadow-sm overflow-hidden">
+            <CardHeader className="flex flex-row items-center justify-between gap-3 py-4 px-6 border-b border-border/60 bg-muted/[0.12]">
+                <CardTitle className="text-sm font-bold tracking-tight flex items-center gap-2">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-foreground text-background">
+                        <ShieldCheck className="h-3.5 w-3.5" />
+                    </span>
+                    Conflict checks
+                    <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-foreground">{statusLabel}</span>
+                </CardTitle>
+                <Button type="button" size="sm" variant="outline" onClick={() => setOpen((value) => !value)}>
+                    {open ? 'Hide' : 'Show more'}
+                </Button>
+            </CardHeader>
+            {details}
         </Card>
     );
 }

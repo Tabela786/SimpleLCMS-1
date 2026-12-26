@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
     flexRender,
     getCoreRowModel,
@@ -19,7 +19,7 @@ import {
 } from '@dnd-kit/core';
 import { SortableContext, arrayMove, horizontalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { ArrowDown, ArrowUp, ArrowUpDown, Check, Columns3, Eye, EyeOff, GripVertical, RotateCcw } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronLeft, ChevronRight, Columns3, Eye, EyeOff, GripVertical, RotateCcw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -57,6 +57,14 @@ interface DynamicTableProps<T> {
     sortDir?: 'asc' | 'desc';
     /** Called with the column id; the parent cycles none -> asc -> desc. */
     onSort?: (key: string) => void;
+    /** Tighter row padding for dense lists such as Matters. */
+    compact?: boolean;
+    /** Keep the first visible column frozen while the rest of the table scrolls. */
+    pinFirstColumn?: boolean;
+    /** Show a synced horizontal scrollbar above the table when it overflows. */
+    showTopScrollbar?: boolean;
+    /** Keep header labels on one line so they do not squash. */
+    nowrapHeaders?: boolean;
 }
 
 function mergeOrder(saved: string[] | undefined, allIds: string[]): string[] {
@@ -72,12 +80,20 @@ function SortableHeader<T>({
     sortable,
     sorted,
     onSort,
+    compact = false,
+    pinned = false,
+    scrolled = false,
+    nowrap = false,
 }: {
     header: Header<T, unknown>;
     children: ReactNode;
     sortable: boolean;
     sorted: 'asc' | 'desc' | null;
     onSort?: (key: string) => void;
+    compact?: boolean;
+    pinned?: boolean;
+    scrolled?: boolean;
+    nowrap?: boolean;
 }) {
     const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: header.column.id });
     return (
@@ -86,8 +102,11 @@ function SortableHeader<T>({
             colSpan={header.colSpan}
             style={{ width: header.getSize() }}
             className={cn(
-                'relative h-11 select-none bg-muted/40 px-4 text-left align-middle text-[11px] font-semibold uppercase tracking-wider text-muted-foreground',
+                'relative select-none bg-muted/40 px-4 text-left align-middle text-[11px] font-semibold uppercase tracking-wider text-muted-foreground',
+                compact ? 'h-auto py-2' : 'h-9',
                 isDragging && 'opacity-60',
+                pinned && 'sticky left-0 z-20 bg-muted',
+                pinned && scrolled && 'border-r border-border shadow-[4px_0_8px_-4px_rgba(20,45,58,0.18)]',
             )}
         >
             <span className="flex items-center gap-1.5">
@@ -101,7 +120,7 @@ function SortableHeader<T>({
                 >
                     <GripVertical className="h-3.5 w-3.5" />
                 </button>
-                <span className="truncate">{children}</span>
+                <span className={nowrap ? 'whitespace-nowrap' : 'truncate'}>{children}</span>
                 {sortable && onSort && (
                     <button
                         type="button"
@@ -150,7 +169,7 @@ function SortableHeader<T>({
  * Reusable dynamic table: hide / resize / reorder columns, persisted per user.
  *
  * Built on TanStack Table (state) + dnd-kit (header drag). Styling matches the
- * shared `ui/table` primitives (11px uppercase headers, px-4 py-3.5 cells) so
+ * shared `ui/table` primitives (11px uppercase headers, px-4 py-2.5 cells) so
  * it reads as the same app, not a third-party grid.
  */
 export function DynamicTable<T>({
@@ -165,6 +184,10 @@ export function DynamicTable<T>({
     sortKey,
     sortDir,
     onSort,
+    compact = false,
+    pinFirstColumn = false,
+    showTopScrollbar = false,
+    nowrapHeaders = false,
 }: DynamicTableProps<T>) {
     const allIds = useMemo(() => columns.map((c) => c.id), [columns]);
     const columnById = useMemo(() => new Map(columns.map((c) => [c.id, c] as const)), [columns]);
@@ -263,7 +286,59 @@ export function DynamicTable<T>({
     };
 
     const visibleCount = table.getVisibleLeafColumns().length;
+    const firstVisibleId = table.getVisibleLeafColumns()[0]?.id;
     const customized = (prefs?.order?.length ?? 0) > 0 || Object.keys(prefs?.widths ?? {}).length > 0 || Object.keys(prefs?.visibility ?? {}).length > 0;
+    const tableScrollRef = useRef<HTMLDivElement>(null);
+    const topScrollRef = useRef<HTMLDivElement>(null);
+    const syncingScroll = useRef(false);
+    const [overflowing, setOverflowing] = useState(false);
+    const [scrollWidth, setScrollWidth] = useState(0);
+    const [scrolledX, setScrolledX] = useState(false);
+
+    const measureOverflow = () => {
+        const el = tableScrollRef.current;
+        if (!el) return;
+        setScrollWidth(el.scrollWidth);
+        setOverflowing(el.scrollWidth > el.clientWidth + 1);
+        setScrolledX(el.scrollLeft > 0);
+    };
+
+    useEffect(() => {
+        measureOverflow();
+        const el = tableScrollRef.current;
+        if (!el) return;
+        const observer = new ResizeObserver(() => measureOverflow());
+        observer.observe(el);
+        if (el.firstElementChild) observer.observe(el.firstElementChild);
+        window.addEventListener('resize', measureOverflow);
+        return () => {
+            observer.disconnect();
+            window.removeEventListener('resize', measureOverflow);
+        };
+        // Recheck when the visible layout changes.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [columnOrder, columnVisibility, columnSizing, data.length, visibleCount]);
+
+    const syncFrom = (source: HTMLDivElement, target: HTMLDivElement | null) => {
+        if (!target || syncingScroll.current) return;
+        // A collapsed companion bar cannot scroll, so never let it write 0 back.
+        if (target.scrollWidth <= target.clientWidth + 1) {
+            setScrolledX(source.scrollLeft > 0);
+            return;
+        }
+        syncingScroll.current = true;
+        target.scrollLeft = source.scrollLeft;
+        setScrolledX(source.scrollLeft > 0);
+        requestAnimationFrame(() => { syncingScroll.current = false; });
+    };
+
+    const nudgeScroll = (direction: -1 | 1) => {
+        const table = tableScrollRef.current;
+        if (!table) return;
+        table.scrollLeft += direction * 320;
+        if (topScrollRef.current) topScrollRef.current.scrollLeft = table.scrollLeft;
+        setScrolledX(table.scrollLeft > 0);
+    };
 
     return (
         <div className="w-full">
@@ -323,7 +398,45 @@ export function DynamicTable<T>({
                 </div>
             </div>
 
-            <div className="w-full overflow-x-auto table-scrollbar">
+            {showTopScrollbar && overflowing && (
+                <div className="flex items-center gap-1.5 border-b border-border/40 bg-[#FFFdf8] px-2 py-1.5">
+                    <button
+                        type="button"
+                        aria-label="Scroll table left"
+                        title="Scroll left"
+                        onClick={() => nudgeScroll(-1)}
+                        className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[#E4DDD2] bg-[#F7F4EE] text-[#64748B] hover:bg-[#F1EDE5] hover:text-[#4A7C82]"
+                    >
+                        <ChevronLeft className="h-3.5 w-3.5" />
+                    </button>
+                    <div
+                        ref={topScrollRef}
+                        className="table-scrollbar-slim h-2 min-w-0 flex-1 overflow-x-auto overflow-y-hidden"
+                        onScroll={(event) => syncFrom(event.currentTarget, tableScrollRef.current)}
+                    >
+                        <div style={{ width: Math.max(scrollWidth, 1), height: 8 }} />
+                    </div>
+                    <button
+                        type="button"
+                        aria-label="Scroll table right"
+                        title="Scroll right"
+                        onClick={() => nudgeScroll(1)}
+                        className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[#E4DDD2] bg-[#F7F4EE] text-[#64748B] hover:bg-[#F1EDE5] hover:text-[#4A7C82]"
+                    >
+                        <ChevronRight className="h-3.5 w-3.5" />
+                    </button>
+                </div>
+            )}
+
+            <div
+                ref={tableScrollRef}
+                className={cn('w-full overflow-x-auto', showTopScrollbar ? 'table-scrollbar-hidden' : 'table-scrollbar')}
+                onScroll={(event) => {
+                    if (showTopScrollbar) syncFrom(event.currentTarget, topScrollRef.current);
+                    else setScrolledX(event.currentTarget.scrollLeft > 0);
+                    measureOverflow();
+                }}
+            >
                 <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
                     <table
                         className="w-full caption-bottom border-collapse text-sm"
@@ -340,6 +453,10 @@ export function DynamicTable<T>({
                                                 sortable={columnById.get(header.column.id)?.sortable ?? false}
                                                 sorted={sortKey === header.column.id ? (sortDir ?? null) : null}
                                                 onSort={onSort}
+                                                compact={compact}
+                                                pinned={pinFirstColumn && header.column.id === firstVisibleId}
+                                                scrolled={scrolledX}
+                                                nowrap={nowrapHeaders}
                                             >
                                                 {header.isPlaceholder
                                                     ? null
@@ -365,19 +482,27 @@ export function DynamicTable<T>({
                                         key={row.id}
                                         onClick={onRowClick ? () => onRowClick(row.original) : undefined}
                                         className={cn(
-                                            'border-b border-border/60 transition-colors hover:bg-muted/40',
+                                            'group border-b border-border/60 transition-colors hover:bg-muted/40',
                                             onRowClick && 'cursor-pointer',
                                         )}
                                     >
-                                        {row.getVisibleCells().map((cell) => (
+                                        {row.getVisibleCells().map((cell) => {
+                                            const pinned = pinFirstColumn && cell.column.id === firstVisibleId;
+                                            return (
                                             <td
                                                 key={cell.id}
                                                 style={{ width: cell.column.getSize() }}
-                                                className="overflow-hidden px-4 py-3.5 align-middle"
+                                                className={cn(
+                                                    'overflow-hidden px-4 align-middle',
+                                                    compact ? 'py-1.5 leading-snug' : 'py-2.5',
+                                                    pinned && 'sticky left-0 z-10 bg-card group-hover:bg-muted',
+                                                    pinned && scrolledX && 'border-r border-border shadow-[4px_0_8px_-4px_rgba(20,45,58,0.18)]',
+                                                )}
                                             >
                                                 {flexRender(cell.column.columnDef.cell, cell.getContext())}
                                             </td>
-                                        ))}
+                                            );
+                                        })}
                                     </tr>
                                 )))}
                         </tbody>

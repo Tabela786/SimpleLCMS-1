@@ -7,14 +7,20 @@ import { formatDate } from '@/lib/utils';
 import { ListTodo } from 'lucide-react';
 
 export const NEXT_STEP_PRESETS = [
-    'Send client care letter',
-    'Send Letter of Authority',
+    'Send Client Care & Authority',
+    'Issue invoice',
     'Complete conflict check',
     'Complete ID / AML checks',
     'Await client documents',
     'Draft letter to other party',
-    'Issue invoice',
 ] as const;
+
+const LEGACY_LETTER_STEPS = ['Send client care letter', 'Send Letter of Authority'];
+
+function presetSelected(preset: string, nextStep?: string | null): boolean {
+    if (nextStep === preset) return true;
+    return preset === 'Send Client Care & Authority' && !!nextStep && LEGACY_LETTER_STEPS.includes(nextStep);
+}
 
 interface Props {
     matterId: string;
@@ -88,7 +94,7 @@ export default function NextStepPicker({
                                 key={preset}
                                 type="button"
                                 size="sm"
-                                variant={nextStep === preset ? 'default' : 'outline'}
+                                variant={presetSelected(preset, nextStep) ? 'default' : 'outline'}
                                 disabled={saving}
                                 onClick={() => save(preset)}
                             >

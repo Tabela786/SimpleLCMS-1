@@ -8,6 +8,8 @@ use App\Models\User;
 use App\Notifications\DocumentUploadedNotification;
 use App\Support\DocumentMediaType;
 use App\Support\DocumentName;
+use App\Support\DocumentPreviewRenderer;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -40,20 +42,114 @@ class DocumentController extends Controller
             $query->where('matter_id', $request->matter_id);
         }
 
-        if ($request->filled('search')) {
-            $search = $request->search;
-            $query->where(function ($q) use ($search) {
-                $q->where('name', 'like', "%{$search}%")
-                    ->orWhere('original_name', 'like', "%{$search}%");
+        $matchingFolders = [];
+        $status = $request->input('status', 'active');
+        if (! in_array($status, ['active', 'closed', 'all'], true)) {
+            $status = 'active';
+        }
+        $searching = $request->filled('search');
+
+        // Closed files stay out of the default list. A search still looks
+        // across every matter this person can see, including closed files.
+        if (! $searching && ! $request->filled('matter_id') && $status !== 'all') {
+            $query->whereHas('matter', function ($matterQuery) use ($status) {
+                if ($status === 'closed') {
+                    $matterQuery->whereIn('status', Matter::CLOSED_STATUSES);
+                } else {
+                    $matterQuery->whereNotIn('status', Matter::CLOSED_STATUSES);
+                }
             });
+        }
+
+        if ($searching) {
+            $search = trim((string) $request->search);
+            $like = '%'.addcslashes($search, '%_\\').'%';
+            // Filename, original name and version match the file itself.
+            // A folder-name hit is returned separately as a folder, so the
+            // files inside it are not listed again unless their own name matches.
+            $query->where(function ($q) use ($search, $like) {
+                $q->where('name', 'like', $like)
+                    ->orWhere('original_name', 'like', $like);
+
+                if (preg_match('/^v?(\d+)$/i', $search, $version)) {
+                    $q->orWhere('version', (int) $version[1]);
+                }
+            });
+
+            $folderQuery = Document::where('firm_id', $firmId)
+                ->whereHas('matter', fn ($q) => $q->visibleTo($request->user()))
+                ->whereNotNull('folder')
+                ->where('folder', '!=', '')
+                ->where('folder', 'like', $like)
+                ->with('matter:id,name,matter_number');
+
+            if ($request->filled('matter_id')) {
+                $folderQuery->where('matter_id', $request->matter_id);
+            }
+
+            $matchingFolders = $folderQuery
+                ->get(['id', 'folder', 'matter_id'])
+                ->groupBy(fn (Document $document) => $document->matter_id.'|'.$document->folder)
+                ->map(function ($documents) {
+                    $first = $documents->first();
+
+                    return [
+                        'path' => $first->folder,
+                        'name' => basename(str_replace('\\', '/', (string) $first->folder)),
+                        'document_count' => $documents->count(),
+                        'matter_id' => $first->matter_id,
+                        'matter_name' => $first->matter?->name,
+                        'matter_number' => $first->matter?->matter_number,
+                    ];
+                })
+                ->sortBy('path')
+                ->values()
+                ->all();
         }
 
         $documents = $query->paginate(25)->withQueryString();
 
+        $recentDocuments = [];
+        if (! $searching && ! $request->filled('matter_id')) {
+            $recentQuery = Document::where('firm_id', $firmId)
+                ->whereHas('matter', fn ($q) => $q->visibleTo($request->user()));
+
+            if ($status !== 'all') {
+                $recentQuery->whereHas('matter', function ($matterQuery) use ($status) {
+                    if ($status === 'closed') {
+                        $matterQuery->whereIn('status', Matter::CLOSED_STATUSES);
+                    } else {
+                        $matterQuery->whereNotIn('status', Matter::CLOSED_STATUSES);
+                    }
+                });
+            }
+
+            $recentDocuments = $recentQuery
+                ->with('matter:id,name,matter_number')
+                ->orderByDesc('created_at')
+                ->limit(6)
+                ->get(['id', 'name', 'matter_id', 'created_at'])
+                ->map(fn (Document $document) => [
+                    'id' => $document->id,
+                    'name' => $document->name,
+                    'created_at' => $document->created_at?->toIso8601String(),
+                    'matter_id' => $document->matter_id,
+                    'matter_name' => $document->matter?->name,
+                    'matter_number' => $document->matter?->matter_number,
+                ])
+                ->all();
+        }
+
         return Inertia::render('Documents/Index', [
             'documents' => $documents,
-            'matters' => Matter::where('firm_id', $firmId)->visibleTo($request->user())->orderBy('name')->get(['id', 'name', 'matter_number']),
-            'filters' => $request->only('matter_id', 'search'),
+            'matching_folders' => $matchingFolders,
+            'recent_documents' => $recentDocuments,
+            'matters' => Matter::where('firm_id', $firmId)->visibleTo($request->user())->orderBy('name')->get(['id', 'name', 'matter_number', 'status']),
+            'filters' => [
+                'matter_id' => $request->input('matter_id'),
+                'search' => $request->input('search'),
+                'status' => $status,
+            ],
         ]);
     }
 
@@ -225,6 +321,29 @@ class DocumentController extends Controller
         if ($forWrite) {
             $document->matter->ensureMutableBy($user);
         }
+    }
+
+    public function preview(Request $request, Document $document, DocumentPreviewRenderer $renderer): JsonResponse
+    {
+        $this->authorizeDocument($request, $document);
+
+        return response()->json($renderer->render($document));
+    }
+
+    public function previewFile(Request $request, Document $document): StreamedResponse
+    {
+        $this->authorizeDocument($request, $document);
+        $cache = storage_path('app/previews/'.$document->id.'-'.($document->updated_at?->timestamp ?? 0).'.pdf');
+        abort_unless(is_file($cache), 404);
+
+        return response()->stream(function () use ($cache) {
+            readfile($cache);
+        }, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="preview.pdf"',
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, no-store',
+        ]);
     }
 
     public function view(Request $request, Document $document): StreamedResponse

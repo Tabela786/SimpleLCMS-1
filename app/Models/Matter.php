@@ -111,6 +111,7 @@ class Matter extends Model
         'originating_user_id', 'court', 'court_reference',
         'opened_at', 'closed_at', 'deadline', 'next_step', 'next_step_due', 'custom_fields',
         'imported_via', 'imported_at', 'starter_pack',
+        'last_client_update_at', 'last_client_update_note', 'last_client_update_by',
     ];
 
     protected function casts(): array
@@ -123,6 +124,7 @@ class Matter extends Model
             'next_step_due' => 'date',
             'custom_fields' => 'array',
             'imported_at' => 'datetime',
+            'last_client_update_at' => 'datetime',
         ];
     }
 
@@ -261,6 +263,11 @@ class Matter extends Model
     public function invoices(): HasMany
     {
         return $this->hasMany(Invoice::class);
+    }
+
+    public function emails(): HasMany
+    {
+        return $this->hasMany(MatterEmail::class);
     }
 
     public function documents(): HasMany

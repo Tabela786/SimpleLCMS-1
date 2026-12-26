@@ -134,7 +134,7 @@ export default function ConflictChecksIndex({ awaiting, recent, canClearConflict
                         ) : (
                             <div className="divide-y divide-border/40">
                                 {awaiting.map((check) => (
-                                    <Link key={check.id} href={`/conflict-checks/${check.id}`} className="flex items-center justify-between gap-3 px-6 py-4 hover:bg-muted/10">
+                                    <Link key={check.id} href={`/conflict-checks/${check.id}`} className="flex items-center justify-between gap-3 px-6 py-3 hover:bg-muted/10">
                                         <div className="min-w-0">
                                             <p className="text-sm font-medium text-foreground truncate">{check.search_term}</p>
                                             <p className="text-xs text-muted-foreground">{formatUkDate(check.performed_at)} · {check.performed_by ?? 'Unknown'} · {check.matches?.length ?? 0} match{(check.matches?.length ?? 0) === 1 ? '' : 'es'}</p>

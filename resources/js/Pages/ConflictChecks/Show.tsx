@@ -38,6 +38,7 @@ export default function ConflictCheckShow({ check, canClearConflicts }: Props) {
                     </Link>
                 </Button>
 
+                <h1 className="text-2xl font-extrabold tracking-tight">Conflict check</h1>
                 <Card className="surface-card">
                     <CardHeader>
                         <CardTitle className="text-xl tracking-tight">{check.result_label}</CardTitle>

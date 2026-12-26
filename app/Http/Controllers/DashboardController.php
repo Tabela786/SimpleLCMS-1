@@ -15,6 +15,7 @@ use App\Support\ReconciliationAttention;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -36,44 +37,6 @@ class DashboardController extends Controller
         $today = Carbon::today();
         $weekStart = Carbon::now()->startOfWeek();
         $monthStart = Carbon::now()->startOfMonth();
-
-        // Staff see their own hours; admins see the whole firm.
-        $hoursScope = fn ($q) => $isAdmin ? $q : $q->where('user_id', $user->id);
-
-        $hoursToday = $hoursScope(TimeEntry::where('firm_id', $firmId))
-            ->whereDate('date', $today)
-            ->sum('duration_minutes') / 60;
-
-        $hoursWeek = $hoursScope(TimeEntry::where('firm_id', $firmId))
-            ->whereBetween('date', [$weekStart, $today])
-            ->sum('duration_minutes') / 60;
-
-        $hoursMonth = $hoursScope(TimeEntry::where('firm_id', $firmId))
-            ->whereBetween('date', [$monthStart, $today])
-            ->sum('duration_minutes') / 60;
-
-        // Open = everything still being worked, including all awaiting_*
-        // statuses. Only closed/archived matters are finished (see
-        // Matter::CLOSED_STATUSES). All counts respect matter visibility:
-        // staff only ever count their assigned matters.
-        $matterBase = Matter::where('firm_id', $firmId)->visibleTo($user);
-        $openMattersCount = (clone $matterBase)->open()->count();
-
-        // Dashboard matter-state row. The four buckets partition every
-        // status, so the cards always add up to the visible total.
-        $openedMattersCount = (clone $matterBase)->whereIn('status', Matter::OPENED_STATUSES)->count();
-        $inProgressMattersCount = (clone $matterBase)->whereIn('status', Matter::PROGRESS_STATUSES)->count();
-        $onHoldMattersCount = (clone $matterBase)->where('status', 'on_hold')->count();
-        $closedMattersCount = (clone $matterBase)->closed()->count();
-
-        $taskBase = Task::where('firm_id', $firmId)->visibleTo($user);
-
-        $overdueTasks = $this->whereMatterIsOpen(
-            (clone $taskBase)
-                ->where('status', '!=', 'done')
-                ->whereDate('due_date', '<', $today),
-            $firmId
-        )->count();
 
         $recentMatters = Matter::where('firm_id', $firmId)
             ->visibleTo($user)
@@ -100,9 +63,63 @@ class DashboardController extends Controller
             ->take(5)
             ->get();
 
-        // Firm-wide money widgets. People without view_finances get hours,
-        // matters and tasks only, even on files they work on.
-        $viewFinancial = $user->canViewFinances();
+        $stats = Cache::remember(
+            'dashboard-stats:'.$firmId.':'.$user->id.':'.($user->canViewFinances() ? '1' : '0'),
+            60,
+            fn () => $this->dashboardStats($user, $firmId, $isAdmin, $today, $weekStart, $monthStart),
+        );
+
+        $awaitingClientPayments = 0;
+        if ($user->canViewFinances()) {
+            $awaitingClientPayments = FinancialTransaction::awaitingFor($user)->count();
+        }
+
+        return Inertia::render('Dashboard', [
+            'stats' => $stats,
+            'viewFinancial' => $user->canViewFinances(),
+            'awaitingClientPayments' => $awaitingClientPayments,
+            'recentMatters' => $recentMatters,
+            'upcomingTasks' => $upcomingTasks,
+            'reconciliationNotice' => $user->canViewFinances()
+                ? ReconciliationAttention::message($firmId)
+                : null,
+            'healthAttention' => $this->healthAttention($user),
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function dashboardStats($user, string $firmId, bool $isAdmin, Carbon $today, Carbon $weekStart, Carbon $monthStart): array
+    {
+        $hoursScope = fn ($q) => $isAdmin ? $q : $q->where('user_id', $user->id);
+
+        $hoursToday = $hoursScope(TimeEntry::where('firm_id', $firmId))
+            ->whereDate('date', $today)
+            ->sum('duration_minutes') / 60;
+
+        $hoursWeek = $hoursScope(TimeEntry::where('firm_id', $firmId))
+            ->whereBetween('date', [$weekStart, $today])
+            ->sum('duration_minutes') / 60;
+
+        $hoursMonth = $hoursScope(TimeEntry::where('firm_id', $firmId))
+            ->whereBetween('date', [$monthStart, $today])
+            ->sum('duration_minutes') / 60;
+
+        $matterBase = Matter::where('firm_id', $firmId)->visibleTo($user);
+        $openMattersCount = (clone $matterBase)->open()->count();
+        $openedMattersCount = (clone $matterBase)->whereIn('status', Matter::OPENED_STATUSES)->count();
+        $inProgressMattersCount = (clone $matterBase)->whereIn('status', Matter::PROGRESS_STATUSES)->count();
+        $onHoldMattersCount = (clone $matterBase)->where('status', 'on_hold')->count();
+        $closedMattersCount = (clone $matterBase)->closed()->count();
+
+        $taskBase = Task::where('firm_id', $firmId)->visibleTo($user);
+        $overdueTasks = $this->whereMatterIsOpen(
+            (clone $taskBase)
+                ->where('status', '!=', 'done')
+                ->whereDate('due_date', '<', $today),
+            $firmId
+        )->count();
 
         $stats = [
             'hours_today' => round($hoursToday, 1),
@@ -116,7 +133,7 @@ class DashboardController extends Controller
             'overdue_tasks' => $overdueTasks,
         ];
 
-        if ($viewFinancial) {
+        if ($user->canViewFinances()) {
             // view_finances is firm-wide: Partner, COFA, Accounts and firm admins
             // see the firm's figures, not only the matters they personally run.
             $visibleMatterIds = null;
@@ -155,22 +172,7 @@ class DashboardController extends Controller
             $stats['trust_balance'] = $trustReceipts - $trustDisbursements;
         }
 
-        $awaitingClientPayments = 0;
-        if ($viewFinancial) {
-            $awaitingClientPayments = FinancialTransaction::awaitingFor($user)->count();
-        }
-
-        return Inertia::render('Dashboard', [
-            'stats' => $stats,
-            'viewFinancial' => $viewFinancial,
-            'awaitingClientPayments' => $awaitingClientPayments,
-            'recentMatters' => $recentMatters,
-            'upcomingTasks' => $upcomingTasks,
-            'reconciliationNotice' => $viewFinancial
-                ? ReconciliationAttention::message($firmId)
-                : null,
-            'healthAttention' => $this->healthAttention($user),
-        ]);
+        return $stats;
     }
 
     /**
@@ -180,11 +182,13 @@ class DashboardController extends Controller
      */
     private function healthAttention($user): int
     {
-        if ($user->firm) {
-            app(HealthCheckScanner::class)->scan($user->firm);
-        }
+        return Cache::remember('dashboard-health:'.$user->firm_id.':'.$user->id, 60, function () use ($user) {
+            if ($user->firm) {
+                app(HealthCheckScanner::class)->scan($user->firm);
+            }
 
-        return app(HealthCheckVisibility::class)->openCount($user);
+            return app(HealthCheckVisibility::class)->openCount($user);
+        });
     }
 
     /**

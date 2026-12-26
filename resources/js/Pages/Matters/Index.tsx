@@ -1,7 +1,6 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
-import { CollapsiblePanel } from '@/components/CollapsiblePanel';
 import { Card, CardContent } from '@/components/ui/card';
 import { DynamicTable, type DynamicColumn } from '@/components/table/DynamicTable';
 import type { TablePreferences } from '@/lib/tablePreferences';
@@ -35,14 +34,6 @@ const PER_PAGE_OPTIONS = [10, 20, 25, 50, 100];
 // list it shows. Legacy '?category=open' (everything not closed) normalises
 // to 'all' below -- the backend still honours it for old bookmarks.
 type MatterCategory = 'all' | 'opened' | 'in_progress' | 'on_hold' | 'closed';
-
-const CATEGORY_TABS: { value: MatterCategory; label: string }[] = [
-    { value: 'all', label: 'All' },
-    { value: 'opened', label: 'Opened' },
-    { value: 'in_progress', label: 'In Progress' },
-    { value: 'on_hold', label: 'On Hold' },
-    { value: 'closed', label: 'Closed' },
-];
 
 function useDebounce(value: string, delay: number) {
     const [debounced, setDebounced] = useState(value);
@@ -118,15 +109,6 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
             ? (filters.category as MatterCategory)
             : 'all',
     );
-    const tabCount = (tab: MatterCategory): number => {
-        switch (tab) {
-            case 'all': return counts?.all ?? 0;
-            case 'opened': return buckets?.opened ?? 0;
-            case 'in_progress': return buckets?.in_progress ?? 0;
-            case 'on_hold': return buckets?.on_hold ?? 0;
-            case 'closed': return buckets?.closed ?? 0;
-        }
-    };
     const [perPage, setPerPage] = useState(() => {
         const n = Number(filters.per_page ?? matters.per_page ?? 20);
         return PER_PAGE_OPTIONS.includes(n) ? n : 20;
@@ -258,22 +240,22 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
             cell: (matter) => (
                 <>
                     <p className="text-sm font-semibold leading-snug text-foreground transition-colors [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] overflow-hidden break-words group-hover:text-primary" title={matter.name}>{matter.name}</p>
-                    <p className="mt-1 text-xs tabular-nums tracking-wide text-muted-foreground">{matter.matter_number}</p>
+                    <p className="mt-0.5 text-xs leading-snug tabular-nums tracking-wide text-muted-foreground">{matter.matter_number}</p>
                 </>
             ),
         },
         {
-            id: 'practice_area', sortable: true, header: 'Practice Area', defaultWidth: 130, minWidth: 100, maxWidth: 220,
+            id: 'practice_area', sortable: true, header: 'Practice Area', defaultWidth: 150, minWidth: 140, maxWidth: 220,
             cell: (matter) => <span className="whitespace-nowrap text-sm text-muted-foreground">{PRACTICE_AREA_LABELS[matter.practice_area]}</span>,
         },
         {
-            id: 'clients', header: 'Clients / Contact', defaultWidth: 170, minWidth: 130, maxWidth: 280,
+            id: 'clients', header: 'Clients / Contact', defaultWidth: 190, minWidth: 170, maxWidth: 280,
             cell: (matter) => (
                 <p className="text-sm leading-snug text-muted-foreground [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] overflow-hidden break-words" title={matter.client_names ?? undefined}>{matter.client_names ?? '—'}</p>
             ),
         },
         {
-            id: 'responsible', sortable: true, header: 'Responsible', defaultWidth: 160, minWidth: 120, maxWidth: 260,
+            id: 'responsible', sortable: true, header: 'Responsible', defaultWidth: 170, minWidth: 150, maxWidth: 260,
             cell: (matter) => {
                 const inner = matter.responsible_user?.full_name ? (
                     <span className="inline-flex items-center gap-2">
@@ -296,7 +278,7 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
             },
         },
         {
-            id: 'status', sortable: true, header: 'Status', defaultWidth: 190, minWidth: 140, maxWidth: 300,
+            id: 'status', sortable: true, header: 'Status', defaultWidth: 190, minWidth: 150, maxWidth: 300,
             cell: (matter) => {
                 const badge = (
                     <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded border px-2.5 py-1 text-xs font-medium leading-none ${statusBadgeStyles[matter.status] ?? 'bg-muted text-muted-foreground border-border'}`}>
@@ -317,7 +299,7 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
             },
         },
         {
-            id: 'priority', sortable: true, header: 'Priority', defaultWidth: 120, minWidth: 100, maxWidth: 180,
+            id: 'priority', sortable: true, header: 'Priority', defaultWidth: 130, minWidth: 120, maxWidth: 180,
             cell: (matter) => (
                 <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded border px-2.5 py-1 text-xs font-medium leading-none ${MATTER_PRIORITY_STYLES[(matter as any).priority ?? 'medium'] ?? 'bg-muted text-muted-foreground border-border'}`}>
                     <Flag className="h-3 w-3 shrink-0" />
@@ -362,7 +344,7 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
                     )}
                     {matter.tasks && matter.tasks.length > 0 && (
                         <button
-                            className="mt-1.5 inline-flex items-center gap-1 rounded border border-border bg-muted/40 px-2 py-0.5 text-xs font-medium leading-none text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                            className="mt-0.5 inline-flex items-center gap-1 rounded border border-border bg-muted/40 px-2 py-0.5 text-xs font-medium leading-none text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                             title={`View all ${matter.tasks.length} tasks`}
                             onClick={(e) => {
                                 e.stopPropagation();
@@ -377,7 +359,7 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
             ),
         },
         {
-            id: 'deadline', sortable: true, header: 'Deadline', defaultWidth: 170, minWidth: 140, maxWidth: 240,
+            id: 'deadline', sortable: true, header: 'Deadline', defaultWidth: 180, minWidth: 155, maxWidth: 240,
             cell: (matter) => {
                 const urgency = getDateUrgency(matter.next_deadline);
                 const days = daysUntilDate(matter.next_deadline);
@@ -441,7 +423,7 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
                                 {deadlineTime && <span className="ml-1.5 font-normal text-muted-foreground">{deadlineTime}</span>}
                             </span>
                             {meta && (
-                                <span className={`mt-1 inline-flex w-fit whitespace-nowrap rounded border px-1.5 py-0.5 text-xs font-medium leading-none ${badgeStyles}`}>
+                                <span className={`mt-0.5 inline-flex w-fit shrink-0 whitespace-nowrap rounded border px-2 py-0.5 text-xs font-medium leading-none ${badgeStyles}`}>
                                     <span className={`mr-1 inline-block h-1.5 w-1.5 self-center rounded-full ${isDanger ? 'bg-red-500' : isSoon ? 'bg-amber-500' : 'bg-zinc-400'}`} aria-hidden />
                                     {meta}
                                 </span>
@@ -487,7 +469,7 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
             },
         },
         {
-            id: 'open_tasks', sortable: true, header: 'Open Tasks', defaultWidth: 110, minWidth: 90, maxWidth: 160, defaultVisible: false,
+            id: 'open_tasks', sortable: true, header: 'Open Tasks', defaultWidth: 130, minWidth: 120, maxWidth: 160, defaultVisible: false,
             cell: (matter) => matter.tasks && matter.tasks.length > 0 ? (
                 <button
                     className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-primary/15 bg-primary/5 px-2.5 py-1 text-xs font-semibold text-primary transition-colors hover:bg-primary/10"
@@ -505,7 +487,7 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
             ),
         },
         {
-            id: 'fee_type', sortable: true, header: 'Fee Type', defaultWidth: 125, minWidth: 100, maxWidth: 180, defaultVisible: false,
+            id: 'fee_type', sortable: true, header: 'Fee Type', defaultWidth: 130, minWidth: 120, maxWidth: 180, defaultVisible: false,
             cell: (matter) => (
                 <span className="inline-flex items-center whitespace-nowrap rounded border border-border bg-muted/40 px-2.5 py-1 text-xs font-medium text-muted-foreground">
                     {FEE_ARRANGEMENT_LABELS[(matter as any).fee_arrangement] ?? (matter as any).fee_arrangement?.replace(/_/g, ' ') ?? '—'}
@@ -513,19 +495,19 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
             ),
         },
         {
-            id: 'court', sortable: true, header: 'Court', defaultWidth: 150, minWidth: 110, maxWidth: 260, defaultVisible: false,
+            id: 'court', sortable: true, header: 'Court', defaultWidth: 160, minWidth: 130, maxWidth: 260, defaultVisible: false,
             cell: (matter) => (
                 <p className="truncate text-sm text-muted-foreground" title={(matter as any).court ?? undefined}>{(matter as any).court ?? '—'}</p>
             ),
         },
         {
-            id: 'court_ref', sortable: true, header: 'Court Ref', defaultWidth: 140, minWidth: 110, maxWidth: 220, defaultVisible: false,
+            id: 'court_ref', sortable: true, header: 'Court Ref', defaultWidth: 140, minWidth: 120, maxWidth: 220, defaultVisible: false,
             cell: (matter) => (
                 <p className="truncate text-xs tabular-nums tracking-wide text-muted-foreground" title={(matter as any).court_reference ?? undefined}>{(matter as any).court_reference ?? '—'}</p>
             ),
         },
         {
-            id: 'originator', sortable: true, header: 'Originated By', defaultWidth: 160, minWidth: 120, maxWidth: 240, defaultVisible: false,
+            id: 'originator', sortable: true, header: 'Originated By', defaultWidth: 170, minWidth: 150, maxWidth: 240, defaultVisible: false,
             cell: (matter) => (matter as any).originating_user?.full_name ? (
                 <span className="inline-flex items-center gap-2">
                     <UserAvatar user={(matter as any).originating_user} fallbackClassName="bg-muted text-muted-foreground" />
@@ -544,13 +526,13 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
             ),
         },
         {
-            id: 'opened_at', sortable: true, header: 'Opened', defaultWidth: 120, minWidth: 100, maxWidth: 180, defaultVisible: false,
+            id: 'opened_at', sortable: true, header: 'Opened', defaultWidth: 120, minWidth: 110, maxWidth: 180, defaultVisible: false,
             cell: (matter) => (
                 <span className="whitespace-nowrap text-sm tabular-nums text-muted-foreground">{matter.opened_at ? formatDate(matter.opened_at) : '—'}</span>
             ),
         },
         {
-            id: 'closed_at', sortable: true, header: 'Closed', defaultWidth: 120, minWidth: 100, maxWidth: 180, defaultVisible: false,
+            id: 'closed_at', sortable: true, header: 'Closed', defaultWidth: 120, minWidth: 110, maxWidth: 180, defaultVisible: false,
             cell: (matter) => (
                 <span className="whitespace-nowrap text-sm tabular-nums text-muted-foreground">{matter.closed_at ? formatDate(matter.closed_at) : '—'}</span>
             ),
@@ -592,7 +574,7 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
         <AppLayout title="Matters">
             <Head title="Matters" />
 
-            <div className="flex flex-col gap-3 mb-6">
+            <div className="flex flex-col gap-3 mb-4">
                 <div className="flex items-center justify-between">
                     <h1 className="text-2xl font-extrabold tracking-tight">Matters</h1>
                     {canCreateMatter && (
@@ -601,45 +583,31 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
                         </Button>
                     )}
                 </div>
-                <CollapsiblePanel className="mb-0">
-                <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+                <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5" role="tablist" aria-label="Matter categories">
                     {[
-                        { label: 'Opened', value: buckets?.opened ?? 0, href: '/matters?category=opened', strip: 'bg-emerald-500' },
-                        { label: 'In Progress', value: buckets?.in_progress ?? 0, href: '/matters?category=in_progress', strip: 'bg-sky-500' },
-                        { label: 'On Hold', value: buckets?.on_hold ?? 0, href: '/matters?category=on_hold', strip: 'bg-amber-500' },
-                        { label: 'Closed', value: buckets?.closed ?? 0, href: '/matters?category=closed', strip: 'bg-zinc-400' },
-                    ].map((b) => (
-                        <Link key={b.label} href={b.href} className="group relative overflow-hidden rounded-xl border border-border/40 bg-white transition-all duration-300 hover:shadow-[0_8px_30px_-8px_rgba(0,0,0,0.08)]">
-                            <div className={`absolute left-0 top-0 h-full w-1 ${b.strip} rounded-l-xl`} />
-                            <div className="px-4 py-3.5">
-                                <p className="text-[10px] font-semibold uppercase tracking-[0.07em] text-foreground/70">{b.label}</p>
-                                <p className="mt-1 text-xl font-bold leading-none tracking-[-0.03em] tabular-nums text-foreground">{b.value}</p>
-                            </div>
-                        </Link>
-                    ))}
-                </div>
-                </CollapsiblePanel>
-                <div className="flex items-center gap-1 self-start rounded-lg border border-border/60 bg-muted/40 p-1" role="tablist" aria-label="Matter categories">
-                    {CATEGORY_TABS.map((tab) => {
-                        const active = category === tab.value;
+                        { value: 'all' as const, label: 'All', count: counts?.all ?? 0, strip: 'bg-slate-400', idle: 'border-[#E4E6EA] bg-[#F4F5F7]', active: 'border-slate-400 bg-[#E9EDF2] ring-2 ring-slate-300/70' },
+                        { value: 'opened' as const, label: 'Opened', count: buckets?.opened ?? 0, strip: 'bg-emerald-500', idle: 'border-[#D7EBDD] bg-[#EFF9F3]', active: 'border-emerald-400 bg-[#DFF2E7] ring-2 ring-emerald-200' },
+                        { value: 'in_progress' as const, label: 'In Progress', count: buckets?.in_progress ?? 0, strip: 'bg-sky-500', idle: 'border-[#D5E6F6] bg-[#EFF6FD]', active: 'border-sky-400 bg-[#DFEEFC] ring-2 ring-sky-200' },
+                        { value: 'on_hold' as const, label: 'On Hold', count: buckets?.on_hold ?? 0, strip: 'bg-amber-500', idle: 'border-[#F0E2C4] bg-[#FEF8EC]', active: 'border-amber-400 bg-[#FDEFD2] ring-2 ring-amber-200' },
+                        { value: 'closed' as const, label: 'Closed', count: buckets?.closed ?? 0, strip: 'bg-slate-400', idle: 'border-[#E4E4E7] bg-[#F4F4F5]', active: 'border-slate-400 bg-[#E7E8EC] ring-2 ring-slate-300/70' },
+                    ].map((box) => {
+                        const selected = category === box.value;
                         return (
                             <button
-                                key={tab.value}
+                                key={box.value}
+                                type="button"
                                 role="tab"
-                                aria-selected={active}
-                                onClick={() => switchCategory(tab.value)}
-                                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-                                    active
-                                        ? 'bg-card text-foreground shadow-sm'
-                                        : 'text-muted-foreground hover:text-foreground'
+                                aria-selected={selected}
+                                onClick={() => switchCategory(box.value)}
+                                className={`group relative overflow-hidden rounded-xl border text-left transition-all duration-200 hover:shadow-[0_8px_30px_-8px_rgba(0,0,0,0.08)] ${
+                                    selected ? box.active : box.idle
                                 }`}
                             >
-                                {tab.label}
-                                <span className={`min-w-5 rounded px-1 text-center text-xs font-semibold tabular-nums ${
-                                    active ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'
-                                }`}>
-                                    {tabCount(tab.value)}
-                                </span>
+                                <div className={`absolute left-0 top-0 h-full w-1 ${box.strip} rounded-l-xl`} />
+                                <div className="px-4 py-3.5">
+                                    <p className="text-[10px] font-semibold uppercase tracking-[0.07em] text-foreground/70">{box.label}</p>
+                                    <p className="mt-1 text-xl font-bold leading-none tracking-[-0.03em] tabular-nums text-foreground">{box.count}</p>
+                                </div>
                             </button>
                         );
                     })}
@@ -659,13 +627,6 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
                             </button>
                         )}
                     </div>
-                    <Select value={status} onValueChange={setStatus}>
-                        <SelectTrigger className="h-9 w-40 text-sm"><SelectValue placeholder="Status" /></SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="_all">All statuses</SelectItem>
-                            {Object.entries(MATTER_STATUS_LABELS).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
-                        </SelectContent>
-                    </Select>
                     <Select value={area} onValueChange={setArea}>
                         <SelectTrigger className="h-9 w-44 text-sm"><SelectValue placeholder="Practice area" /></SelectTrigger>
                         <SelectContent>
@@ -680,13 +641,13 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
                             {Object.entries(MATTER_PRIORITY_LABELS).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
                         </SelectContent>
                     </Select>
-                    <div className="space-y-1 min-w-[140px]">
-                        <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">From</Label>
-                        <Input type="date" className="h-8 w-full text-sm" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+                    <div className="flex h-9 items-center gap-1.5">
+                        <Label htmlFor="matter-date-from" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">From</Label>
+                        <Input id="matter-date-from" type="date" lang="en-GB" className="h-9 w-[168px] min-w-[168px] text-sm" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
                     </div>
-                    <div className="space-y-1 min-w-[140px]">
-                        <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">To</Label>
-                        <Input type="date" className="h-8 w-full text-sm" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+                    <div className="flex h-9 items-center gap-1.5">
+                        <Label htmlFor="matter-date-to" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">To</Label>
+                        <Input id="matter-date-to" type="date" lang="en-GB" className="h-9 w-[168px] min-w-[168px] text-sm" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
                     </div>
                     {hasFilters && (
                         <button onClick={clearAll} className="flex items-center gap-1 text-xs text-muted-foreground hover:text-destructive transition-colors">
@@ -720,6 +681,10 @@ export default function MattersIndex({ matters, filters, counts, buckets, tableP
                             data={matters.data}
                             initialPreferences={tablePreferences}
                             getRowId={(matter) => matter.id}
+                            compact
+                            pinFirstColumn
+                            showTopScrollbar
+                            nowrapHeaders
                             onRowClick={(matter) => router.visit(`/matters/${matter.id}`)}
                             sortKey={sortBy}
                             sortDir={sortDir}

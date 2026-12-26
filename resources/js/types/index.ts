@@ -28,6 +28,7 @@ export interface Firm {
     vat_registered?: boolean;
     payment_terms_days: number;
     file_retention_years?: number;
+    client_update_interval_days?: number;
     invoice_reminders_enabled: boolean;
     invoice_from_email?: string | null;
     bank_name: string | null;
@@ -56,8 +57,10 @@ export interface User {
     is_active: boolean;
     last_login_at: string | null;
     avatar_url: string | null;
-    firm?: Pick<Firm, 'id' | 'name' | 'logo_path' | 'plan' | 'vat_rate' | 'invoice_prefix'>;
+    firm?: Pick<Firm, 'id' | 'name' | 'logo_path' | 'plan' | 'vat_rate' | 'invoice_prefix'> & { logo_url?: string | null };
     can_view_health_report?: boolean;
+    can_view_sra_audit_ready?: boolean;
+    sra_audit_ready_enabled?: boolean;
 }
 
 export interface Contact {
@@ -428,6 +431,12 @@ export interface PageProps {
         routes: Record<string, unknown>;
     };
     unreadNotificationsCount: number;
+    sraAuditReadyAlert?: {
+        show: boolean;
+        status: string;
+        message: string;
+        href: string;
+    } | null;
     theme: string;
     /** True when every user must set up two-step login before using the app. */
     twoFactorRequired: boolean;

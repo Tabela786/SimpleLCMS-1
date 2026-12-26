@@ -158,6 +158,7 @@ export default function TwoFactorSetup({ qrCodeUrl, secret, required }: Props) {
         return (
             <AppLayout title="Two-step login">
                 <Head title="Two-step login" />
+                <h1 className="mb-4 text-2xl font-extrabold tracking-tight">Two-step login</h1>
                 {content}
             </AppLayout>
         );

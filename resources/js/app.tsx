@@ -18,6 +18,13 @@ createInertiaApp({
         // layouts (AppLayout/AuthLayout re-render on every navigation).
         applyTheme((props.initialPage.props as Record<string, unknown>).theme as string | null);
         watchSystemTheme(() => document.documentElement.dataset.themeChoice ?? null);
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('/sw.js').catch(() => {
+                    // Install still works from the browser menu if registration fails.
+                });
+            });
+        }
         const root = createRoot(el);
         root.render(<App {...props} />);
     },

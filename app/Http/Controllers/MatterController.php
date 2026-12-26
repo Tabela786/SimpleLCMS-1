@@ -235,51 +235,17 @@ class MatterController extends Controller
             ->all();
         $partyNames = collect($parties['other_parties'] ?? [])->pluck('name')->filter()->all();
 
-        $checkId = $request->input('conflict_check_id');
-        if (! filled($checkId)) {
-            $subjects = [];
-            foreach (Contact::where('firm_id', $request->user()->firm_id)->whereIn('id', $request->input('contact_ids', []))->get() as $contact) {
-                $subjects[] = [
-                    'name' => $contact->full_name ?: $contact->name,
-                    'role' => 'client',
-                    'type' => $contact->type === 'company' ? 'company' : 'individual',
-                    'email' => $contact->email,
-                    'phone' => $contact->phone,
-                    'company_number' => $contact->company_number,
-                    'contact_id' => $contact->id,
-                ];
-            }
-            foreach ($parties['other_parties'] ?? [] as $party) {
-                if (! filled($party['name'] ?? null)) {
-                    continue;
-                }
-                $subjects[] = [
-                    'name' => $party['name'],
-                    'role' => $party['role'] ?? 'opponent',
-                    'type' => $party['type'] ?? 'individual',
-                    'company_number' => $party['company_number'] ?? null,
-                ];
-            }
-            $auto = app(ConflictCheckController::class)->record(
-                $request->user(),
-                $subjects !== [] ? $subjects : [['name' => 'Client', 'role' => 'client']],
-                $request->input('contact_ids.0'),
-                null,
-            );
-            $checkId = $auto->id;
-            $request->merge(['conflict_check_id' => $checkId]);
-        }
-
         $check = app(ConflictCheckController::class)->assertOpeningCheck(
             $request->user(),
-            $checkId,
+            $request->input('conflict_check_id'),
             [...$contactNames, ...$partyNames],
         );
+        $conflictNote = trim((string) $request->input('conflict_note', ''));
 
         $firm = $request->user()->firm;
         $number = $firm->nextInvoiceNumber();
 
-        $matter = DB::transaction(function () use ($request, $parties, $check) {
+        $matter = DB::transaction(function () use ($request, $parties, $check, $conflictNote) {
             $matterFields = $request->safe()->except(['contact_ids', 'new_client', 'starter_pack', 'other_parties', 'conflict_check_id']);
             $matter = Matter::create([
                 ...$matterFields,
@@ -324,10 +290,13 @@ class MatterController extends Controller
                 ]);
             }
 
-            $check->update([
-                'matter_id' => $matter->id,
-                'contact_id' => $check->contact_id ?: ($request->contact_ids[0] ?? null),
-            ]);
+            if ($check) {
+                $check->update([
+                    'matter_id' => $matter->id,
+                    'contact_id' => $check->contact_id ?: ($request->contact_ids[0] ?? null),
+                    'notes' => $conflictNote !== '' ? $conflictNote : $check->notes,
+                ]);
+            }
 
             activity()->causedBy($request->user())->performedOn($matter)->log('created');
 
@@ -344,8 +313,11 @@ class MatterController extends Controller
             return $matter;
         });
 
-        $message = 'Matter created successfully. The conflict check has been recorded, and the client care letter and letter of authority are ready to review. Nothing has been emailed.';
-        if ($check->result === \App\Models\ConflictCheck::RESULT_FOUND) {
+        $message = 'Matter created successfully. The client care letter and letter of authority are ready to review. Nothing has been emailed.';
+        if ($check) {
+            $message = 'Matter created successfully. The conflict check has been saved on the file, and the client care letter and letter of authority are ready to review. Nothing has been emailed.';
+        }
+        if ($check && $check->result === \App\Models\ConflictCheck::RESULT_FOUND) {
             $message = 'Matter created. A possible conflict was found and is flagged on the file for a partner to review.';
         }
 
@@ -495,6 +467,14 @@ class MatterController extends Controller
             'sinceLastLook' => app(MatterSinceLastLook::class)->forVisit($matter, $request->user()),
             'closureReadiness' => app(\App\Services\FileCare\FileClosureReadiness::class)->forMatter($matter, $request->user()),
             'sraReadiness' => app(\App\Services\SraMatterReadiness::class)->forMatter($matter),
+            'sraStageGuidance' => app(\App\Services\SraAuditReady\SraAuditReadyAccess::class)->canSeeStageGuidance($request->user())
+                ? app(\App\Services\SraAuditReady\SraAuditReadyStageGuidance::class)->forMatter($matter)
+                : null,
+            'clientUpdate' => $this->clientUpdatePayload($matter),
+            'matterEmails' => $matter->emails()->orderByDesc('sent_or_received_at')->limit(100)->get()->map->present()->values(),
+            'microsoftConnected' => \App\Models\UserEmailConnection::query()->where('user_id', $request->user()->id)->where('provider', 'microsoft')->exists(),
+            'clientEmail' => $matter->emailableClientContact()?->invoiceEmail(),
+            'clientAml' => $this->clientAmlPayload($matter),
             'starterPacks' => \App\Support\StarterPacks::PACKS,
             'suggestedStarterPack' => \App\Support\StarterPacks::forPracticeArea($matter->practice_area),
         ]);
@@ -1072,7 +1052,7 @@ class MatterController extends Controller
         $this->authorize('update', $matter);
         $matter->ensureMutableBy($request->user());
         $validated = $request->validate([
-            'starter_pack' => ['required', 'in:immigration,employment,family,civil_litigation'],
+            'starter_pack' => ['required', \Illuminate\Validation\Rule::in(array_keys(\App\Support\StarterPacks::PACKS))],
         ]);
         app(\App\Services\StarterPackService::class)->apply($matter, $request->user(), $validated['starter_pack']);
 
@@ -1150,6 +1130,60 @@ class MatterController extends Controller
             'phone' => $client['phone'] ?? null,
             'company_number' => $client['company_number'] ?? null,
             'address' => $client['address'] ?? null,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function clientUpdatePayload(Matter $matter): array
+    {
+        $matter->loadMissing(['contacts', 'firm']);
+        $client = $matter->primaryClientContact();
+        $email = $client?->invoiceEmail();
+        $reference = $client?->reference ?: '';
+        $subject = trim(($reference !== '' ? $reference.' — ' : '').$matter->matter_number.' — update on your matter');
+        $body = "Dear ".($client?->full_name ?: 'Client').",\n\n"
+            ."I am writing to update you on ".$matter->name." (".$matter->matter_number.").\n\n"
+            ."Kind regards";
+
+        return [
+            'last_update_on' => $matter->last_client_update_at
+                ? \App\Services\Compliance\UkDate::format($matter->last_client_update_at)
+                : null,
+            'last_update_note' => $matter->last_client_update_note,
+            'interval_days' => $matter->firm?->clientUpdateIntervalDays() ?? 28,
+            'mailto' => $email
+                ? 'mailto:'.$email.'?subject='.rawurlencode($subject).'&body='.rawurlencode($body)
+                : null,
+            'client_email' => $email,
+            'client_reference' => $reference !== '' ? $reference : null,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function clientAmlPayload(Matter $matter): ?array
+    {
+        $client = $matter->clientContacts()->first();
+        if (! $client) {
+            return null;
+        }
+
+        $record = \App\Models\AmlVerification::where('firm_id', $matter->firm_id)
+            ->where('contact_id', $client->id)
+            ->with('verifier:id,full_name')
+            ->latest()
+            ->first();
+
+        return [
+            'contact_id' => $client->id,
+            'contact_name' => $client->full_name ?: $client->name,
+            'summary' => $record?->summaryLabel() ?? 'Not yet verified',
+            'effective_status' => $record?->effectiveStatus() ?? 'unverified',
+            'expiring_soon' => $record?->expiringSoon() ?? false,
+            'href' => '/contacts/'.$client->id.'#aml',
         ];
     }
 

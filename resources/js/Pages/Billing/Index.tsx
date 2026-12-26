@@ -1,7 +1,6 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState, useEffect, useRef } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
-import { CollapsiblePanel } from '@/components/CollapsiblePanel';
 import { Card, CardContent } from '@/components/ui/card';
 import { Table, TableHeader, TableHeaderRow, TableBody, TableRow, TableHead, TableCell, SortableTh } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
@@ -11,7 +10,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Combobox } from '@/components/ui/combobox';
 import { formatCurrency, formatDate, isOverdueDate, cn, hasPermission, matterComboboxOptions } from '@/lib/utils';
-import { Plus, Search, FileText, AlertCircle, CheckCircle, Clock, X, Filter, Calendar, Briefcase, User } from 'lucide-react';
+import { Plus, Search, FileText, AlertCircle, CheckCircle, Clock, X, Filter, Calendar } from 'lucide-react';
 import { AccountBadge } from '@/components/AccountBadge';
 import type { Invoice, PaginatedData, PageProps } from '@/types';
 
@@ -26,6 +25,7 @@ interface Props {
     stats: { total_outstanding: number; overdue_amount: number; paid_this_month: number; draft_count: number; };
     filters: { status?: string; search?: string; matter_id?: string; user_id?: string; timeframe?: string; date_from?: string; date_to?: string; date_field?: string; sort_by?: string | null; sort_dir?: 'asc' | 'desc' | null };
     filterOptions: { matters: { id: string; name: string; matter_number: string }[]; users: { id: string; full_name: string }[]; };
+    hasInvoiceTemplate?: boolean;
 }
 
 const statusVariant: Record<string, 'default' | 'success' | 'warning' | 'destructive' | 'secondary' | 'info'> = {
@@ -39,7 +39,7 @@ const TIMEFRAMES = [
     { value: 'month', label: 'Month' }, { value: 'quarter', label: 'Quarter' }, { value: 'ytd', label: 'YTD' }, { value: 'custom', label: 'Custom' },
 ];
 
-export default function BillingIndex({ invoices, stats, filters, filterOptions }: Props) {
+export default function BillingIndex({ invoices, stats, filters, filterOptions, hasInvoiceTemplate = false }: Props) {
     const { auth } = usePage<PageProps>().props;
     const userRoles = auth.user?.roles ?? [];
     const canCreateInvoice = userRoles.includes('firm_admin') || userRoles.includes('super_admin')
@@ -161,7 +161,7 @@ export default function BillingIndex({ invoices, stats, filters, filterOptions }
         <AppLayout title="Billing">
             <Head title="Billing" />
 
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                 <div>
                     <div className="flex flex-wrap items-center gap-2">
                         <h1 className="text-2xl font-extrabold tracking-tight">Billing</h1>
@@ -178,9 +178,8 @@ export default function BillingIndex({ invoices, stats, filters, filterOptions }
                 </div>
             </div>
 
-            {/* Summary figures. The status pills and filters below do the same job when this is closed. */}
-            <CollapsiblePanel>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {/* Summary figures. The status pills and filters below can still narrow the list. */}
+            <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 {[
                     { kind: 'outstanding', label: 'Outstanding', value: formatCurrency(stats.total_outstanding), icon: Clock, iconBg: 'bg-amber-50', iconColor: 'text-amber-600' },
                     { kind: 'overdue', label: 'Overdue', value: formatCurrency(stats.overdue_amount), icon: AlertCircle, iconBg: 'bg-red-50', iconColor: 'text-red-600' },
@@ -210,10 +209,9 @@ export default function BillingIndex({ invoices, stats, filters, filterOptions }
                     </button>
                 ))}
             </div>
-            </CollapsiblePanel>
 
             {/* Enterprise Filter Bar */}
-            <Card className="surface-card border border-border/60 mb-6">
+            <Card className="surface-card border border-border/60 mb-4">
                 <CardContent className="p-4 space-y-4">
                     <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
                         <div className="space-y-2">
@@ -224,10 +222,15 @@ export default function BillingIndex({ invoices, stats, filters, filterOptions }
                                 ))}
                             </div>
                             {timeframe === 'custom' && (
-                                <div className="flex gap-2 pt-1">
-                                    <Input type="date" value={dateFrom} onChange={e => handleDateChange('date_from', e.target.value)} className="h-9 rounded-xl w-[160px]" />
-                                    <span className="self-center text-muted-foreground">—</span>
-                                    <Input type="date" value={dateTo} onChange={e => handleDateChange('date_to', e.target.value)} className="h-9 rounded-xl w-[160px]" />
+                                <div className="flex flex-wrap items-center gap-2 pt-1">
+                                    <div className="flex h-9 items-center gap-1.5">
+                                        <Label htmlFor="billing-date-from" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">From</Label>
+                                        <Input id="billing-date-from" type="date" value={dateFrom} onChange={e => handleDateChange('date_from', e.target.value)} className="h-9 rounded-xl w-[160px]" />
+                                    </div>
+                                    <div className="flex h-9 items-center gap-1.5">
+                                        <Label htmlFor="billing-date-to" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">To</Label>
+                                        <Input id="billing-date-to" type="date" value={dateTo} onChange={e => handleDateChange('date_to', e.target.value)} className="h-9 rounded-xl w-[160px]" />
+                                    </div>
                                 </div>
                             )}
                         </div>
@@ -237,7 +240,7 @@ export default function BillingIndex({ invoices, stats, filters, filterOptions }
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <div className="grid grid-cols-1 items-center gap-3 sm:grid-cols-2 lg:grid-cols-4">
                         <div className="relative">
                             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                             <Input className="pl-9 h-9 rounded-xl" placeholder="Invoice # or matter..." value={search} onChange={e => setSearch(e.target.value)} />
@@ -259,10 +262,10 @@ export default function BillingIndex({ invoices, stats, filters, filterOptions }
                             placeholder="All matters"
                             searchPlaceholder="Type matter name or ref…"
                             emptyText="No matters found."
-                            className="h-9 w-52"
+                            className="w-full rounded-xl"
                         />
                         <Select value={userId} onValueChange={handleUserChange}>
-                            <SelectTrigger className="h-9 rounded-xl"><span className="flex items-center gap-1.5"><User className="h-3.5 w-3.5 text-muted-foreground" /> <SelectValue placeholder="All users" /></span></SelectTrigger>
+                            <SelectTrigger className="h-9 rounded-xl"><SelectValue placeholder="All users" /></SelectTrigger>
                             <SelectContent>
                                 <SelectItem value="all">All users</SelectItem>
                                 {filterOptions.users.map(u => <SelectItem key={u.id} value={u.id}>{u.full_name}</SelectItem>)}
@@ -322,7 +325,20 @@ export default function BillingIndex({ invoices, stats, filters, filterOptions }
                                                     <p className="font-medium text-sm tabular-nums">{formatCurrency(invoice.total)}</p>
                                                     {invoice.status === 'partial' && <p className="text-xs text-muted-foreground tabular-nums">{formatCurrency(paid)} paid • {formatCurrency(outstanding)} due</p>}
                                                 </TableCell>
-                                                <TableCell><Badge variant={statusVariant[invoice.status]} className="rounded-full text-xs">{statusLabel[invoice.status]}</Badge></TableCell>
+                                                <TableCell>
+                                                    <div className="flex flex-wrap items-center gap-2">
+                                                        <Badge variant={statusVariant[invoice.status]} className="rounded-full text-xs">{statusLabel[invoice.status]}</Badge>
+                                                        {hasInvoiceTemplate && (
+                                                            <a
+                                                                href={`/billing/${invoice.id}/docx`}
+                                                                className="text-xs font-medium text-primary hover:underline"
+                                                                onClick={(e) => e.stopPropagation()}
+                                                            >
+                                                                Download Word (firm template)
+                                                            </a>
+                                                        )}
+                                                    </div>
+                                                </TableCell>
                                             </TableRow>
                                         );
                                     })}

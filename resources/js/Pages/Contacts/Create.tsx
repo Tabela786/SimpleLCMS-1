@@ -95,6 +95,7 @@ export default function CreateContact({ canClearConflicts = false }: Props) {
                     </Button>
                 </div>
 
+                <h1 className="mb-4 text-2xl font-extrabold tracking-tight">New Contact</h1>
                 <Card className="surface-card">
                     <CardHeader className="pb-6">
                         <CardTitle className="text-xl tracking-tight">Add New Contact</CardTitle>

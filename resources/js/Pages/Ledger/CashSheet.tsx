@@ -71,7 +71,7 @@ export default function CashSheet({ postings, balance, matters, filters, canPost
         <AppLayout title={isClient ? 'Client Cash Sheet' : 'Office Cash Sheet'}>
             <Head title={isClient ? 'Client Cash Sheet' : 'Office Cash Sheet'} />
 
-            <div className="mb-6 flex flex-col gap-3">
+            <div className="mb-4 flex flex-col gap-3">
                 <div className="flex items-center justify-between">
                     <div className="flex items-center gap-3">
                         <Button asChild variant="ghost" size="sm" className="-ml-2 text-muted-foreground hover:text-foreground">
@@ -162,7 +162,7 @@ export default function CashSheet({ postings, balance, matters, filters, canPost
                             placeholder="All matters"
                             searchPlaceholder="Type matter name or ref…"
                             emptyText="No matters found."
-                            className="h-9 w-56"
+                            className="w-56"
                         />
                     </div>
                     <div className="space-y-1.5">

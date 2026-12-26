@@ -165,6 +165,62 @@ class ConflictCheckTest extends TestCase
         $this->actingAsUser($adminB)->get("/conflict-checks/{$own->id}")->assertNotFound();
     }
 
+    public function test_pre_matter_conflict_check_searches_the_firm_and_is_saved_on_the_new_matter(): void
+    {
+        [$firm, $admin] = $this->createFirmAndAdmin();
+        $admin->forceFill(['full_name' => 'Alex Administrator'])->save();
+        $existing = Contact::factory()->forFirm($firm)->create(['name' => 'Jonathan Smythe']);
+        $matter = Matter::factory()->forFirm($firm, $admin)->create([
+            'matter_number' => 'MAT-0099',
+            'name' => 'Existing Smythe file',
+            'status' => 'open',
+        ]);
+        $matter->contacts()->attach($existing->id, ['role' => 'opposing_party']);
+
+        [, $otherAdmin] = $this->createFirmAndAdmin();
+        Contact::factory()->forFirm($otherAdmin->firm)->create(['name' => 'Jonathan Smythe']);
+
+        $client = Contact::factory()->forFirm($firm)->create(['name' => 'Brand New Person']);
+
+        $clear = $this->actingAsUser($admin)->postJson('/conflict-checks/precheck', [
+            'contact_id' => $client->id,
+            'subjects' => [['name' => 'Brand New Person', 'role' => 'client', 'contact_id' => $client->id]],
+        ])->assertOk();
+        $clear->assertJsonPath('summary', 'No conflicts found');
+        $this->assertSame('clear', $clear->json('conflict_check.result'));
+        $this->assertNull($clear->json('conflict_check.matter_id'));
+
+        $hit = $this->actingAsUser($admin)->postJson('/conflict-checks/precheck', [
+            'subjects' => [['name' => 'Jonathan Smythe', 'role' => 'opponent']],
+        ])->assertOk();
+        $hit->assertJsonPath('summary', 'Possible matches found');
+        $labels = collect($hit->json('conflict_check.matches'))->pluck('label')->implode(' ');
+        $this->assertStringContainsString('Jonathan Smythe', $labels);
+        $this->assertSame(1, collect($hit->json('conflict_check.matches'))->where('kind', 'contact')->count());
+
+        $this->actingAsUser($admin)->post('/matters', [
+            'name' => 'Saved pre-check file',
+            'practice_area' => 'litigation',
+            'fee_arrangement' => 'hourly_rate',
+            'responsible_user_id' => $admin->id,
+            'contact_ids' => [$client->id],
+            'conflict_check_id' => $clear->json('conflict_check.id'),
+            'conflict_note' => 'Checked before opening. Nothing matched.',
+        ])->assertRedirect();
+
+        $opened = Matter::where('name', 'Saved pre-check file')->firstOrFail();
+        $saved = ConflictCheck::find($clear->json('conflict_check.id'));
+        $this->assertSame($opened->id, $saved->matter_id);
+        $this->assertSame('Checked before opening. Nothing matched.', $saved->notes);
+
+        $this->actingAsUser($admin)->get("/matters/{$opened->id}")
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Matters/Show')
+                ->has('conflictChecks', 1)
+                ->where('conflictChecks.0.id', $saved->id));
+    }
+
     public function test_matter_cannot_be_opened_without_a_clear_check(): void
     {
         [$firm, $admin] = $this->createFirmAndAdmin();
@@ -182,8 +238,8 @@ class ConflictCheckTest extends TestCase
             ->assertRedirect();
         $this->assertDatabaseHas('matters', ['name' => 'New instructions']);
         $opened = Matter::where('name', 'New instructions')->firstOrFail();
-        $this->assertTrue(ConflictCheck::where('matter_id', $opened->id)->exists());
-        $opened->update(['name' => 'Opened by the automatic check']);
+        $this->assertFalse(ConflictCheck::where('matter_id', $opened->id)->exists());
+        $opened->update(['name' => 'Opened without a check']);
 
         $found = $this->actingAsUser($admin)->postJson('/conflict-checks', [
             'subjects' => [['name' => 'Jonathan Smythe', 'role' => 'client']],
@@ -193,9 +249,15 @@ class ConflictCheckTest extends TestCase
             'search_terms' => ['subjects' => [['name' => 'Brand New Person', 'role' => 'client']], 'contact_ids' => []],
             'search_term' => 'Brand New Person',
         ]);
-        $this->actingAsUser($admin)->post('/matters', [...$payload, 'conflict_check_id' => $found])
-            ->assertSessionHasErrors('conflict_check_id');
-        $this->assertDatabaseMissing('matters', ['name' => 'New instructions']);
+        $this->actingAsUser($admin)->post('/matters', [
+            ...$payload,
+            'name' => 'Reviewed possible match',
+            'conflict_check_id' => $found,
+            'conflict_note' => 'Same surname, different person. Reviewed before opening.',
+        ])->assertRedirect();
+        $reviewed = Matter::where('name', 'Reviewed possible match')->firstOrFail();
+        $this->assertSame($reviewed->id, ConflictCheck::find($found)->matter_id);
+        $this->assertSame('Same surname, different person. Reviewed before opening.', ConflictCheck::find($found)->notes);
 
         $other = Contact::factory()->forFirm($firm)->create(['name' => 'Someone Unrelated']);
         $wrong = $this->clearedConflictCheckId($admin, $other);

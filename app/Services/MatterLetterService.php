@@ -180,7 +180,7 @@ class MatterLetterService
             return [
                 'id' => $letter->id,
                 'kind' => $letter->kind,
-                'kind_label' => LetterCatalogue::KINDS[$letter->kind] ?? $letter->kind,
+                'kind_label' => LetterCatalogue::kindLabel($letter->kind),
                 'status' => $letter->status,
                 'status_label' => $this->statusLabel($letter->status),
                 'used_sample_template' => $letter->used_sample_template,
@@ -201,6 +201,24 @@ class MatterLetterService
                 'chaser' => $chaser,
             ];
         })->all();
+    }
+
+    public function discardDraft(MatterLetter $letter, User $user): void
+    {
+        $this->ensureDraft($letter);
+
+        $document = $letter->document;
+        $letter->delete();
+
+        if ($document) {
+            $document->delete();
+        }
+
+        activity()
+            ->causedBy($user)
+            ->performedOn($letter)
+            ->withProperties(['kind' => $letter->kind])
+            ->log('letter_draft_discarded');
     }
 
     public function send(MatterLetter $letter, User $user): void
@@ -248,6 +266,11 @@ class MatterLetterService
         ]);
 
         $this->audit($user, $letter, 'letter_sent', ['sent_to' => $email]);
+        app(\App\Services\ClientUpdateRecorder::class)->record(
+            $matter,
+            $user,
+            (LetterCatalogue::KINDS[$letter->kind] ?? 'Letter').' emailed to the client.',
+        );
     }
 
     public function markPosted(MatterLetter $letter, User $user): void
@@ -261,6 +284,11 @@ class MatterLetterService
         ]);
 
         $this->audit($user, $letter, 'letter_posted');
+        app(\App\Services\ClientUpdateRecorder::class)->record(
+            $this->matterFor($letter),
+            $user,
+            (LetterCatalogue::KINDS[$letter->kind] ?? 'Letter').' marked as posted to the client.',
+        );
     }
 
     public function replaceDraft(MatterLetter $letter, User $user, UploadedFile $file): void
@@ -392,6 +420,11 @@ class MatterLetterService
         ]);
 
         $this->audit($user, $letter, 'chaser_sent', ['sent_to' => $email]);
+        app(\App\Services\ClientUpdateRecorder::class)->record(
+            $matter,
+            $user,
+            'Letter chaser emailed to the client.',
+        );
     }
 
     public function absolutePath(Document $document): string

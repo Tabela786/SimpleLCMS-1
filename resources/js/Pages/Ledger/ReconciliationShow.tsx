@@ -221,7 +221,7 @@ export default function ReconciliationShow({ reconciliation, canPrepare, canSign
         <AppLayout title="Client account reconciliation">
             <Head title={`Reconciliation ${reconciliation.as_at_display}`} />
 
-            <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+            <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
                     <Button asChild variant="ghost" size="sm" className="-ml-2 text-muted-foreground hover:text-foreground">
                         <Link href="/ledger/reconciliations" className="inline-flex items-center gap-1.5">

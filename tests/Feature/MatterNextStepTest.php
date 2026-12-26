@@ -18,48 +18,60 @@ class MatterNextStepTest extends TestCase
         $matter = Matter::factory()->forFirm($firm, $admin)->create(['name' => 'Boundary dispute']);
 
         $this->actingAsUser($admin)->put("/matters/{$matter->id}/next-step", [
-            'next_step' => 'Send client care letter',
+            'next_step' => 'Send Client Care & Authority',
             'next_step_due' => '2026-12-30',
         ])->assertRedirect()->assertSessionHasNoErrors();
 
         $matter->refresh();
-        $this->assertSame('Send client care letter', $matter->getAttributes()['next_step']);
+        $this->assertSame('Send Client Care & Authority', $matter->getAttributes()['next_step']);
         $this->assertSame('2026-12-30', $matter->next_step_due?->toDateString());
 
         $this->actingAsUser($admin)->get("/matters/{$matter->id}")
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('matter.next_step', 'Send client care letter')
+                ->where('matter.next_step', 'Send Client Care & Authority')
                 ->where('matter.next_step_due', fn ($value) => str_starts_with((string) $value, '2026-12-30')));
 
         $this->actingAsUser($admin)->get('/matters')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('matters.data.0.next_step', 'Send client care letter'));
+                ->where('matters.data.0.next_step', 'Send Client Care & Authority'));
 
         $this->assertNotNull(
             Activity::where('subject_id', $matter->id)->where('description', 'updated')->first()
         );
     }
 
-    public function test_letter_of_authority_can_be_saved_as_the_next_step(): void
+    public function test_merged_client_care_and_authority_can_be_saved_as_the_next_step(): void
     {
         [$firm, $admin] = $this->createFirmAndAdmin();
         $matter = Matter::factory()->forFirm($firm, $admin)->create();
 
         $this->actingAsUser($admin)->put("/matters/{$matter->id}/next-step", [
-            'next_step' => 'Send Letter of Authority',
+            'next_step' => 'Send Client Care & Authority',
         ])->assertRedirect()->assertSessionHasNoErrors();
 
-        $this->assertSame('Send Letter of Authority', $matter->fresh()->getAttributes()['next_step']);
+        $this->assertSame('Send Client Care & Authority', $matter->fresh()->getAttributes()['next_step']);
 
         $this->actingAsUser($admin)->get("/matters/{$matter->id}")
             ->assertOk()
-            ->assertInertia(fn ($page) => $page->where('matter.next_step', 'Send Letter of Authority'));
+            ->assertInertia(fn ($page) => $page->where('matter.next_step', 'Send Client Care & Authority'));
 
         $this->actingAsUser($admin)->get('/matters')
             ->assertOk()
-            ->assertInertia(fn ($page) => $page->where('matters.data.0.next_step', 'Send Letter of Authority'));
+            ->assertInertia(fn ($page) => $page->where('matters.data.0.next_step', 'Send Client Care & Authority'));
+    }
+
+    public function test_an_earlier_letter_next_step_still_loads(): void
+    {
+        [$firm, $admin] = $this->createFirmAndAdmin();
+        $matter = Matter::factory()->forFirm($firm, $admin)->create([
+            'next_step' => 'Send client care letter',
+        ]);
+
+        $this->actingAsUser($admin)->get("/matters/{$matter->id}")
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('matter.next_step', 'Send client care letter'));
     }
 
     public function test_a_custom_next_step_can_replace_the_preset(): void

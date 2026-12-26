@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { applyTheme, type ThemeChoice } from '@/lib/theme';
+import InstallAppCard from '@/components/InstallAppCard';
 import FirmSetupForm from '@/components/settings/FirmSetupForm';
 import UsersManager, { type UserItem, type RoleOption } from '@/components/settings/UsersManager';
 import RolesManager, { type RoleData } from '@/components/settings/RolesManager';
@@ -17,6 +18,7 @@ import {
     ShieldCheck, ShieldAlert,
 } from 'lucide-react';
 import LetterTemplatesPanel, { type LetterKind, type LetterTemplateRow, type MergeField } from '@/components/settings/LetterTemplatesPanel';
+import InvoiceTemplatePanel, { type InvoiceTemplateCell } from '@/components/settings/InvoiceTemplatePanel';
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { Firm, PageProps } from '@/types';
@@ -34,6 +36,9 @@ interface Props {
     groupedPermissions?: Record<string, { id: number; name: string }[]>;
     canManageRoles?: boolean;
     canManageLetterTemplates?: boolean;
+    canManageInvoiceTemplates?: boolean;
+    invoiceTemplate?: InvoiceTemplateCell | null;
+    invoiceMergeFields?: MergeField[];
     letterTemplateRows?: LetterTemplateRow[];
     letterKinds?: LetterKind[];
     letterMergeFields?: MergeField[];
@@ -68,16 +73,17 @@ function sectionCategory(section: SectionKey): Category {
 }
 
 export default function SettingsIndex({
-    preferences, canEditFirm, canManageTeam, canManageRoles, canManageLetterTemplates, firm, isSuperAdmin, matterReferenceFormats,
+    preferences, canEditFirm, canManageTeam, canManageRoles, canManageLetterTemplates, canManageInvoiceTemplates, firm, isSuperAdmin, matterReferenceFormats,
     users, availableRoles, roles, groupedPermissions,
     letterTemplateRows, letterKinds, letterMergeFields, letterFromEmail, letterFromFallback, healthCheck,
+    invoiceTemplate = null, invoiceMergeFields,
 }: Props) {
     const { auth, theme: activeTheme, twoFactorRequired } = usePage<PageProps>().props;
     const user = auth.user!;
 
     const firmSections: Section[] = [
         ...(canEditFirm && firm ? [{ key: 'company', label: 'Company', icon: Building2 } as Section] : []),
-        ...(canManageLetterTemplates ? [{ key: 'letters', label: 'Letter templates', icon: FileText } as Section] : []),
+        ...((canManageLetterTemplates || canManageInvoiceTemplates) ? [{ key: 'letters', label: canManageLetterTemplates ? 'Letter templates' : 'Invoice template', icon: FileText } as Section] : []),
         ...(canManageTeam && users && availableRoles ? [{ key: 'users', label: 'Users', icon: Users } as Section] : []),
         ...(canManageRoles && roles && groupedPermissions ? [{ key: 'roles', label: 'Roles', icon: ShieldCheck } as Section] : []),
         ...(canEditFirm && healthCheck ? [{ key: 'health', label: 'Health check', icon: ShieldAlert } as Section] : []),
@@ -132,7 +138,7 @@ export default function SettingsIndex({
         <AppLayout title="Settings">
             <Head title="Settings" />
 
-            <div className="mb-6">
+            <div className="mb-4">
                 <h1 className="text-2xl font-extrabold tracking-tight">Settings</h1>
                 <p className="mt-0.5 text-sm text-muted-foreground">Your preferences apply to you on every device. Firm settings apply to the whole practice.</p>
             </div>
@@ -202,6 +208,8 @@ export default function SettingsIndex({
                             </CardContent>
                         </Card>
                     )}
+
+                    {section === 'profile' && <InstallAppCard />}
 
                     {section === 'appearance' && (
                         <Card className="rounded-2xl border border-border/60 bg-card shadow-sm">
@@ -316,6 +324,12 @@ export default function SettingsIndex({
                             fromEmail={letterFromEmail ?? ''}
                             fromFallback={letterFromFallback ?? ''}
                         />
+                    )}
+
+                    {section === 'letters' && canManageInvoiceTemplates && invoiceMergeFields && (
+                        <div className={canManageLetterTemplates ? 'mt-6' : undefined}>
+                            <InvoiceTemplatePanel template={invoiceTemplate ?? null} mergeFields={invoiceMergeFields} />
+                        </div>
                     )}
 
                     {section === 'users' && canManageTeam && users && availableRoles && (

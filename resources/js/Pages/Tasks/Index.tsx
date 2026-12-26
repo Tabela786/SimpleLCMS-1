@@ -202,7 +202,7 @@ export default function TasksIndex({ tasks, users, matters, filters }: Props) {
         <AppLayout title="Tasks">
             <Head title="Tasks" />
 
-            <div className="flex items-center justify-between mb-6">
+            <div className="flex items-center justify-between mb-4">
                 <h1 className="text-2xl font-extrabold tracking-tight">Tasks</h1>
                 {canCreateTask && (
                 <Button onClick={openCreate} className="gap-2">
@@ -213,7 +213,7 @@ export default function TasksIndex({ tasks, users, matters, filters }: Props) {
             </div>
 
             {/* Filters */}
-            <div className="flex flex-col gap-2 mb-5">
+            <div className="flex flex-col gap-2 mb-4">
             <div className="relative w-full max-w-sm">
                 <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground/60" />
                 <Input

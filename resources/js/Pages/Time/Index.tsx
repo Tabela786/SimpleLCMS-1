@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { allowNextNavigation, useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 import AppLayout from '@/Layouts/AppLayout';
-import { CollapsiblePanel } from '@/components/CollapsiblePanel';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
     Table, TableHeader, TableHeaderRow, TableBody, TableFooter, TableRow, TableHead, TableCell, SortableTh,
@@ -466,7 +465,7 @@ export default function TimeIndex({ entries, stats, users, matters, filters, act
             <Head title="Time Tracking" />
 
             {/* Header */}
-            <div className="flex items-center justify-between mb-6">
+            <div className="flex items-center justify-between mb-4">
                 <div>
                     <h1 className="text-2xl font-extrabold tracking-tight">Time Tracking</h1>
                     <p className="text-sm text-muted-foreground mt-0.5">Log, review and bill your time entries</p>
@@ -481,7 +480,7 @@ export default function TimeIndex({ entries, stats, users, matters, filters, act
 
             {/* ─── Check-in / Active Session Panel ─── */}
             {canCreateTime && (session ? (
-                <div className="mb-6 rounded-2xl border border-emerald-200/60 dark:border-emerald-800/30 bg-gradient-to-br from-emerald-50/90 via-white to-green-50/40 dark:from-emerald-950/40 dark:via-card dark:to-green-950/20 shadow-lg shadow-emerald-100/50 dark:shadow-emerald-900/20 overflow-hidden transition-all duration-300">
+                <div className="mb-4 rounded-2xl border border-emerald-200/60 dark:border-emerald-800/30 bg-gradient-to-br from-emerald-50/90 via-white to-green-50/40 dark:from-emerald-950/40 dark:via-card dark:to-green-950/20 shadow-lg shadow-emerald-100/50 dark:shadow-emerald-900/20 overflow-hidden transition-all duration-300">
                     {/* Shimmer accent bar */}
                     <div className="relative h-1.5 w-full overflow-hidden">
                         <div className="absolute inset-0 bg-gradient-to-r from-emerald-400 via-teal-400 to-green-500" />
@@ -599,7 +598,7 @@ export default function TimeIndex({ entries, stats, users, matters, filters, act
                     </div>
                 </div>
             ) : (
-                <div className="mb-6 rounded-2xl border border-border/60 bg-gradient-to-br from-card via-card to-card shadow-lg shadow-black/5 dark:shadow-black/20 overflow-hidden transition-all duration-300 hover:shadow-xl hover:shadow-black/10 dark:hover:shadow-black/30">
+                <div className="mb-4 rounded-2xl border border-border/60 bg-gradient-to-br from-card via-card to-card shadow-lg shadow-black/5 dark:shadow-black/20 overflow-hidden transition-all duration-300 hover:shadow-xl hover:shadow-black/10 dark:hover:shadow-black/30">
                     {/* Subtle accent bar */}
                     <div className="h-0.5 w-full bg-gradient-to-r from-primary/70 via-primary/40 to-transparent" />
                     <div className="p-6 sm:p-7">
@@ -691,9 +690,8 @@ export default function TimeIndex({ entries, stats, users, matters, filters, act
                 </div>
             ))}
 
-            {/* Hour totals. The entry list below is the page; these figures stay one click away. */}
-            <CollapsiblePanel>
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {/* Hour totals. The entry list below is the page; these figures stay visible. */}
+            <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
                 {stats_cards.map((s) => (
                     <div key={s.label} className="rounded-xl border border-border/60 bg-card p-5 flex items-center justify-between shadow-sm">
                         <div>
@@ -707,7 +705,6 @@ export default function TimeIndex({ entries, stats, users, matters, filters, act
                     </div>
                 ))}
             </div>
-            </CollapsiblePanel>
 
             {/* Filters */}
             <div className="rounded-xl border border-border/60 bg-card shadow-sm mb-4 overflow-hidden">
@@ -721,82 +718,86 @@ export default function TimeIndex({ entries, stats, users, matters, filters, act
                     )}
                 </div>
                 <div className="p-3">
-                    <div className="flex flex-wrap items-end gap-2.5">
-                        <div className="flex-1 min-w-[180px] space-y-1">
-                            <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Search</Label>
-                            <div className="relative">
-                                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground/60" />
-                                <Input
-                                    className="h-8 pl-8 text-sm"
-                                    placeholder="Description or matter…"
-                                    value={searchInput}
-                                    onChange={(e) => handleSearchChange(e.target.value)}
+                    <div className="space-y-2">
+                        <div className="flex flex-wrap items-end gap-2">
+                            <div className="min-w-[200px] flex-1 space-y-1">
+                                <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Search</Label>
+                                <div className="relative">
+                                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground/60" />
+                                    <Input
+                                        className="h-9 pl-8 text-sm"
+                                        placeholder="Description or matter…"
+                                        value={searchInput}
+                                        onChange={(e) => handleSearchChange(e.target.value)}
+                                    />
+                                </div>
+                            </div>
+                            <div className="min-w-[160px] space-y-1">
+                                <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Matter</Label>
+                                <Combobox
+                                    options={[{ value: '_all', label: 'All matters', description: 'Show all' }, ...matterComboboxOptions(matters)]}
+                                    value={filters.matter_id || '_all'}
+                                    onChange={(v) => setFilter('matter_id', v)}
+                                    placeholder="All matters"
+                                    searchPlaceholder="Type matter name or ref…"
+                                    emptyText="No matters found."
+                                    className="text-sm"
                                 />
                             </div>
-                        </div>
-                        <div className="min-w-[165px] space-y-1">
-                            <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Matter</Label>
-                            <Combobox
-                                options={[{ value: '_all', label: 'All matters', description: 'Show all' }, ...matterComboboxOptions(matters)]}
-                                value={filters.matter_id || '_all'}
-                                onChange={(v) => setFilter('matter_id', v)}
-                                placeholder="All matters"
-                                searchPlaceholder="Type matter name or ref…"
-                                emptyText="No matters found."
-                                className="h-8 text-sm"
-                            />
-                        </div>
-                        <div className="min-w-[145px] space-y-1">
-                            <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Activity</Label>
-                            <Select value={filters.activity_type || '_all'} onValueChange={(v) => setFilter('activity_type', v)}>
-                                <SelectTrigger className="h-8 text-sm"><SelectValue placeholder="All activities" /></SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="_all">All activities</SelectItem>
-                                    {Object.entries(ACTIVITY_LABELS).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
-                                </SelectContent>
-                            </Select>
-                        </div>
-                        {isAdmin && (
                             <div className="min-w-[140px] space-y-1">
-                                <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">User</Label>
-                                <Select value={filters.user_id || '_all'} onValueChange={(v) => setFilter('user_id', v)}>
-                                    <SelectTrigger className="h-8 text-sm"><SelectValue placeholder="All users" /></SelectTrigger>
+                                <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Activity</Label>
+                                <Select value={filters.activity_type || '_all'} onValueChange={(v) => setFilter('activity_type', v)}>
+                                    <SelectTrigger className="h-9 text-sm"><SelectValue placeholder="All activities" /></SelectTrigger>
                                     <SelectContent>
-                                        <SelectItem value="_all">All users</SelectItem>
-                                        {users.map((u) => <SelectItem key={u.id} value={u.id}>{u.full_name}</SelectItem>)}
+                                        <SelectItem value="_all">All activities</SelectItem>
+                                        {Object.entries(ACTIVITY_LABELS).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
                                     </SelectContent>
                                 </Select>
                             </div>
-                        )}
-                        <div className="min-w-[115px] space-y-1">
-                            <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Billable</Label>
-                            <Select value={filters.billable || '_all'} onValueChange={(v) => setFilter('billable', v)}>
-                                <SelectTrigger className="h-8 text-sm"><SelectValue /></SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="_all">All</SelectItem>
-                                    <SelectItem value="1">Billable</SelectItem>
-                                    <SelectItem value="0">Non-billable</SelectItem>
-                                </SelectContent>
-                            </Select>
+                            {isAdmin && (
+                                <div className="min-w-[130px] space-y-1">
+                                    <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">User</Label>
+                                    <Select value={filters.user_id || '_all'} onValueChange={(v) => setFilter('user_id', v)}>
+                                        <SelectTrigger className="h-9 text-sm"><SelectValue placeholder="All users" /></SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="_all">All users</SelectItem>
+                                            {users.map((u) => <SelectItem key={u.id} value={u.id}>{u.full_name}</SelectItem>)}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                            )}
+                            <div className="min-w-[110px] space-y-1">
+                                <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Billable</Label>
+                                <Select value={filters.billable || '_all'} onValueChange={(v) => setFilter('billable', v)}>
+                                    <SelectTrigger className="h-9 text-sm"><SelectValue /></SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="_all">All</SelectItem>
+                                        <SelectItem value="1">Billable</SelectItem>
+                                        <SelectItem value="0">Non-billable</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                            <div className="min-w-[110px] space-y-1">
+                                <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Status</Label>
+                                <Select value={filters.billed || '_all'} onValueChange={(v) => setFilter('billed', v)}>
+                                    <SelectTrigger className="h-9 text-sm"><SelectValue /></SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="_all">All</SelectItem>
+                                        <SelectItem value="0">Unbilled</SelectItem>
+                                        <SelectItem value="1">Billed</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            </div>
                         </div>
-                        <div className="min-w-[110px] space-y-1">
-                            <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Status</Label>
-                            <Select value={filters.billed || '_all'} onValueChange={(v) => setFilter('billed', v)}>
-                                <SelectTrigger className="h-8 text-sm"><SelectValue /></SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="_all">All</SelectItem>
-                                    <SelectItem value="0">Unbilled</SelectItem>
-                                    <SelectItem value="1">Billed</SelectItem>
-                                </SelectContent>
-                            </Select>
-                        </div>
-                        <div className="space-y-1">
-                            <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">From</Label>
-                            <Input type="date" className="h-8 w-34 text-sm" value={filters.date_from ?? ''} onChange={(e) => setFilter('date_from', e.target.value)} />
-                        </div>
-                        <div className="space-y-1">
-                            <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">To</Label>
-                            <Input type="date" className="h-8 w-34 text-sm" value={filters.date_to ?? ''} onChange={(e) => setFilter('date_to', e.target.value)} />
+                        <div className="flex flex-wrap items-end gap-2">
+                            <div className="space-y-1">
+                                <Label htmlFor="time-date-from" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">From</Label>
+                                <Input id="time-date-from" type="date" className="h-9 w-[160px] text-sm" value={filters.date_from ?? ''} onChange={(e) => setFilter('date_from', e.target.value)} />
+                            </div>
+                            <div className="space-y-1">
+                                <Label htmlFor="time-date-to" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">To</Label>
+                                <Input id="time-date-to" type="date" className="h-9 w-[160px] text-sm" value={filters.date_to ?? ''} onChange={(e) => setFilter('date_to', e.target.value)} />
+                            </div>
                         </div>
                     </div>
                 </div>

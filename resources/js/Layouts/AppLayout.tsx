@@ -10,6 +10,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Separator } from '@/components/ui/separator';
+import BrandLogo from '@/components/BrandLogo';
 import { GlobalSearch } from '@/components/GlobalSearch';
 import { NotificationBell } from '@/components/NotificationBell';
 import { TimerPill } from '@/components/TimerPill';
@@ -36,6 +37,8 @@ interface NavItem {
     groupOnly?: boolean;
     /** Monthly report: firm admins and the people named as partners or the COFA. */
     requiresReport?: boolean;
+    /** Paid SRA Audit Ready add-on. Hidden unless Super Admin has switched it on. */
+    requiresSraAuditReady?: boolean;
     /**
      * Also shown to someone who holds this permission, even without
      * financial access. Used for the client-account approval list.
@@ -50,12 +53,22 @@ const navItems: NavItem[] = [
     // financial access. Everything else requires its module permission, so
     // custom roles (e.g. contacts-only) see exactly their modules.
     { label: 'Dashboard',  href: '/dashboard',   icon: LayoutDashboard, routeName: 'dashboard' },
-    { label: 'Matters',    href: '/matters',      icon: Briefcase,       routeName: 'matters.index',    permission: ['view_matters', 'view_all_matters'],
-        children: [
-            { label: 'Conflict checks', href: '/conflict-checks', icon: ShieldCheck, routeName: 'conflict-checks.index', permission: ['view_matters', 'view_all_matters', 'view_contacts'] },
-        ] },
+    { label: 'Matters',    href: '/matters',      icon: Briefcase,       routeName: 'matters.index',    permission: ['view_matters', 'view_all_matters'] },
     { label: 'Contacts',   href: '/contacts',     icon: Users,           routeName: 'contacts.index',   permission: 'view_contacts' },
     { label: 'Documents',  href: '/documents',    icon: FileText,        routeName: 'documents.index',  permission: 'view_documents' },
+    { label: 'Compliance', href: '/compliance', icon: ShieldAlert, routeName: 'compliance.group', groupOnly: true,
+        children: [
+            { label: 'Health check', href: '/compliance', icon: ClipboardList, routeName: 'compliance.index',
+                permission: ['view_matters', 'view_tasks', 'view_calendar', 'view_finances'] },
+            { label: 'Conflict checks', href: '/conflict-checks', icon: ShieldCheck, routeName: 'conflict-checks.index',
+                permission: ['view_matters', 'view_all_matters', 'view_contacts'] },
+            { label: 'Monthly report', href: '/compliance/report', icon: BarChart2, routeName: 'compliance.report',
+                requiresReport: true },
+            { label: 'SRA Audit Ready', href: '/compliance/sra-audit-ready', icon: ShieldCheck, routeName: 'compliance.sra-audit-ready',
+                requiresSraAuditReady: true },
+            { label: 'Registers', href: '/compliance/registers', icon: ClipboardList, routeName: 'compliance.registers',
+                requiresSraAuditReady: true },
+        ] },
     { label: 'Time',         href: '/time',         icon: Clock,       routeName: 'time.index',         permission: 'view_time_entries',
         children: [
             { label: 'Active', href: '/time/sessions', icon: Radio, routeName: 'time.sessions', adminOnly: true },
@@ -88,13 +101,6 @@ const navItems: NavItem[] = [
             { label: 'Activities', href: '/activities', icon: Activity,  routeName: 'activities.index', adminOnly: true },
             { label: 'Reports',    href: '/reports',    icon: BarChart2, routeName: 'reports.index',    permission: 'view_reports' },
         ] },
-    { label: 'Compliance', href: '/compliance', icon: ShieldAlert, routeName: 'compliance.group', groupOnly: true,
-        children: [
-            { label: 'Health check', href: '/compliance', icon: ClipboardList, routeName: 'compliance.index',
-                permission: ['view_matters', 'view_tasks', 'view_calendar', 'view_finances'] },
-            { label: 'Monthly report', href: '/compliance/report', icon: BarChart2, routeName: 'compliance.report',
-                requiresReport: true },
-        ] },
 ];
 
 // All settings live in one place: the Admin section's Settings submenu.
@@ -106,7 +112,7 @@ const adminItems: NavItem[] = [
             { label: 'Roles',      href: '/settings?section=roles',     icon: Shield,      routeName: 'settings.roles', adminOnly: true },
             { label: 'Firm Setup', href: '/settings?section=company',   icon: Building2,  routeName: 'settings.company', adminOnly: true },
             { label: 'Letter templates', href: '/settings?section=letters', icon: FileText, routeName: 'settings.letters', adminOnly: true },
-            { label: 'Import data', href: '/settings/import', icon: Upload, routeName: 'settings.import', adminOnly: true, permission: 'manage_data_import' },
+            { label: 'Import data', href: '/settings/import', icon: Upload, routeName: 'settings.import', roles: ['firm_admin', 'partner', 'super_admin'] },
             { label: 'API guide', href: '/settings/import/guide', icon: BookOpen, routeName: 'settings.import.guide', adminOnly: true, permission: 'manage_data_import' },
             { label: 'Health check', href: '/settings?section=health', icon: ShieldAlert, routeName: 'settings.health', adminOnly: true },
         ] },
@@ -124,8 +130,120 @@ interface AppLayoutProps {
     title?: string;
 }
 
+interface Breadcrumb {
+    label: string;
+    href?: string;
+}
+
+const TOP_LEVEL_PATHS = new Set([
+    '/dashboard',
+    '/matters',
+    '/conflict-checks',
+    '/contacts',
+    '/contacts/missing-surnames',
+    '/documents',
+    '/time',
+    '/time/sessions',
+    '/billing',
+    '/billing/month-end',
+    '/billing/chasers',
+    '/transactions',
+    '/accounts',
+    '/ledger/cash-sheet',
+    '/ledger/reconciliations',
+    '/ledger/awaiting-approval',
+    '/calendar',
+    '/tasks',
+    '/holiday-cover',
+    '/file-reviews',
+    '/activities',
+    '/reports',
+    '/compliance',
+    '/compliance/report',
+    '/compliance/sra-audit-ready',
+    '/compliance/registers',
+    '/settings',
+    '/settings/import',
+    '/settings/import/guide',
+    '/profile',
+    '/notifications',
+    '/two-factor/setup',
+    '/superadmin/dashboard',
+    '/superadmin/firms',
+    '/superadmin/users',
+    '/superadmin/backups',
+    '/admin/firm-setup',
+    '/admin/roles',
+    '/admin/users',
+]);
+
+function breadcrumbsFor(url: string, title?: string): Breadcrumb[] | null {
+    const path = url.split('?')[0].replace(/\/$/, '') || '/';
+    if (TOP_LEVEL_PATHS.has(path) || path === '/') return null;
+
+    const current = title?.trim() || 'Details';
+    if (path.startsWith('/matters/')) return [{ label: 'Matters', href: '/matters' }, { label: current }];
+    if (path.startsWith('/contacts/')) return [{ label: 'Contacts', href: '/contacts' }, { label: current }];
+    if (path.startsWith('/billing/')) return [{ label: 'Billing', href: '/billing' }, { label: current }];
+    if (path.startsWith('/conflict-checks/')) return [{ label: 'Conflict checks', href: '/conflict-checks' }, { label: current }];
+    if (path.startsWith('/ledger/matters/')) return [{ label: 'Matters', href: '/matters' }, { label: current }];
+    if (path.startsWith('/ledger/reconciliations/')) return [{ label: 'Reconciliation', href: '/ledger/reconciliations' }, { label: current }];
+    if (path.startsWith('/superadmin/firms/')) return [{ label: 'Manage Firms', href: '/superadmin/firms' }, { label: current }];
+    if (path.startsWith('/settings/')) return [{ label: 'Settings', href: '/settings' }, { label: current }];
+
+    return [{ label: current }];
+}
+
+function londonParts(date: Date, weekday: 'long' | 'short') {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Europe/London',
+        weekday,
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hourCycle: 'h23',
+    }).formatToParts(date);
+    const value = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? '';
+    return {
+        weekday: value('weekday'),
+        date: `${value('day')}.${value('month')}.${value('year')}`,
+        time: `${value('hour')}:${value('minute')}:${value('second')}`,
+    };
+}
+
+function UkHeaderClock() {
+    const [now, setNow] = useState(() => new Date());
+
+    useEffect(() => {
+        const id = window.setInterval(() => setNow(new Date()), 1000);
+        return () => window.clearInterval(id);
+    }, []);
+
+    const full = londonParts(now, 'long');
+    const compact = londonParts(now, 'short');
+
+    return (
+        <time
+            dateTime={now.toISOString()}
+            className="hidden items-center gap-1.5 rounded-full border border-[#BFE3E0] bg-[#E6F4F3] px-2.5 py-1 text-sm tabular-nums text-[#0F2A30] md:inline-flex"
+            title="UK time"
+        >
+            <Clock className="h-3.5 w-3.5 shrink-0 text-[#007A78]" aria-hidden />
+            <span className="font-semibold tracking-tight lg:hidden">{compact.weekday} {compact.date}</span>
+            <span className="hidden font-semibold tracking-tight lg:inline">{full.weekday}, {full.date}</span>
+            <span className="font-bold tracking-tight text-[#005F5E] lg:hidden">{compact.time}</span>
+            <span className="hidden font-bold tracking-tight text-[#005F5E] lg:inline">{full.time}</span>
+        </time>
+    );
+}
+
 export default function AppLayout({ children, title }: AppLayoutProps) {
     const { auth, flash, theme } = usePage<PageProps>().props;
+    const pageUrl = usePage().url;
+    const crumbs = breadcrumbsFor(pageUrl, title);
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [openMenus, setOpenMenus] = useState<Record<string, boolean>>({});
     const [searchOpen, setSearchOpen] = useState(false);
@@ -170,6 +288,7 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
             if (!(item.altPermission && hasPermission(user.permissions, item.altPermission))) return false;
         }
         if (item.requiresReport && !user.can_view_health_report) return false;
+        if (item.requiresSraAuditReady && !user.can_view_sra_audit_ready) return false;
         return true;
     };
 
@@ -199,12 +318,8 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
         <div className="flex h-full flex-col">
             {/* Logo */}
             <div className="flex h-20 items-center px-6">
-                <Link href={isSuperAdmin ? '/superadmin/dashboard' : '/dashboard'} className="flex min-w-0 flex-1 items-center gap-3" onClick={() => setSidebarOpen(false)}>
-                    <img src="/images/brand/new-logo-2.png" alt="SIMPLE Case Management" className="h-12 w-12 shrink-0 object-contain" />
-                    <div className="leading-none min-w-0 flex-1 font-system">
-                        <p className="text-[26px] font-semibold text-white tracking-[0.1em] whitespace-nowrap">SIMPLE</p>
-                        <p className="mt-0.5 truncate text-[11px] uppercase tracking-[0.18em] text-white/60 font-medium">Case Management</p>
-                    </div>
+                <Link href={isSuperAdmin ? '/superadmin/dashboard' : '/dashboard'} className="flex min-w-0 flex-1 items-center" onClick={() => setSidebarOpen(false)}>
+                    <BrandLogo variant="dark" compact />
                 </Link>
                 {/* Close button — mobile drawer only */}
                 <button
@@ -218,14 +333,6 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
             </div>
 
              <Separator className="bg-white/15" />
-
-            {/* Firm name (for firm users only) */}
-            {!isSuperAdmin && user.firm && (
-                <div className="px-4 py-4">
-                     <p className="text-xs font-semibold text-white/70 uppercase tracking-[0.15em]">Firm</p>
-                    <p className="mt-1 text-sm font-medium text-white truncate">{user.firm.name}</p>
-                </div>
-            )}
 
             {/* Nav */}
              <nav className="sidebar-scrollbar flex-1 space-y-0.5 overflow-y-auto px-3 py-4">
@@ -437,18 +544,53 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
             {/* Main content */}
             <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
                 {/* Topbar */}
-                <header className="flex h-[64px] lg:h-[72px] items-center justify-between border-b border-border/70 bg-card px-3 sm:px-5 lg:px-8 shrink-0">
+                <header className="flex h-[68px] sm:h-[72px] items-center justify-between border-b border-border/70 bg-card px-3 sm:px-5 lg:px-10 shrink-0">
                     <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
                         <Button variant="ghost" size="icon" className="lg:hidden h-10 w-10 shrink-0" onClick={() => setSidebarOpen(true)}
                         >
                             <Menu className="h-6 w-6" />
                         </Button>
-                        {title && (
-                            <h1 className="text-lg sm:text-xl lg:text-2xl font-bold tracking-tight text-foreground leading-tight truncate max-w-[42rem]" title={title}>{title}</h1>
+                        {!isSuperAdmin && user.firm && (
+                            <div className="flex min-w-0 items-center gap-2">
+                                {user.firm.logo_url && (
+                                    <img
+                                        src={user.firm.logo_url}
+                                        alt=""
+                                        className="h-10 w-auto max-w-[200px] shrink-0 object-contain sm:h-11"
+                                    />
+                                )}
+                                <span
+                                    className="truncate text-[21px] font-medium leading-tight tracking-[0.01em] text-foreground sm:text-[25px]"
+                                    style={{ fontFamily: "'EB Garamond', Georgia, 'Times New Roman', serif" }}
+                                    title={user.firm.name}
+                                >
+                                    {user.firm.name}
+                                </span>
+                            </div>
+                        )}
+                        {crumbs && crumbs.length > 0 && (
+                            <>
+                                {!isSuperAdmin && user.firm && (
+                                    <span className="hidden h-4 w-px shrink-0 bg-border sm:block" aria-hidden />
+                                )}
+                                <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
+                                    {crumbs.map((crumb, index) => (
+                                        <span key={`${crumb.label}-${index}`} className="flex min-w-0 items-center gap-1.5">
+                                            {index > 0 && <span aria-hidden className="text-muted-foreground/70">›</span>}
+                                            {crumb.href ? (
+                                                <Link href={crumb.href} className="truncate hover:text-foreground">{crumb.label}</Link>
+                                            ) : (
+                                                <span className="truncate text-foreground/80" title={crumb.label}>{crumb.label}</span>
+                                            )}
+                                        </span>
+                                    ))}
+                                </nav>
+                            </>
                         )}
                     </div>
 
                     <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+                        <UkHeaderClock />
                         <TimerPill />
                         {/* Search icon for small screens (full button needs the room) */}
                         <Button
@@ -561,8 +703,8 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
                 )}
 
                 {/* Page content */}
-                <main className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain bg-background p-3 sm:p-5 lg:p-10">
-                    <div className="mx-auto w-full min-w-0 max-w-7xl">
+                <main className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain bg-background px-3 py-3 sm:px-5 sm:py-4 lg:px-10 lg:py-6 [scrollbar-gutter:stable]">
+                    <div className="w-full min-w-0">
                         {children}
                     </div>
                 </main>

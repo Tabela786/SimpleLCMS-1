@@ -1,6 +1,5 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import AppLayout from '@/Layouts/AppLayout';
-import { CollapsiblePanel } from '@/components/CollapsiblePanel';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { TaskDueBadge } from '@/components/ui/task-due-badge';
@@ -150,7 +149,7 @@ function KpiCard({ kpi }: { kpi: KpiCard }) {
 
 function SectionHeading({ title, href, action, icon: Icon }: { title: string; href: string; action: string; icon: React.ComponentType<{ className?: string }> }) {
     return (
-        <div className="flex items-center justify-between px-6 py-5 pb-3">
+        <div className="flex items-center justify-between px-6 py-3">
             <div className="flex items-center gap-2.5">
                 <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/8">
                     <Icon className="h-4 w-4 text-primary" />
@@ -199,7 +198,7 @@ export default function Dashboard({ stats, viewFinancial, awaitingClientPayments
             <Head title="Dashboard" />
 
             {/* Greeting */}
-            <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+            <div className="mb-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
                 <div>
                     <h1 className="text-[1.65rem] font-bold tracking-[-0.03em] text-foreground">{greeting}</h1>
                     <p className="mt-1 text-sm text-muted-foreground">Here's what's happening across your matters today.</p>
@@ -242,8 +241,7 @@ export default function Dashboard({ stats, viewFinancial, awaitingClientPayments
                 {workKpis.map((kpi) => <KpiCard key={kpi.label} kpi={kpi} />)}
             </div>
 
-            {/* Lists stay on the page, closed until asked for. Matters and Tasks in the menu open the full lists. */}
-            <CollapsiblePanel showLabel="Show more" hideLabel="Show less" className="mb-0">
+            {/* Recent matters and upcoming tasks stay visible on the dashboard. */}
             <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[1.45fr_1fr]">
                 {/* Recent matters */}
                 <div className="overflow-hidden rounded-2xl border border-border/40 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
@@ -265,7 +263,7 @@ export default function Dashboard({ stats, viewFinancial, awaitingClientPayments
                         ) : (
                             <div className="divide-y divide-border/40">
                                 {recentMatters.map((matter, index) => (
-                                    <Link key={matter.id} href={`/matters/${matter.id}`} className="group flex items-center gap-4 px-6 py-4 transition-all duration-200 hover:bg-primary/[0.02]">
+                                    <Link key={matter.id} href={`/matters/${matter.id}`} className="group flex items-center gap-4 px-6 py-3 transition-all duration-200 hover:bg-primary/[0.02]">
                                         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/8 text-xs font-bold text-primary/70 transition-colors duration-200 group-hover:bg-primary/12 group-hover:text-primary">{String(index + 1).padStart(2, '0')}</span>
                                         <div className="min-w-0 flex-1">
                                             <p className="truncate text-sm font-semibold text-foreground transition-colors duration-200 group-hover:text-primary">{matter.name}</p>
@@ -298,7 +296,7 @@ export default function Dashboard({ stats, viewFinancial, awaitingClientPayments
                                         key={task.id}
                                         href={task.matter_id ? `/matters/${task.matter_id}?tab=tasks&task=${task.id}` : '/tasks'}
                                         title={task.matter_id ? `Open in matter tasks: ${task.title}` : 'Open tasks'}
-                                        className="group flex cursor-pointer items-center gap-3 px-6 py-4 transition-all duration-200 hover:bg-primary/[0.02]"
+                                        className="group flex cursor-pointer items-center gap-3 px-6 py-3 transition-all duration-200 hover:bg-primary/[0.02]"
                                     >
                                         <span className={`h-2.5 w-2.5 shrink-0 rounded-full transition-transform duration-200 group-hover:scale-125 ${task.priority === 'high' ? 'bg-destructive' : task.priority === 'medium' ? 'bg-amber-400' : 'bg-muted-foreground/30'}`} />
                                         <div className="min-w-0 flex-1">
@@ -316,7 +314,6 @@ export default function Dashboard({ stats, viewFinancial, awaitingClientPayments
                     </div>
                 </div>
             </div>
-            </CollapsiblePanel>
         </AppLayout>
     );
 }

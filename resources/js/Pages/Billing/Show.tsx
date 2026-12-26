@@ -66,6 +66,7 @@ interface PartyDetails {
 interface Props {
     invoice: InvoiceProps;
     partyDetails?: PartyDetails | null;
+    hasInvoiceTemplate?: boolean;
 }
 
 const statusVariant: Record<string, 'default' | 'success' | 'warning' | 'destructive' | 'secondary' | 'info'> = {
@@ -139,7 +140,7 @@ function contactLabel(contact: InvoiceContact): string {
     return contact.contact_person_name || contact.full_name || contact.name;
 }
 
-export default function ShowInvoice({ invoice, partyDetails = null }: Props) {
+export default function ShowInvoice({ invoice, partyDetails = null, hasInvoiceTemplate = false }: Props) {
     const { auth } = usePage<PageProps>().props;
     // Backend invoice endpoints mirror this (manage_finances plus matter
     // assignment and the closed-file freeze, checked server-side).
@@ -346,6 +347,14 @@ export default function ShowInvoice({ invoice, partyDetails = null }: Props) {
                                 Download PDF
                             </a>
                         </Button>
+                        {hasInvoiceTemplate && (
+                            <Button variant="outline" size="sm" asChild>
+                                <a href={`/billing/${invoice.id}/docx`}>
+                                    <Download className="h-4 w-4 mr-2" />
+                                    Download Word (firm template)
+                                </a>
+                            </Button>
+                        )}
                     </div>
                 </div>
 

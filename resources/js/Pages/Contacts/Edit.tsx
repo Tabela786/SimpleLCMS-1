@@ -113,6 +113,7 @@ export default function EditContact({ contact }: Props) {
                     )}
                 </div>
 
+                <h1 className="mb-4 text-2xl font-extrabold tracking-tight">Edit Contact</h1>
                 <Card className="surface-card">
                     <CardHeader className="pb-6">
                         <CardTitle className="text-xl tracking-tight">Edit Contact</CardTitle>

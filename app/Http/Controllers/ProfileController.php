@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\UserEmailConnection;
+use App\Services\MicrosoftGraphService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -13,6 +15,10 @@ class ProfileController extends Controller
     public function show(Request $request): Response
     {
         $user = $request->user();
+        $connection = UserEmailConnection::query()
+            ->where('user_id', $user->id)
+            ->where('provider', 'microsoft')
+            ->first();
 
         return Inertia::render('Profile/Show', [
             'profileUser' => [
@@ -21,6 +27,8 @@ class ProfileController extends Controller
                 'email' => $user->email,
                 'avatar_url' => $user->avatar_url,
             ],
+            'microsoftConfigured' => app(MicrosoftGraphService::class)->configured(),
+            'microsoftConnection' => $connection?->present(),
         ]);
     }
 

@@ -52,22 +52,7 @@ class ConflictCheckController extends Controller
     {
         $this->ensureCanSearch($request->user());
 
-        $firmId = $request->user()->firm_id;
-        $validated = $request->validate([
-            'contact_id' => ['nullable', 'uuid', Rule::exists('contacts', 'id')->where(fn ($q) => $q->where('firm_id', $firmId))],
-            'matter_id' => ['nullable', 'uuid', Rule::exists('matters', 'id')->where(fn ($q) => $q->where('firm_id', $firmId))],
-            'subjects' => ['required', 'array', 'min:1', 'max:20'],
-            'subjects.*.name' => ['required', 'string', 'max:255'],
-            'subjects.*.role' => ['nullable', 'string', 'max:50'],
-            'subjects.*.type' => ['nullable', 'in:individual,company'],
-            'subjects.*.email' => ['nullable', 'string', 'max:255'],
-            'subjects.*.phone' => ['nullable', 'string', 'max:50'],
-            'subjects.*.date_of_birth' => ['nullable', 'string', 'max:20'],
-            'subjects.*.postcode' => ['nullable', 'string', 'max:20'],
-            'subjects.*.company_number' => ['nullable', 'string', 'max:30'],
-            'subjects.*.contact_id' => ['nullable', 'uuid', Rule::exists('contacts', 'id')->where(fn ($q) => $q->where('firm_id', $firmId))],
-        ]);
-
+        $validated = $this->validatedSubjects($request);
         $check = $this->record($request->user(), $validated['subjects'], $validated['contact_id'] ?? null, $validated['matter_id'] ?? null);
 
         if ($request->expectsJson()) {
@@ -77,6 +62,31 @@ class ConflictCheckController extends Controller
         return back()->with('success', $check->result === ConflictCheck::RESULT_CLEAR
             ? 'Conflict check clear. Nothing in this firm\'s records matched.'
             : 'Conflict check recorded. A possible conflict needs a partner to review it.');
+    }
+
+    /**
+     * Search this firm before a matter exists. The result is kept so it can
+     * be saved onto the matter when the file is opened. It does not block
+     * the person from opening the file later.
+     */
+    public function precheck(Request $request): JsonResponse
+    {
+        $this->ensureCanSearch($request->user());
+
+        $validated = $this->validatedSubjects($request);
+        $check = $this->record($request->user(), $validated['subjects'], $validated['contact_id'] ?? null, null);
+
+        if (filled($request->input('notes'))) {
+            $request->validate(['notes' => ['nullable', 'string', 'max:2000']]);
+            $check->update(['notes' => $request->input('notes')]);
+        }
+
+        return response()->json([
+            'conflict_check' => $check->fresh(['performer:id,full_name', 'reviewer:id,full_name', 'matter:id,matter_number,name'])->present(),
+            'summary' => $check->result === ConflictCheck::RESULT_CLEAR
+                ? 'No conflicts found'
+                : 'Possible matches found',
+        ]);
     }
 
     public function show(Request $request, ConflictCheck $conflictCheck): Response
@@ -183,22 +193,30 @@ class ConflictCheckController extends Controller
     }
 
     /**
-     * A matter may be opened only when this firm's check is clear, or a
-     * partner has reviewed it and cleared it, and the check actually
-     * looked up the client and the other parties.
+     * A pre-matter check is optional. When one is supplied it must belong
+     * to this firm, cover the people on the file, and not already sit on
+     * another matter. A possible match can be kept with a note. A confirmed
+     * conflict still stops the file from being opened.
      *
      * @param  list<string>  $names
      */
-    public function assertOpeningCheck(User $user, ?string $checkId, array $names): ConflictCheck
+    public function assertOpeningCheck(User $user, ?string $checkId, array $names): ?ConflictCheck
     {
         $check = $this->findOwn($user, $checkId);
-        if ($check === null) {
+        if ($checkId !== null && $checkId !== '' && $check === null) {
             throw ValidationException::withMessages([
-                'conflict_check_id' => 'Run a conflict check before opening a matter.',
+                'conflict_check_id' => 'That conflict check could not be found for this firm.',
             ]);
         }
+        if ($check === null) {
+            return null;
+        }
 
-        $this->assertDecisionAllowsActing($check, 'conflict_check_id', 'This matter cannot be opened.');
+        if ($check->result === ConflictCheck::RESULT_CONFIRMED) {
+            throw ValidationException::withMessages([
+                'conflict_check_id' => 'This matter cannot be opened. This check confirmed a conflict. The firm must not act.',
+            ]);
+        }
 
         if ($check->matter_id !== null) {
             throw ValidationException::withMessages([
@@ -213,6 +231,29 @@ class ConflictCheckController extends Controller
         }
 
         return $check;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function validatedSubjects(Request $request): array
+    {
+        $firmId = $request->user()->firm_id;
+
+        return $request->validate([
+            'contact_id' => ['nullable', 'uuid', Rule::exists('contacts', 'id')->where(fn ($q) => $q->where('firm_id', $firmId))],
+            'matter_id' => ['nullable', 'uuid', Rule::exists('matters', 'id')->where(fn ($q) => $q->where('firm_id', $firmId))],
+            'subjects' => ['required', 'array', 'min:1', 'max:20'],
+            'subjects.*.name' => ['required', 'string', 'max:255'],
+            'subjects.*.role' => ['nullable', 'string', 'max:50'],
+            'subjects.*.type' => ['nullable', 'in:individual,company'],
+            'subjects.*.email' => ['nullable', 'string', 'max:255'],
+            'subjects.*.phone' => ['nullable', 'string', 'max:50'],
+            'subjects.*.date_of_birth' => ['nullable', 'string', 'max:20'],
+            'subjects.*.postcode' => ['nullable', 'string', 'max:20'],
+            'subjects.*.company_number' => ['nullable', 'string', 'max:30'],
+            'subjects.*.contact_id' => ['nullable', 'uuid', Rule::exists('contacts', 'id')->where(fn ($q) => $q->where('firm_id', $firmId))],
+        ]);
     }
 
     public function assertPartyCheck(User $user, Matter $matter, ?string $checkId, string $name): ConflictCheck

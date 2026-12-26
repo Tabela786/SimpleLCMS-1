@@ -1,7 +1,6 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import AppLayout from '@/Layouts/AppLayout';
-import { CollapsiblePanel } from '@/components/CollapsiblePanel';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { PageTabs } from '@/components/ui/page-tabs';
 import {
@@ -23,14 +22,16 @@ import {
     ArrowLeft, Clock, Receipt, Wallet, FileText, CheckSquare, Users, Edit, Plus, Download,
     Gavel, Calendar, TrendingUp, AlertTriangle, ChevronRight, ChevronDown, MessageSquare, Timer,
     Paperclip, ExternalLink, PoundSterling, Eye, X, Pencil, Trash2, Upload, Search,
-    Landmark, CalendarClock, Flag, Folder, FolderOpen, CircleCheck, RotateCcw, BookOpenText, Lock, Copy, Check, ShieldCheck,
+    Landmark, CalendarClock, Flag, Folder, FolderOpen, CircleCheck, RotateCcw, BookOpenText, Lock, Copy, Check, ShieldCheck, Mail,
 } from 'lucide-react';
 import type { Matter, Expense, Document, TrustEntry, User, PageProps } from '@/types';
 import { useUploadQueue } from '@/hooks/useUploadQueue';
 import LettersToSend, { type MatterLetterRow } from '@/components/letters/LettersToSend';
 import MatterConflicts from '@/components/conflicts/MatterConflicts';
+import MatterEmailsPanel, { type MatterEmailRow } from '@/components/matters/MatterEmailsPanel';
 import type { ConflictCheckView, OtherPartyView } from '@/types';
 import { UploadQueueList } from '@/components/documents/UploadQueueList';
+const DocumentPreview = lazy(() => import('@/components/documents/DocumentPreview'));
 import MatterFileMenu, { ClosureChecklistFields, UnreadHandoverBanner, type ClosureDefaults, type ClosureRecord, type FileReviewRow, type HandoverNote } from '@/components/matters/MatterFileMenu';
 import NextStepPicker from '@/components/matters/NextStepPicker';
 import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
@@ -115,11 +116,36 @@ interface Props {
         import_source: string | null;
         aml_recorded: boolean;
     };
+    sraStageGuidance?: {
+        stage: string;
+        overall: 'green' | 'amber' | 'red';
+        honest_note: string;
+        items: { key: string; label: string; status: string; tip: string; citation: string; rule_url: string; extra_url: string | null }[];
+    } | null;
     starterPacks?: Record<string, string>;
     suggestedStarterPack?: string | null;
+    matterEmails?: MatterEmailRow[];
+    microsoftConnected?: boolean;
+    clientEmail?: string | null;
+    clientAml?: {
+        contact_id: string;
+        contact_name: string;
+        summary: string;
+        effective_status: string;
+        expiring_soon: boolean;
+        href: string;
+    } | null;
+    clientUpdate?: {
+        last_update_on: string | null;
+        last_update_note: string | null;
+        interval_days: number;
+        mailto: string | null;
+        client_email: string | null;
+        client_reference: string | null;
+    } | null;
 }
 
-export default function ShowMatter({ matter, users, viewFinancial, activeTimer: serverTimer, ledgerBalances, deletedDocuments = [], letters = [], canRaiseDraftInvoice = false, conflictChecks = [], otherParties = [], canClearConflicts = false, handovers = [], fileReviews = [], closure = null, closureDefaults, canSupervise = false, sinceLastLook = null, closureReadiness, sraReadiness, starterPacks = {}, suggestedStarterPack = null }: Props) {
+export default function ShowMatter({ matter, users, viewFinancial, activeTimer: serverTimer, ledgerBalances, deletedDocuments = [], letters = [], canRaiseDraftInvoice = false, conflictChecks = [], otherParties = [], canClearConflicts = false, handovers = [], fileReviews = [], closure = null, closureDefaults, canSupervise = false, sinceLastLook = null, closureReadiness, sraReadiness, sraStageGuidance = null, starterPacks = {}, suggestedStarterPack = null, clientUpdate = null, matterEmails = [], microsoftConnected = false, clientEmail = null, clientAml = null }: Props) {
     const { auth } = usePage<PageProps>().props;
     // Page access enforces assignment, the can* flags below mirror the
     // backend gates exactly (module permission + closed-file freeze). Money
@@ -130,6 +156,8 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
     // Closed = status is closed/archived (Matter::CLOSED_STATUSES). Everything
     // else counts as open, so finishing a matter is a single status flip.
     const isClosed = matter.status === 'closed' || matter.status === 'archived';
+    const overviewLetters = isClosed ? letters : letters.filter((letter) => letter.kind !== 'closing');
+    const closingLetter = letters.find((letter) => letter.kind === 'closing') ?? null;
     // Lawyers see closed matters read-only; firm admins keep full control.
     const matterLocked = isClosed && !isFirmAdmin;
     const canRaiseDraft = !matterLocked && (canManageFinances || viewFinancial);
@@ -170,6 +198,12 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
     const toggleFolder = (path: string) => setCollapsedFolders((prev) => (
         prev.includes(path) ? prev.filter((p) => p !== path) : [...prev, path]
     ));
+    const openFolderFromSearch = (path: string) => {
+        const parts = path.split('/').filter(Boolean);
+        const ancestors = parts.map((_, index) => parts.slice(0, index + 1).join('/'));
+        setCollapsedFolders((prev) => prev.filter((folder) => !ancestors.includes(folder)));
+        setDocSearch('');
+    };
     const [hearingDialogOpen, setHearingDialogOpen] = useState(false);
     const [hearingDate, setHearingDate] = useState('');
     const [hearingTime, setHearingTime] = useState('');
@@ -596,6 +630,8 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
     useUnsavedChanges(noteDirty || timeDirty || taskDirty || timerDraftDirty || timerNotesDirty);
 
     const [viewerDoc, setViewerDoc] = useState<{ id: string; name: string; mime_type?: string } | null>(null);
+    const [docDropActive, setDocDropActive] = useState(false);
+    const [modalDropActive, setModalDropActive] = useState(false);
 
     const getTabFromLocation = () => {
         if (typeof window === 'undefined') return 'dashboard';
@@ -1413,7 +1449,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
 
             {/* Close / Reopen confirmation */}
             <Dialog open={statusDialog !== null} onOpenChange={(open) => { if (!open) setStatusDialog(null); }}>
-                <DialogContent className="max-w-sm">
+                <DialogContent className={statusDialog === 'close' ? 'max-w-lg' : 'max-w-sm'}>
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
                             {statusDialog === 'reopen' ? (
@@ -1440,6 +1476,53 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                             onDocs={setCloseDocs}
                             onRetention={setCloseRetention}
                         />
+                    )}
+                    {statusDialog === 'close' && (
+                        <div className="space-y-2 rounded-lg border border-border/60 bg-muted/20 p-3">
+                            <p className="text-sm font-medium text-foreground">Closing letter</p>
+                            <p className="text-xs text-muted-foreground">
+                                Optional. Prepare a draft, preview or download it, send it, or skip it and close the matter.
+                            </p>
+                            {!closingLetter && canEditMatter && (
+                                <Button size="sm" variant="outline" type="button" onClick={() => router.post(`/matters/${matter.id}/closing-letter`, {}, { preserveScroll: true, preserveState: true })}>
+                                    Prepare draft closing letter
+                                </Button>
+                            )}
+                            {closingLetter && (
+                                <div className="flex flex-wrap gap-2">
+                                    <Button size="sm" variant="outline" type="button" asChild>
+                                        <a href={`/matters/${matter.id}/letters/${closingLetter.id}/download`}>Download</a>
+                                    </Button>
+                                    <Button size="sm" variant="outline" type="button" onClick={() => {
+                                        fetch(`/matters/${matter.id}/letters/${closingLetter.id}/preview`, { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
+                                            .then(async (res) => {
+                                                const body = res.ok ? await res.json() : null;
+                                                window.alert(body?.text || 'The closing letter could not be opened.');
+                                            })
+                                            .catch(() => window.alert('The closing letter could not be opened.'));
+                                    }}>
+                                        Preview
+                                    </Button>
+                                    {closingLetter.status === 'draft' && closingLetter.can_act && closingLetter.client_email && (
+                                        <Button size="sm" type="button" onClick={() => router.post(`/matters/${matter.id}/letters/${closingLetter.id}/send`, { confirmed: true }, { preserveScroll: true })}>
+                                            Send
+                                        </Button>
+                                    )}
+                                    {closingLetter.status === 'draft' && closingLetter.can_act && (
+                                        <Button size="sm" variant="outline" type="button" onClick={() => {
+                                            if (window.confirm('Discard this closing letter draft?')) {
+                                                router.delete(`/matters/${matter.id}/letters/${closingLetter.id}`, { preserveScroll: true, preserveState: true });
+                                            }
+                                        }}>
+                                            Discard draft
+                                        </Button>
+                                    )}
+                                    {closingLetter.status !== 'draft' && (
+                                        <p className="text-xs text-muted-foreground">Closing letter {closingLetter.status_label}.</p>
+                                    )}
+                                </div>
+                            )}
+                        </div>
                     )}
                     {statusDialog === 'close' && (openTasksCount > 0 || totalOutstanding > 0) && (
                         <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
@@ -1548,7 +1631,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
             )}
 
             {/* Matter Header — slim, clean professional (adjustable: rounded 12px, average-shade accent, compact) */}
-            <Card className="rounded-[12px] border border-border/60 bg-card shadow-sm overflow-hidden mb-4 hover:shadow-md transition-shadow">
+            <Card className="rounded-[12px] border border-border/60 bg-card shadow-sm overflow-hidden mb-3 hover:shadow-md transition-shadow">
                 <div className={cn('h-[3px] w-full', statusAccent[matter.status] ?? 'bg-[#007A78]')} />
                 <CardContent className="p-4">
                     {/* Top row: badges — every pill is actionable (buttons keep
@@ -1709,59 +1792,67 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                 </CardContent>
             </Card>
 
-            {conflictChecks.length === 0 && (
-                <div className="mb-5 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
-                    <ShieldCheck className="h-4 w-4 shrink-0" />
-                    <span>No conflict check recorded</span>
-                </div>
-            )}
-
-            {sraReadiness && sraReadiness.missing.length > 0 && (
-                <div className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-                    <p className="font-medium">SRA file-opening items still needed{sraReadiness.imported ? ' on this imported matter' : ''}</p>
-                    <ul className="mt-1 list-disc pl-5">
-                        {sraReadiness.missing.map((item) => (
-                            <li key={item.key}>{item.label}: {item.fix}</li>
-                        ))}
-                    </ul>
-                    {canEditMatter && !sraReadiness.aml_recorded && (
-                        <Button size="sm" className="mt-2" type="button" onClick={() => router.post(`/matters/${matter.id}/aml`, { id_verification_status: 'verified' })}>
-                            Record ID / AML check
-                        </Button>
-                    )}
-                </div>
-            )}
-
-            {closureReadiness && !isClosed && (
-                <div className={`mb-5 rounded-xl border px-4 py-3 text-sm ${closureReadiness.level === 'red' ? 'border-destructive/40 bg-destructive/5' : closureReadiness.level === 'amber' ? 'border-amber-200 bg-amber-50' : 'border-emerald-200 bg-emerald-50'}`}>
-                    <p className="font-medium">File closure readiness: {closureReadiness.label}</p>
-                    <ul className="mt-2 space-y-1">
-                        {closureReadiness.items.map((item) => (
-                            <li key={item.key} className={item.level === 'red' ? 'text-destructive' : item.level === 'amber' ? 'text-amber-900' : 'text-emerald-800'}>
-                                {item.label}: {item.detail}
-                            </li>
-                        ))}
-                    </ul>
-                    {canEditMatter && (
-                        <Button size="sm" variant="outline" className="mt-3" type="button" onClick={() => router.post(`/matters/${matter.id}/closing-letter`)}>
-                            Prepare draft closing letter
-                        </Button>
-                    )}
-                </div>
-            )}
+            <div className="mb-3 overflow-hidden rounded-xl border border-border/60 border-l-4 border-l-[#007A78] bg-white divide-y divide-stone-100">
+                {clientUpdate && (
+                    <ClientUpdateLine
+                        matterId={matter.id}
+                        update={clientUpdate}
+                        canLog={canEditMatter}
+                        embedded
+                    />
+                )}
+                <MatterConflicts
+                    matterId={matter.id}
+                    checks={conflictChecks}
+                    parties={otherParties}
+                    canClear={canClearConflicts}
+                    canEdit={canEditMatter && !isClosed}
+                    embedded
+                />
+                {sraStageGuidance && (
+                    <SraAuditReadyMatterPanel
+                        guidance={sraStageGuidance}
+                        readiness={sraReadiness}
+                        closureReadiness={!isClosed ? closureReadiness : undefined}
+                        canRecordAml={Boolean(canEditMatter && sraReadiness && !sraReadiness.aml_recorded)}
+                        canPrepareClosingLetter={canEditMatter}
+                        matterId={matter.id}
+                        embedded
+                    />
+                )}
+                {clientAml && (
+                    <a href={clientAml.href} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm hover:bg-muted/20">
+                        <span className="font-medium text-foreground">ID & AML</span>
+                        <span className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${
+                            clientAml.effective_status === 'verified' && clientAml.expiring_soon
+                                ? 'border-amber-200 bg-amber-50 text-amber-900'
+                                : clientAml.effective_status === 'verified'
+                                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                                    : clientAml.effective_status === 'expired' || clientAml.effective_status === 'failed'
+                                        ? 'border-rose-200 bg-rose-50 text-rose-800'
+                                        : 'border-amber-200 bg-amber-50 text-amber-900'
+                        }`}>{clientAml.summary}</span>
+                    </a>
+                )}
+                {!sraStageGuidance && (
+                    <ComplianceChecksPanel
+                        matterId={matter.id}
+                        showConflict={conflictChecks.length === 0}
+                        readiness={sraReadiness}
+                        closureReadiness={!isClosed ? closureReadiness : undefined}
+                        canEditMatter={canEditMatter}
+                        embedded
+                    />
+                )}
+            </div>
 
             {!isClosed && canEditMatter && !matter.starter_pack && Object.keys(starterPacks).length > 0 && (
-                <div className="mb-5 rounded-xl border border-border/60 bg-card px-4 py-3">
-                    <p className="text-sm font-medium">Optional starter pack</p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">Add standard UK tasks and key dates, or skip this.</p>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                        {Object.entries(starterPacks).map(([key, label]) => (
-                            <Button key={key} size="sm" variant={suggestedStarterPack === key ? 'default' : 'outline'} type="button" onClick={() => router.post(`/matters/${matter.id}/starter-pack`, { starter_pack: key })}>
-                                {label}
-                            </Button>
-                        ))}
-                    </div>
-                </div>
+                <StarterPackPanel
+                    packs={starterPacks}
+                    suggested={suggestedStarterPack}
+                    matterId={matter.id}
+                    hasTasks={tasks.length > 0}
+                />
             )}
 
             <PageTabs
@@ -1776,27 +1867,18 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                             { key: 'account',   label: 'Account',  icon: Wallet, count: null },
                         ] : []),
                         { key: 'documents', label: 'Documents', icon: Paperclip, count: documents.length || null },
+                        { key: 'emails', label: 'Emails', icon: Mail, count: matterEmails.length || null },
                         { key: 'tasks',     label: 'Tasks',     icon: CheckSquare, count: tasks.filter((t: any) => t.status !== 'done').length || null },
                 ]}
             />
 
             {/* Two-column layout: left = tab content, right = matter details sidebar */}
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 items-start mt-6">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 items-start mt-3">
                 <div className="lg:col-span-2 space-y-6 min-w-0">
 
             {tab === 'dashboard' && (
                 <div className="space-y-6">
-                    {letters.length > 0 && (
-                        <LettersToSend matterId={matter.id} letters={letters} canRaiseDraftInvoice={canRaiseDraftInvoice && !matterLocked} />
-                    )}
                     <div className="space-y-6">
-                        <MatterConflicts
-                            matterId={matter.id}
-                            checks={conflictChecks}
-                            parties={otherParties}
-                            canClear={canClearConflicts}
-                            canEdit={canEditMatter}
-                        />
                         <Card className="rounded-2xl border border-border/60 bg-card shadow-sm overflow-hidden">
                             <CardHeader className="flex flex-row items-center justify-between py-4 px-6 border-b border-border/60 bg-muted/[0.12]">
                                 <CardTitle className="text-sm font-bold tracking-tight flex items-center gap-2">
@@ -1890,6 +1972,9 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                             </Card>
                         )}
                     </div>
+                    {overviewLetters.length > 0 && (
+                        <LettersToSend matterId={matter.id} letters={overviewLetters} canRaiseDraftInvoice={canRaiseDraftInvoice && !matterLocked} />
+                    )}
                 </div>
             )}
 
@@ -2445,7 +2530,35 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
             )}
 
             {tab === 'documents' && (
-                <Card className="surface-card">
+                <Card
+                    className="surface-card relative"
+                    onDragEnter={(event) => {
+                        if (!canUploadDoc || !event.dataTransfer.types.includes('Files')) return;
+                        event.preventDefault();
+                        setDocDropActive(true);
+                    }}
+                    onDragOver={(event) => {
+                        if (!canUploadDoc || !event.dataTransfer.types.includes('Files')) return;
+                        event.preventDefault();
+                        setDocDropActive(true);
+                    }}
+                    onDragLeave={(event) => {
+                        if (event.currentTarget.contains(event.relatedTarget as Node)) return;
+                        setDocDropActive(false);
+                    }}
+                    onDrop={(event) => {
+                        event.preventDefault();
+                        setDocDropActive(false);
+                        if (!canUploadDoc || event.dataTransfer.files.length === 0) return;
+                        openDocModal(docFolder || undefined);
+                        handleDocFilesChosen(event.dataTransfer.files);
+                    }}
+                >
+                    {docDropActive && (
+                        <div className="absolute inset-0 z-20 flex items-center justify-center rounded-2xl border-2 border-dashed border-primary bg-primary/10 text-sm font-semibold text-foreground">
+                            Drop files to upload to this matter
+                        </div>
+                    )}
                     <CardHeader className="flex flex-row items-center justify-between gap-3 pb-3">
                         <CardTitle className="text-base tracking-tight flex items-center gap-2 shrink-0">
                             <FileText className="h-4 w-4" /> Documents
@@ -2454,7 +2567,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                             <Input
                                 className="pl-9 h-9 rounded-xl"
-                                placeholder="Search documents…"
+                                placeholder="Search documents or folders…"
                                 value={docSearch}
                                 onChange={(e) => setDocSearch(e.target.value)}
                             />
@@ -2472,11 +2585,29 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                 // ── Folder tree (Windows-style explorer) ──
                                 // Forgiving matching (legacy numbers/names/General/whitespace);
                                 // orphans surface under "Other files" instead of vanishing.
-                                // docSearch narrows the tree to matching file names.
+                                // Search matches the display name, original filename, and version.
+                                // A folder-name hit is shown as a folder, not as every file inside it.
                                 const docQuery = docSearch.trim().toLowerCase();
-                                const allDocs = (documents as any[]).filter((d) =>
-                                    !docQuery || (d.name ?? '').toLowerCase().includes(docQuery),
-                                );
+                                const matterDocs = documents as any[];
+                                const fileMatchesQuery = (d: any) => {
+                                    const version = d.version != null ? `v${d.version}` : '';
+                                    const haystack = [d.name, d.original_name, version, d.version]
+                                        .filter((value) => value !== null && value !== undefined && value !== '')
+                                        .join(' ')
+                                        .toLowerCase();
+                                    return haystack.includes(docQuery);
+                                };
+                                const allDocs = docQuery ? matterDocs.filter(fileMatchesQuery) : matterDocs;
+                                const matchingFolders = docQuery
+                                    ? Array.from(new Set(matterDocs.map((d) => (d.folder || '').trim()).filter(Boolean)))
+                                        .filter((folder) => folder.toLowerCase().includes(docQuery))
+                                        .map((folder) => ({
+                                            path: folder,
+                                            name: folder.split('/').filter(Boolean).pop() || folder,
+                                            count: matterDocs.filter((d) => (d.folder || '').trim() === folder).length,
+                                        }))
+                                        .sort((a, b) => a.path.localeCompare(b.path))
+                                    : [];
                                 const normBase = _baseFolder.trim().toLowerCase();
                                 const normName = (matter.name || '').trim().toLowerCase();
                                 const normFolder = (folder: string | null | undefined): string => {
@@ -2526,7 +2657,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                     .map(({ doc }) => doc);
 
                                 const docRow = (doc: any, showFolderTag = false) => (
-                                    <div key={doc.id} className="px-5 py-3.5 flex items-center gap-3 hover:bg-muted/20 transition-colors">
+                                    <div key={doc.id} className="px-5 py-2.5 flex items-center gap-3 hover:bg-muted/20 transition-colors">
                                         <Paperclip className="h-4 w-4 text-muted-foreground shrink-0" />
                                         <div className="flex-1 min-w-0">
                                             <p className="text-sm font-medium truncate">{doc.name}</p>
@@ -2557,7 +2688,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                 );
 
                                 const renderFolderNode = (node: DocFolderNode) => {
-                                    const collapsed = collapsedFolders.includes(node.fullPath);
+                                    const collapsed = !docQuery && collapsedFolders.includes(node.fullPath);
                                     return (
                                         <div key={node.fullPath}>
                                             <div className="group flex items-center gap-1.5 px-5 py-2 hover:bg-muted/20 transition-colors">
@@ -2605,6 +2736,42 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                     );
                                 };
 
+                                if (docQuery) {
+                                    return (
+                                        <div>
+                                            {matchingFolders.length > 0 && (
+                                                <div className="divide-y divide-border/40">
+                                                    {matchingFolders.map((folder) => (
+                                                        <button
+                                                            key={folder.path}
+                                                            type="button"
+                                                            onClick={() => openFolderFromSearch(folder.path)}
+                                                            className="flex w-full items-center gap-3 px-5 py-2.5 text-left hover:bg-muted/20 transition-colors"
+                                                        >
+                                                            <Folder className="h-4 w-4 shrink-0 text-[#f59e0b]" />
+                                                            <div className="min-w-0 flex-1">
+                                                                <p className="truncate text-sm font-medium">{folder.name}</p>
+                                                                <p className="truncate text-xs text-muted-foreground">
+                                                                    {folder.path !== folder.name ? `${folder.path} · ` : ''}
+                                                                    {folder.count} document{folder.count !== 1 ? 's' : ''}
+                                                                </p>
+                                                            </div>
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            )}
+                                            {allDocs.length > 0 && (
+                                                <div className="divide-y divide-border/40">
+                                                    {allDocs.map((doc: any) => docRow(doc, true))}
+                                                </div>
+                                            )}
+                                            {matchingFolders.length === 0 && allDocs.length === 0 ? (
+                                                <div className="p-6 text-center text-sm text-muted-foreground">No documents match your search.</div>
+                                            ) : null}
+                                        </div>
+                                    );
+                                }
+
                                 return (
                                     <div>
                                         {rootNodes.map((n) => renderFolderNode(n))}
@@ -2614,7 +2781,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                             </div>
                                         )}
                                         {rootNodes.length === 0 && rootFiles.length === 0 && orphans.length === 0 ? (
-                                            <div className="p-6 text-center text-sm text-muted-foreground">{docQuery ? 'No documents match your search.' : 'No documents yet.'}</div>
+                                            <div className="p-6 text-center text-sm text-muted-foreground">No documents yet.</div>
                                         ) : null}
                                         {orphans.length > 0 && (
                                             <div className="border-t border-border/40">
@@ -2639,6 +2806,18 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                 </Card>
             )}
 
+            {tab === 'emails' && (
+                <MatterEmailsPanel
+                    matterId={matter.id}
+                    matterNumber={matter.matter_number}
+                    clientEmail={clientEmail}
+                    emails={matterEmails}
+                    documents={(documents || []).map((document: any) => ({ id: document.id, name: document.name }))}
+                    connected={microsoftConnected}
+                    canSend={!matterLocked}
+                />
+            )}
+
             {tab === 'documents' && isFirmAdmin && removedDocuments.length > 0 && (
                 <Card className="surface-card">
                     <CardHeader className="pb-3">
@@ -2652,7 +2831,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                         </p>
                         <div className="divide-y divide-border/40">
                             {removedDocuments.map((doc: any) => (
-                                <div key={doc.id} className="px-5 py-3.5 flex items-center gap-3">
+                                <div key={doc.id} className="px-5 py-2.5 flex items-center gap-3">
                                     <Paperclip className="h-4 w-4 text-muted-foreground shrink-0" />
                                     <div className="flex-1 min-w-0">
                                         <p className="text-sm font-medium truncate">{doc.name}</p>
@@ -3018,14 +3197,14 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                 <div className="space-y-4 lg:sticky lg:top-6 self-start">
                     {/* Matter Details */}
                     <Card className="rounded-[12px] border border-border/60 bg-card shadow-sm overflow-hidden">
-                        <div className="px-5 py-3.5 border-b border-border/60 bg-muted/[0.12] flex items-center gap-2">
-                            <span className="flex h-7 w-7 items-center justify-center rounded-[8px] bg-[#007A78] text-white shrink-0"><FileText className="h-3.5 w-3.5" /></span>
+                        <div className="px-5 py-2.5 border-b border-border/60 bg-muted/[0.12] flex items-center gap-2">
+                            <span className="flex h-6 w-6 items-center justify-center rounded-[8px] bg-[#007A78] text-white shrink-0"><FileText className="h-3.5 w-3.5" /></span>
                             <h3 className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Matter Details</h3>
                         </div>
-                        <div className="p-5">
-                            <div className="space-y-4 divide-y divide-border/40">
+                        <div className="px-5 py-2">
+                            <div className="divide-y divide-border/40">
                                 {/* Responsible User */}
-                                <div className="flex gap-3 pb-4 first:pt-0 pt-4">
+                                <div className="flex gap-2.5 py-2.5">
                                     {matter.responsible_user ? (
                                         <UserAvatar user={matter.responsible_user} className="h-8 w-8" />
                                     ) : (
@@ -3048,7 +3227,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
 
                                 {/* Opened */}
                                 {matter.opened_at && (
-                                    <div className="flex gap-3 py-4">
+                                    <div className="flex gap-2.5 py-2.5">
                                         <span className="flex h-8 w-8 items-center justify-center rounded-[8px] bg-emerald-50 border border-emerald-100 shrink-0">
                                             <Calendar className="h-3.5 w-3.5 text-emerald-600" />
                                         </span>
@@ -3072,7 +3251,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                 )}
 
                                 {/* Hearing — date + time */}
-                                <div className="flex gap-3 py-4">
+                                <div className="flex gap-2.5 py-2.5">
                                     <span className="flex h-8 w-8 items-center justify-center rounded-[8px] bg-sky-50 border border-sky-100 shrink-0">
                                         <Gavel className="h-3.5 w-3.5 text-sky-700" />
                                     </span>
@@ -3130,7 +3309,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                 </div>
 
                                 {/* Priority */}
-                                <div className="flex gap-3 py-4">
+                                <div className="flex gap-2.5 py-2.5">
                                     <span className="flex h-8 w-8 items-center justify-center rounded-[8px] bg-background border border-border/60 shrink-0">
                                         <Flag className="h-3.5 w-3.5 text-muted-foreground" />
                                     </span>
@@ -3144,7 +3323,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                 </div>
 
                                 {/* Reference */}
-                                <div className="flex gap-3 py-4">
+                                <div className="flex gap-2.5 py-2.5">
                                     <span className="flex h-8 w-8 items-center justify-center rounded-[8px] bg-slate-50 border border-border/60 shrink-0">
                                         <FileText className="h-3.5 w-3.5 text-slate-600" />
                                     </span>
@@ -3156,7 +3335,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
 
                                 {/* Practice Area */}
                                 {matter.practice_area && (
-                                    <div className="flex gap-3 pt-4">
+                                    <div className="flex gap-2.5 py-2.5">
                                         <span className="flex h-8 w-8 items-center justify-center rounded-[8px] bg-amber-50 border border-amber-100 shrink-0">
                                             <Gavel className="h-3.5 w-3.5 text-amber-600" />
                                         </span>
@@ -3174,7 +3353,6 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
 
                     {/* Money totals. The Billing and Account tabs show the same figures in full. */}
                     {viewFinancial && (
-                        <CollapsiblePanel className="mb-0">
                         <Card className="rounded-[12px] border border-border/60 bg-card shadow-sm overflow-hidden">
                             <div className="px-5 py-3.5 border-b border-border/60 bg-muted/[0.12] flex items-center gap-2">
                                 <span className="flex h-7 w-7 items-center justify-center rounded-[8px] bg-[#007A78] text-white shrink-0"><Wallet className="h-3.5 w-3.5" /></span>
@@ -3200,7 +3378,6 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                 ))}
                             </div>
                         </Card>
-                        </CollapsiblePanel>
                     )}
 
                     {/* People */}
@@ -3281,7 +3458,7 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                                 <div className="divide-y divide-border/40">
                                     {matter.invoices.slice(0, 5).map((inv: any) => (
                                         <Link key={inv.id} href={`/billing/${inv.id}`}
-                                            className="px-5 py-3.5 flex items-center justify-between hover:bg-muted/20 transition-colors group">
+                                            className="px-5 py-2.5 flex items-center justify-between hover:bg-muted/20 transition-colors group">
                                             <div className="min-w-0">
                                                 <p className="text-sm font-semibold group-hover:text-[#007A78] transition-colors truncate">{inv.invoice_number}</p>
                                                 <p className="text-xs text-muted-foreground mt-0.5">{formatDate(inv.created_at)}</p>
@@ -3549,7 +3726,17 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                             <Label className="text-sm font-medium">
                                 Files * <span className="text-muted-foreground font-normal">(max 100 MB each)</span>
                             </Label>
-                            <label className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-primary/30 bg-primary/[0.03] px-4 py-6 text-center transition-all cursor-pointer hover:border-primary/60 hover:bg-primary/[0.06]">
+                            <label
+                                className={`flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-6 text-center transition-all cursor-pointer ${modalDropActive ? 'border-primary bg-primary/10' : 'border-primary/30 bg-primary/[0.03] hover:border-primary/60 hover:bg-primary/[0.06]'}`}
+                                onDragEnter={(event) => { event.preventDefault(); setModalDropActive(true); }}
+                                onDragOver={(event) => { event.preventDefault(); setModalDropActive(true); }}
+                                onDragLeave={(event) => { event.preventDefault(); setModalDropActive(false); }}
+                                onDrop={(event) => {
+                                    event.preventDefault();
+                                    setModalDropActive(false);
+                                    handleDocFilesChosen(event.dataTransfer.files);
+                                }}
+                            >
                                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10">
                                     <Upload className="h-5 w-5 text-primary" />
                                 </div>
@@ -3880,58 +4067,289 @@ export default function ShowMatter({ matter, users, viewFinancial, activeTimer: 
                 </DialogContent>
             </Dialog>
 
-            {/* ── Document Viewer Modal ── */}
             {viewerDoc && (
-                <Dialog open={!!viewerDoc} onOpenChange={() => setViewerDoc(null)}>
-                    <DialogContent className="max-w-5xl w-full h-[90vh] flex flex-col p-0 gap-0 [&>button]:hidden">
-                        <div className="flex items-center justify-between px-5 py-3 border-b shrink-0">
-                            <div className="flex items-center gap-2 min-w-0">
-                                <Paperclip className="h-4 w-4 text-muted-foreground shrink-0" />
-                                <span className="text-sm font-medium truncate">{viewerDoc.name}</span>
-                            </div>
-                            <div className="flex items-center gap-2 shrink-0 ml-4">
-                                <Button variant="outline" size="sm" asChild>
-                                    <a href={`/documents/${viewerDoc.id}/download`} download>
-                                        <Download className="h-3.5 w-3.5 mr-1" />
-                                        Download
-                                    </a>
-                                </Button>
-                                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setViewerDoc(null)}>
-                                    <X className="h-4 w-4" />
-                                </Button>
-                            </div>
-                        </div>
-                        <div className="flex-1 overflow-hidden bg-muted/20">
-                            {viewerDoc.mime_type?.startsWith('image/') ? (
-                                <div className="h-full flex items-center justify-center p-6">
-                                    <img
-                                        src={`/documents/${viewerDoc.id}/view`}
-                                        alt={viewerDoc.name}
-                                        className="max-h-full max-w-full object-contain rounded shadow"
-                                    />
-                                </div>
-                            ) : viewerDoc.mime_type === 'application/pdf' || !viewerDoc.mime_type ? (
-                                <iframe
-                                    src={`/documents/${viewerDoc.id}/view`}
-                                    title={viewerDoc.name}
-                                    className="w-full h-full border-0"
-                                />
-                            ) : (
-                                <div className="h-full flex flex-col items-center justify-center gap-4 text-muted-foreground">
-                                    <FileText className="h-16 w-16 text-muted-foreground/30" />
-                                    <p className="text-sm">Preview not available for this file type.</p>
-                                    <Button variant="outline" size="sm" asChild>
-                                        <a href={`/documents/${viewerDoc.id}/download`} download>
-                                            <Download className="h-3.5 w-3.5 mr-1" />
-                                            Download to view
-                                        </a>
-                                    </Button>
-                                </div>
-                            )}
-                        </div>
-                    </DialogContent>
-                </Dialog>
+                <Suspense fallback={null}>
+                    <DocumentPreview documentId={viewerDoc.id} name={viewerDoc.name} onClose={() => setViewerDoc(null)} />
+                </Suspense>
             )}
         </AppLayout>
+    );
+}
+
+function ClientUpdateLine({
+    matterId,
+    update,
+    canLog,
+    embedded = false,
+}: {
+    matterId: string;
+    update: NonNullable<Props['clientUpdate']>;
+    canLog: boolean;
+    embedded?: boolean;
+}) {
+    const [open, setOpen] = useState(false);
+    const [note, setNote] = useState('');
+    const [saving, setSaving] = useState(false);
+
+    return (
+        <div className={embedded ? 'px-4 py-2.5 text-sm' : 'mb-5 rounded-xl border border-border/60 bg-card px-4 py-2.5 text-sm'}>
+            <div className="flex flex-wrap items-center gap-2">
+                <p>
+                    Last client update: {update.last_update_on ?? 'Not yet recorded'}
+                </p>
+                {canLog && (
+                    <Button type="button" size="sm" variant="outline" onClick={() => setOpen((value) => !value)}>
+                        Log client update
+                    </Button>
+                )}
+                {update.mailto && (
+                    <Button asChild size="sm" variant="outline">
+                        <a href={update.mailto}>Draft update email</a>
+                    </Button>
+                )}
+            </div>
+            {open && canLog && (
+                <form
+                    className="mt-3 flex flex-col gap-2 sm:flex-row"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        setSaving(true);
+                        router.post(`/matters/${matterId}/client-update`, { note }, {
+                            preserveScroll: true,
+                            onFinish: () => setSaving(false),
+                            onSuccess: () => {
+                                setNote('');
+                                setOpen(false);
+                            },
+                        });
+                    }}
+                >
+                    <Input
+                        value={note}
+                        onChange={(event) => setNote(event.target.value)}
+                        placeholder="Optional short note, for example phone call or meeting"
+                        maxLength={500}
+                    />
+                    <Button type="submit" size="sm" disabled={saving}>{saving ? 'Saving…' : 'Save update'}</Button>
+                </form>
+            )}
+        </div>
+    );
+}
+
+function StarterPackPanel({
+    packs,
+    suggested,
+    matterId,
+    hasTasks,
+}: {
+    packs: Record<string, string>;
+    suggested?: string | null;
+    matterId: string;
+    hasTasks: boolean;
+}) {
+    const [open, setOpen] = useState(false);
+
+    return (
+        <div className="mb-3 rounded-xl border border-border/60 bg-card px-4 py-2.5 text-sm">
+            <div className="flex flex-wrap items-center gap-2">
+                <p className="font-medium">Optional starter pack</p>
+                <span className="text-xs text-muted-foreground">
+                    {hasTasks ? 'This file already has tasks.' : 'Add standard UK tasks and key dates, or skip this.'}
+                </span>
+                <Button type="button" size="sm" variant="outline" className="ml-auto" onClick={() => setOpen((value) => !value)}>
+                    {open ? 'Hide' : 'Show more'}
+                </Button>
+            </div>
+            {open && (
+                <div className="mt-3 flex flex-wrap gap-2 border-t border-border/60 pt-3">
+                    {Object.entries(packs).map(([key, label]) => (
+                        <Button key={key} size="sm" variant={suggested === key ? 'default' : 'outline'} type="button" onClick={() => router.post(`/matters/${matterId}/starter-pack`, { starter_pack: key })}>
+                            {label}
+                        </Button>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+}
+
+function ComplianceChecksPanel({
+    matterId,
+    showConflict,
+    readiness,
+    closureReadiness,
+    canEditMatter,
+    embedded = false,
+}: {
+    matterId: string;
+    showConflict: boolean;
+    readiness?: Props['sraReadiness'];
+    closureReadiness?: Props['closureReadiness'];
+    canEditMatter: boolean;
+    embedded?: boolean;
+}) {
+    const [open, setOpen] = useState(false);
+    const showOpening = Boolean(readiness && readiness.missing.length > 0);
+    const showClosure = Boolean(closureReadiness);
+    const itemCount = (showConflict ? 1 : 0) + (showOpening ? 1 : 0) + (showClosure ? 1 : 0);
+
+    if (itemCount === 0) {
+        return null;
+    }
+
+    return (
+        <div className={embedded ? 'px-4 py-2.5 text-sm' : 'mb-5 rounded-xl border border-border/60 bg-card px-4 py-2.5 text-sm'}>
+            <div className="flex flex-wrap items-center gap-2">
+                <p className="font-medium">Compliance checks</p>
+                <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-foreground">
+                    {itemCount} {itemCount === 1 ? 'item' : 'items'}
+                </span>
+                <Button type="button" size="sm" variant="outline" className="ml-auto" onClick={() => setOpen((value) => !value)}>
+                    {open ? 'Hide' : 'Show more'}
+                </Button>
+            </div>
+            {open && (
+                <div className="mt-3 space-y-3 border-t border-border/60 pt-3">
+                    {showConflict && (
+                        <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
+                            <ShieldCheck className="h-4 w-4 shrink-0" />
+                            <span>No conflict check recorded</span>
+                        </div>
+                    )}
+                    {showOpening && readiness && (
+                        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                            <p className="font-medium">SRA file-opening items still needed{readiness.imported ? ' on this imported matter' : ''}</p>
+                            <ul className="mt-1 list-disc pl-5">
+                                {readiness.missing.map((item) => (
+                                    <li key={item.key}>{item.label}: {item.fix}</li>
+                                ))}
+                            </ul>
+                            {canEditMatter && !readiness.aml_recorded && (
+                                <Button size="sm" className="mt-2" type="button" onClick={() => router.post(`/matters/${matterId}/aml`, { id_verification_status: 'verified' })}>
+                                    Record ID / AML check
+                                </Button>
+                            )}
+                        </div>
+                    )}
+                    {showClosure && closureReadiness && (
+                        <div className={`rounded-xl border px-4 py-3 text-sm ${closureReadiness.level === 'red' ? 'border-destructive/40 bg-destructive/5' : closureReadiness.level === 'amber' ? 'border-amber-200 bg-amber-50' : 'border-emerald-200 bg-emerald-50'}`}>
+                            <p className="font-medium">File closure readiness: {closureReadiness.label}</p>
+                            <ul className="mt-2 space-y-1">
+                                {closureReadiness.items.map((item) => (
+                                    <li key={item.key} className={item.level === 'red' ? 'text-destructive' : item.level === 'amber' ? 'text-amber-900' : 'text-emerald-800'}>
+                                        {item.label}: {item.detail}
+                                    </li>
+                                ))}
+                            </ul>
+                            {canEditMatter && (
+                                <Button size="sm" variant="outline" className="mt-3" type="button" onClick={() => router.post(`/matters/${matterId}/closing-letter`)}>
+                                    Prepare draft closing letter
+                                </Button>
+                            )}
+                        </div>
+                    )}
+                </div>
+            )}
+        </div>
+    );
+}
+
+function SraAuditReadyMatterPanel({
+    guidance,
+    readiness,
+    closureReadiness,
+    canRecordAml,
+    canPrepareClosingLetter,
+    matterId,
+    embedded = false,
+}: {
+    guidance: NonNullable<Props['sraStageGuidance']>;
+    readiness?: Props['sraReadiness'];
+    closureReadiness?: Props['closureReadiness'];
+    canRecordAml: boolean;
+    canPrepareClosingLetter: boolean;
+    matterId: string;
+    embedded?: boolean;
+}) {
+    const [open, setOpen] = useState(false);
+    const reviewCount = guidance.items.filter((item) => item.status !== 'green').length
+        + (readiness?.missing.length ?? 0)
+        + (closureReadiness && closureReadiness.level !== 'green' ? 1 : 0);
+    const summary = reviewCount === 0
+        ? 'All clear'
+        : `${reviewCount} ${reviewCount === 1 ? 'item' : 'items'} to review`;
+
+    return (
+        <div className={embedded ? 'px-4 py-2.5 text-sm' : 'mb-5 rounded-xl border border-border/60 bg-card px-4 py-2.5 text-sm'}>
+            <div className="flex flex-wrap items-center gap-2">
+                <p className="font-medium">SRA Audit Ready</p>
+                <span className={cn(
+                    'rounded-full px-2 py-0.5 text-xs font-semibold',
+                    reviewCount === 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-muted text-foreground',
+                )}>
+                    {summary}
+                </span>
+                <Button type="button" size="sm" variant="outline" className="ml-auto" onClick={() => setOpen((value) => !value)}>
+                    {open ? 'Show less' : 'Show more'}
+                </Button>
+            </div>
+            {open && (
+                <div className="mt-3 space-y-3 border-t border-border/60 pt-3">
+                    <p className="text-xs text-muted-foreground">Stage: {guidance.stage}</p>
+                    <ul className="space-y-2">
+                        {guidance.items.map((item) => (
+                            <li key={item.key}>
+                                <span className="font-medium">{item.label}</span>
+                                {' · '}
+                                <span className="uppercase text-xs">{item.status}</span>
+                                <p className="text-muted-foreground">{item.tip}</p>
+                                <p className="text-xs text-muted-foreground">
+                                    {item.citation}{' '}
+                                    <a href={item.rule_url} target="_blank" rel="noreferrer" className="text-primary hover:underline">SRA rule</a>
+                                    {item.extra_url && (
+                                        <>
+                                            {' · '}
+                                            <a href={item.extra_url} target="_blank" rel="noreferrer" className="text-primary hover:underline">Related SRA page</a>
+                                        </>
+                                    )}
+                                </p>
+                            </li>
+                        ))}
+                    </ul>
+                    {readiness && readiness.missing.length > 0 && (
+                        <div>
+                            <p className="font-medium">SRA file-opening items still needed{readiness.imported ? ' on this imported matter' : ''}</p>
+                            <ul className="mt-1 list-disc pl-5 text-muted-foreground">
+                                {readiness.missing.map((item) => (
+                                    <li key={item.key}>{item.label}: {item.fix}</li>
+                                ))}
+                            </ul>
+                            {canRecordAml && (
+                                <Button size="sm" className="mt-2" type="button" onClick={() => router.post(`/matters/${matterId}/aml`, { id_verification_status: 'verified' })}>
+                                    Record ID / AML check
+                                </Button>
+                            )}
+                        </div>
+                    )}
+                    {closureReadiness && (
+                        <div>
+                            <p className="font-medium">File closure readiness: {closureReadiness.label}</p>
+                            <ul className="mt-1 space-y-1 text-muted-foreground">
+                                {closureReadiness.items.map((item) => (
+                                    <li key={item.key}>{item.label}: {item.detail}</li>
+                                ))}
+                            </ul>
+                            {canPrepareClosingLetter && (
+                                <Button size="sm" variant="outline" className="mt-2" type="button" onClick={() => router.post(`/matters/${matterId}/closing-letter`)}>
+                                    Prepare draft closing letter
+                                </Button>
+                            )}
+                        </div>
+                    )}
+                    <p className="text-xs text-muted-foreground">{guidance.honest_note}</p>
+                </div>
+            )}
+        </div>
     );
 }

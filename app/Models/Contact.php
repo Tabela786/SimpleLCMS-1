@@ -78,6 +78,11 @@ class Contact extends Model
         return implode(' ', $parts) ?: ($this->name ?? '');
     }
 
+    public function amlVerifications(): HasMany
+    {
+        return $this->hasMany(AmlVerification::class);
+    }
+
     /**
      * Address to use for invoice delivery. A company contact's own email may
      * be absent while the named contact person still has one.

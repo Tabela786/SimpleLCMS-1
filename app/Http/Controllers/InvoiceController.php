@@ -19,6 +19,7 @@ use App\Services\InvoiceEmailService;
 use App\Support\InvoiceNumberGenerator;
 use App\Support\InvoicePdf;
 use App\Support\Letters\LetterCatalogue;
+use App\Support\Letters\LetterDocx;
 use App\Support\Timeframe;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -160,6 +161,7 @@ class InvoiceController extends Controller
             'stats' => $stats,
             'filters' => $request->only(['status', 'search', 'matter_id', 'user_id', 'timeframe', 'date_from', 'date_to', 'date_field']),
             'filterOptions' => $filterOptions,
+            'hasInvoiceTemplate' => app(\App\Services\InvoiceTemplateService::class)->firmHasTemplate($firmId),
         ]);
     }
 
@@ -408,6 +410,7 @@ class InvoiceController extends Controller
             'partyDetails' => $invoice->matter
                 ? \App\Support\DocumentPartyDetails::forMatter($invoice->matter)
                 : null,
+            'hasInvoiceTemplate' => app(\App\Services\InvoiceTemplateService::class)->firmHasTemplate($invoice->firm_id),
         ]);
     }
 
@@ -624,6 +627,14 @@ class InvoiceController extends Controller
             $validated['message'] ?? null,
         );
 
+        if ($invoice->matter) {
+            app(\App\Services\ClientUpdateRecorder::class)->record(
+                $invoice->matter,
+                $request->user(),
+                'Invoice emailed to the client.',
+            );
+        }
+
         return back()->with(...$this->emailFlash($email, 'Invoice email'));
     }
 
@@ -658,6 +669,15 @@ class InvoiceController extends Controller
             $contact->invoiceName(),
             $request->user(),
         );
+
+        $invoice->loadMissing('matter');
+        if ($invoice->matter) {
+            app(\App\Services\ClientUpdateRecorder::class)->record(
+                $invoice->matter,
+                $request->user(),
+                'Invoice reminder emailed to the client.',
+            );
+        }
 
         return back()->with(...$this->emailFlash($email, 'Reminder'));
     }
@@ -760,6 +780,15 @@ class InvoiceController extends Controller
         ])->log('payment_receipt_sent');
 
         $email = $this->dispatchEmailLog($invoiceEmail);
+
+        $invoice->loadMissing('matter');
+        if ($invoice->matter) {
+            app(\App\Services\ClientUpdateRecorder::class)->record(
+                $invoice->matter,
+                $request->user(),
+                'Payment receipt emailed to the client.',
+            );
+        }
 
         return back()->with(...$this->emailFlash($email, 'Payment receipt'));
     }
@@ -932,6 +961,23 @@ class InvoiceController extends Controller
 
         return InvoicePdf::make($invoice, $invoice->firm)
             ->download("invoice-{$name}.pdf");
+    }
+
+    public function downloadDocx(Invoice $invoice)
+    {
+        $this->authorize('view', $invoice);
+
+        $service = app(\App\Services\InvoiceTemplateService::class);
+        abort_unless($service->firmHasTemplate($invoice->firm_id), 404);
+
+        $path = $service->render($invoice);
+        $name = LetterDocx::safeDownloadName(($invoice->invoice_number ?: 'draft').'.docx');
+
+        return response()->download($path, $name, [
+            'Content-Type' => LetterDocx::MIME,
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, no-store',
+        ])->deleteFileAfterSend(true);
     }
 
     public function prepareForMatter(Request $request, Matter $matter, InvoiceWorkflow $workflow)

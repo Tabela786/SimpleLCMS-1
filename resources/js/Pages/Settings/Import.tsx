@@ -11,6 +11,7 @@ import {
     Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
+import { CloudImportPanel, type CloudImportProps } from '@/components/import/CloudImportPanel';
 
 interface ImportType {
     key: string;
@@ -97,12 +98,16 @@ interface Props {
     batches: HistoryRow[];
     canOpeningBalances: boolean;
     zipPreview?: ZipPreview | null;
+    canSpreadsheetImport?: boolean;
+    cloudImport?: CloudImportProps;
 }
 
 const selectClass = 'flex h-11 sm:h-10 w-full rounded-xl border border-input bg-card px-3 py-2 text-base sm:text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2';
 
-export default function ImportData({ types, batch, batches, canOpeningBalances, zipPreview = null }: Props) {
+export default function ImportData({ types, batch, batches, canOpeningBalances, zipPreview = null, canSpreadsheetImport = true, cloudImport }: Props) {
     const [live, setLive] = useState<ImportBatch | null>(null);
+    const initialTab = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tab') === 'cloud' ? 'cloud' : 'files';
+    const [tab, setTab] = useState<'files' | 'cloud'>(canSpreadsheetImport ? initialTab : 'cloud');
     const [confirmOpen, setConfirmOpen] = useState(false);
     const [undoOpen, setUndoOpen] = useState(false);
     const [agreed, setAgreed] = useState(false);
@@ -171,6 +176,21 @@ export default function ImportData({ types, batch, batches, canOpeningBalances, 
             </div>
 
             {!shown && (
+                <div className="mb-4 flex gap-2">
+                    {canSpreadsheetImport && (
+                        <Button type="button" variant={tab === 'files' ? 'default' : 'outline'} onClick={() => setTab('files')}>Spreadsheet and ZIP</Button>
+                    )}
+                    <Button type="button" variant={tab === 'cloud' ? 'default' : 'outline'} onClick={() => setTab('cloud')}>OneDrive / SharePoint</Button>
+                </div>
+            )}
+
+            {!shown && tab === 'cloud' && cloudImport && (
+                <div className="mb-6">
+                    <CloudImportPanel cloud={cloudImport} />
+                </div>
+            )}
+
+            {!shown && tab === 'files' && canSpreadsheetImport && (
                 <Card className="mb-6 rounded-2xl border border-border/60 bg-card shadow-sm">
                     <CardContent className="space-y-4 p-6">
                         <div>
@@ -227,7 +247,7 @@ export default function ImportData({ types, batch, batches, canOpeningBalances, 
                 </Card>
             )}
 
-            {!shown && (
+            {!shown && tab === 'files' && canSpreadsheetImport && (
                 <Card className="mb-6 rounded-2xl border border-border/60 bg-card shadow-sm">
                     <CardContent className="space-y-5 p-6">
                         <div>
@@ -482,6 +502,7 @@ export default function ImportData({ types, batch, batches, canOpeningBalances, 
                 </Card>
             )}
 
+            {tab === 'files' && canSpreadsheetImport && (
             <Card className="rounded-2xl border border-border/60 bg-card shadow-sm">
                 <CardContent className="p-6">
                     <p className="text-sm font-semibold text-foreground">Past imports</p>
@@ -508,6 +529,7 @@ export default function ImportData({ types, batch, batches, canOpeningBalances, 
                     )}
                 </CardContent>
             </Card>
+            )}
 
             <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
                 <DialogContent>
